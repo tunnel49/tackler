@@ -33,7 +33,7 @@ func noCalls(t *testing.T, res inproc.Result) {
 }
 
 func TestApplysWrongArgumentsPrintItsUsage(t *testing.T) {
-	for _, args := range [][]string{{"apply"}, {"apply", "2-project-factory", "2-workloads"}, {"apply", "-auto-approve"}, {"apply", "--stage=2-project-factory"}} {
+	for _, args := range [][]string{{"apply"}, {"apply", "2-project-factory", "2-github"}, {"apply", "-auto-approve"}, {"apply", "--stage=2-project-factory"}} {
 		res := applyFactory(t, applyFake(t), func(o *options) { o.Args = args })
 		if res.Code != 2 || res.Stderr != "usage: stage apply <stage>\n" {
 			t.Errorf("%q: exit %d, stderr %q", args, res.Code, res.Stderr)
@@ -89,23 +89,23 @@ func TestApplysSettingsAreCheckedTogetherBeforeAnyCall(t *testing.T) {
 }
 
 func workloads(o *options) {
-	o.Args = []string{"apply", "2-workloads"}
-	o.Files["tofu/2-workloads/main.tf"] = ""
-	o.Files["tofu/2-workloads/plan.tfplan"] = "approved plan"
+	o.Args = []string{"apply", "2-github"}
+	o.Files["tofu/2-github/main.tf"] = ""
+	o.Files["tofu/2-github/plan.tfplan"] = "approved plan"
 }
 
 // Stage 0's Apply gets its key inputs in every tofu call (design.md of plan-finds-keys-by-label,
 // Decision 5); only the plan reads them.
 func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
-	rw := "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	rw := "tackler-org-setup-rw@example-seed.iam.gserviceaccount.com"
 	f := applyFake(t,
 		fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+rw),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe",
-			"gs://example-state/0-bootstrap/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
+			"gs://example-state/0-org-setup/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
 	res := applyFactory(t, f, func(o *options) {
-		o.Args = []string{"apply", "0-bootstrap"}
-		o.Files = map[string]string{"tofu/0-bootstrap/main.tf": "", "tofu/0-bootstrap/plan.tfplan": "approved plan"}
+		o.Args = []string{"apply", "0-org-setup"}
+		o.Files = map[string]string{"tofu/0-org-setup/main.tf": "", "tofu/0-org-setup/plan.tfplan": "approved plan"}
 	})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
@@ -114,7 +114,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 		if c.Program != "tofu" {
 			continue
 		}
-		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-bootstrap"="key-0","1-resman"="key-1","2-project-factory"="key-pf","2-workloads"="key-2"}` {
+		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-org-setup"="key-0","1-resman"="key-1","2-github"="key-2","2-project-factory"="key-pf"}` {
 			t.Errorf("%s gets state_keys %q", c.Line(), v)
 		}
 		if v := c.Lookup("TF_VAR_app_keys"); len(v) != 1 || v[0] != `{"labels"="app-labels","planning"="app-planning","readonly"="app-readonly","repos"="app-repos"}` {
@@ -127,8 +127,8 @@ func TestNoApprovedPlanStopsBeforeAnyCall(t *testing.T) {
 	res := applyFactory(t, applyFake(t), func(o *options) { delete(o.Files, "tofu/2-project-factory/plan.tfplan") })
 	wantStop(t, res, "no approved plan for stage 2-project-factory in tofu/2-project-factory/; plan-id open places it")
 	noCalls(t, res)
-	res = applyFactory(t, applyFake(t), workloads, stage2Config(t), func(o *options) { delete(o.Files, "tofu/2-workloads/plan.tfplan") })
-	wantStop(t, res, "no approved plan for stage 2-workloads in tofu/2-workloads/; plan-id open places it")
+	res = applyFactory(t, applyFake(t), workloads, stage2Config(t), func(o *options) { delete(o.Files, "tofu/2-github/plan.tfplan") })
+	wantStop(t, res, "no approved plan for stage 2-github in tofu/2-github/; plan-id open places it")
 	noCalls(t, res)
 }
 

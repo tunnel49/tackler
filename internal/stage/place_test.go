@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/stage"
+	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
 
 // ReadPlace's reading of tofu/<stage>/state-place.json (design.md Decision 1 of
@@ -17,9 +18,7 @@ func TestReadPlace(t *testing.T) {
 		want stage.Place
 		bad  string // a part of the error, or "" for none
 	}{
-		"no file: the state bucket under the stage's name": {
-			want: stage.Place{Bucket: "state", Prefix: "2-project-factory", Accounts: "tackler-project-factory"},
-		},
+		"no file": {bad: "names no state place"},
 		"a place moving from the old one": {
 			file: `{"bucket": "iac-stage-state", "prefix": "2-project-factory", "accounts": "iac-pf",
 			 "from": {"bucket": "state", "prefix": "2-project-factory", "accounts": "tackler-project-factory"}}`,
@@ -56,5 +55,23 @@ func TestReadPlace(t *testing.T) {
 				t.Errorf("place = %+v (from %+v), want %+v (from %+v)", got, got.From, c.want, c.want.From)
 			}
 		})
+	}
+}
+
+// Every stage of this repository names its place, so no Plan or Apply stops for a missing one
+// (spec state-move, "A stage names its state place").
+func TestEveryStageOfTheRepositoryNamesItsPlace(t *testing.T) {
+	root, err := fakecli.ModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs, err := filepath.Glob(filepath.Join(root, "tofu", "[0-9]-*"))
+	if err != nil || len(dirs) == 0 {
+		t.Fatalf("no stage found: %v", err)
+	}
+	for _, dir := range dirs {
+		if _, err := stage.ReadPlace(dir, filepath.Base(dir)); err != nil {
+			t.Error(err)
+		}
 	}
 }

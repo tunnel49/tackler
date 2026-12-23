@@ -28,8 +28,7 @@ var (
 )
 
 var (
-	runIDForm  = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
-	commitForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+	runIDForm = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 	// serverForm is GITHUB_SERVER_URL: https:// and a host, nothing after it.
 	serverForm = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?$`)
 	// repositoryForm is GITHUB_REPOSITORY: an owner and a repository name.
@@ -52,10 +51,51 @@ func noObject(stderr string) bool {
 	return strings.Contains(stderr, " not found: 404") || strings.Contains(stderr, "matched no objects")
 }
 
-// handedOn names, for each stage that needs one, the stage whose handed-on object
-// (outputs/<stage>.json in the state bucket) it reads before planning: stage 0's, which holds
-// the units folder and the unit folders (tackler#230).
-var handedOn = map[string]string{"2-project-factory": "0-bootstrap"}
+// handed is an object an earlier stage hands on: the stage's number, and the object's bucket,
+// by its tackler-role label, and name.
+type handed struct{ stage, bucket, name string }
+
+func (h handed) object(names map[string]string) string {
+	return "gs://" + names[h.bucket] + "/" + h.name
+}
+
+// handedOn names, for each stage that needs one, the object an earlier stage hands on that it
+// reads before planning: stage 0's, which holds the units folder and the unit folders
+// (tackler#230), in FAST's iac-outputs (tackler#262).
+var handedOn = map[string]handed{"2-project-factory": {"0", outputsLabel, "tfvars/0-org-setup.auto.tfvars.json"}}
+
+// outputsLabel is the tackler-role label of FAST's bucket for handed-on files, iac-outputs.
+const outputsLabel = "iac-outputs"
+
+// foundInputs are the inputs a stage gets from the buckets found by label, not from a setting:
+// outputs_bucket, iac-outputs' name.
+var foundInputs = []struct{ input, label string }{{"outputs_bucket", outputsLabel}}
+
+// found is the labels of the buckets whose names the stage's declared inputs need.
+func found(declared map[string]bool) []string {
+	var labels []string
+	for _, f := range foundInputs {
+		if declared[f.input] {
+			labels = append(labels, f.label)
+		}
+	}
+	return labels
+}
+
+// withFound is tofuEnv with the found inputs the stage declares set to their buckets' names, and
+// a caller's own value for any of them removed.
+func withFound(tofuEnv []string, declared map[string]bool, names map[string]string) []string {
+	out := slices.DeleteFunc(tofuEnv, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(foundInputs, func(f struct{ input, label string }) bool { return name == "TF_VAR_"+f.input })
+	})
+	for _, f := range foundInputs {
+		if declared[f.input] {
+			out = append(out, "TF_VAR_"+f.input+"="+names[f.label])
+		}
+	}
+	return out
+}
 
 // Main runs the command in the working directory dir ("" is the current directory) with its
 // arguments and environment, running every program (gcloud, tofu) through r, and returns the
@@ -114,11 +154,11 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 
 // stages are the stages the Plan run plans, in order. Stage 1, 1-resman, folded into stage 0
 // (tackler#175).
-var stages = []string{"0-bootstrap", "2-project-factory", "2-workloads"}
+var stages = []string{"0-org-setup", "2-project-factory", "2-github"}
 
 // keyStages are the stages whose state key names stage 0 is given (its input state_keys): the
 // stages, and stage 1, whose key stage 0 makes until tackler#176 takes it away.
-var keyStages = []string{"0-bootstrap", "1-resman", "2-project-factory", "2-workloads"}
+var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"}
 
 // manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
 const manualStepsFile = "manual-steps.json"
@@ -155,9 +195,13 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 	}
+	tree, err := planid.Tree(j.r, j.root, env)
+	if err != nil {
+		return discard(err.Error())
+	}
 	var apply planned  // the stage with changes, if any
 	var left []LeftOut // the modules stage 2 left out
-	workloadsPlanned := false
+	githubPlanned := false
 	var page strings.Builder
 	for _, stage := range stages {
 		if !j.known(stage) {
@@ -169,7 +213,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		}
 		page.WriteString(p.section())
 		left = p.left
-		workloadsPlanned = workloadsPlanned || stage == workloads
+		githubPlanned = githubPlanned || stage == githubStage
 		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
 			// An earlier stage is never sealed in place of the untaint (Decision 4).
 			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
@@ -198,7 +242,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
-		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, HeadSHA: cfg.commit,
+		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, TreeSHA: tree,
 			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports, Move: apply.move}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
@@ -208,7 +252,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		apply.stage, apply.changes, apply.modules, apply.generation)); err != nil {
 		return discard("can't write GITHUB_OUTPUT: " + err.Error())
 	}
-	if workloadsPlanned {
+	if githubPlanned {
 		// The steps issue's input (spec manual-steps-issue).
 		steps, err := json.Marshal(append([]LeftOut{}, left...))
 		if err == nil {
@@ -218,7 +262,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard("can't write " + manualStepsFile + ": " + err.Error())
 		}
 	}
-	page.WriteString(toApply(apply, left, id.String(), cfg.commit, cfg.server, cfg.repository))
+	page.WriteString(toApply(apply, left, id.String(), tree, cfg.server, cfg.repository))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
@@ -352,14 +396,18 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	// Stage 2's Apps are checked with the job's own sign-in too, before the read-only access
 	// (design.md of missing-app-blocks-only-its-modules, Decision 2).
 	var left []LeftOut
-	if stage == workloads {
+	if stage == githubStage {
 		why, err := appReadiness(j.root, cfg.keyring, byRole, gcloud)
 		if err != nil {
 			return planned{}, err.Error()
 		}
 		left = leftOut(why)
 	}
-	at, from, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud)
+	labels := found(declared)
+	if h, ok := handedOn[stage]; ok {
+		labels = append(labels, h.bucket)
+	}
+	at, from, names, err := resolvePlaces(place, cfg.seed, gcloud, labels...)
 	if err != nil {
 		return planned{}, err.Error()
 	}
@@ -388,18 +436,17 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	}
 	// A stage needs what the stage before it hands on; it is read with the stage's read-only
 	// access.
-	if from, ok := handedOn[stage]; ok {
-		object := "gs://" + cfg.bucket + "/outputs/" + from + ".json"
+	if h, ok := handedOn[stage]; ok {
+		object := h.object(names)
 		res, err := gcloud("storage", "objects", "describe", object, "--format=value(generation)", as)
 		if err == nil && res.Code != 0 && noObject(res.Stderr) {
-			n, _, _ := strings.Cut(from, "-")
-			return planned{}, "stage " + n + " has handed nothing on yet (" + object + "); apply stage " + n + " first"
+			return planned{}, "stage " + h.stage + " has handed nothing on yet (" + object + "); apply stage " + h.stage + " first"
 		}
 		if err != nil || res.Code != 0 {
 			return planned{}, "can't read " + object + ": " + res.Failed(err).Error()
 		}
 	}
-	tofuEnv := withSettings(TofuEnvironment(env, token, keys, nil), declared, get)
+	tofuEnv := withFound(withSettings(TofuEnvironment(env, token, keys, nil), declared, get), declared, names)
 	tofu := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}
@@ -611,7 +658,7 @@ func (j job) known(stage string) bool {
 // config holds the checked settings.
 type config struct {
 	seed, bucket, keyring, output, summary string
-	runID, commit                          string // the Plan run's only
+	runID                                  string // the Plan run's only
 	server, repository                     string // the Plan run's only: the repository's address
 	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
 	untaintStage string
@@ -619,21 +666,21 @@ type config struct {
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
-// number and commit are settings of the Plan run only (not of stage plan, single).
+// number is a setting of the Plan run only (not of stage plan, single).
 func settings(env []string, single bool) (config, []string) {
 	get := lookup(env)
 	c := config{seed: get("SEED_PROJECT"), bucket: get("STATE_BUCKET"), keyring: get("KEYRING"),
 		output: get("GITHUB_OUTPUT"), summary: get("GITHUB_STEP_SUMMARY"),
-		runID: get("GITHUB_RUN_ID"), commit: get("GITHUB_SHA"),
+		runID:  get("GITHUB_RUN_ID"),
 		server: get("GITHUB_SERVER_URL"), repository: get("GITHUB_REPOSITORY")}
 	var missing []string
 	for _, s := range []struct{ name, value string }{
 		{"SEED_PROJECT", c.seed}, {"STATE_BUCKET", c.bucket}, {"KEYRING", c.keyring},
 		{"GITHUB_OUTPUT", c.output}, {"GITHUB_STEP_SUMMARY", c.summary},
-		{"GITHUB_RUN_ID", c.runID}, {"GITHUB_SHA", c.commit},
+		{"GITHUB_RUN_ID", c.runID},
 		{"GITHUB_SERVER_URL", c.server}, {"GITHUB_REPOSITORY", c.repository},
 	} {
-		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SHA" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY") {
+		if single && (s.name == "GITHUB_RUN_ID" || s.name == "GITHUB_SERVER_URL" || s.name == "GITHUB_REPOSITORY") {
 			continue
 		}
 		if s.value == "" {
@@ -655,9 +702,6 @@ func settings(env []string, single bool) (config, []string) {
 	}
 	if !single && c.runID != "" && !runIDForm.MatchString(c.runID) {
 		problems = append(problems, fmt.Sprintf("GITHUB_RUN_ID is not a run number: %q", c.runID))
-	}
-	if !single && c.commit != "" && !commitForm.MatchString(c.commit) {
-		problems = append(problems, fmt.Sprintf("GITHUB_SHA is not a commit (40 or 64 lower-case hex digits): %q", c.commit))
 	}
 	if !single && c.server != "" && !serverForm.MatchString(c.server) {
 		problems = append(problems, fmt.Sprintf("GITHUB_SERVER_URL is not https:// and a host: %q", c.server))

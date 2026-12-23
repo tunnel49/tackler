@@ -7,8 +7,8 @@ dataset: `folders/<unit>/<name>.yaml`), made in
 the unit's folder that stage 0 hands on, with a kept random ID, labels that say what they are,
 their APIs turned on, and never deleted by a plan.
 
-In the scenarios, "the test inputs" are state bucket `example-state`, billing account
-`0A0A0A-1B1B1B-2C2C2C`, with a stand-in `outputs/0-bootstrap.json` handing on the unit folders `222222222222` (`weave`) and
+In the scenarios, "the test inputs" are outputs bucket `example-outputs`, billing account
+`0A0A0A-1B1B1B-2C2C2C`, with a stand-in `tfvars/0-org-setup.auto.tfvars.json` handing on the unit folders `222222222222` (`weave`) and
 `333333333333` (`lab`). "The test projects" is a units configuration listing, for unit `weave`,
 project `example` (APIs `run.googleapis.com` and `storage.googleapis.com`, integrity tier
 `product`, data class `internal`), and for unit `lab`, project `trial` (no APIs, integrity tier
@@ -151,12 +151,12 @@ The repository's configuration SHALL give unit `weave` a project `loom` holding 
 
 ### Requirement: A unit stage 0 has not handed on gets no projects, by name
 Stage 2 SHALL learn each unit's folder only from what stage 0 hands on in
-`outputs/0-bootstrap.json` (`units`). A unit the configuration lists that is not handed on
+`tfvars/0-org-setup.auto.tfvars.json` (`units`). A unit the configuration lists that is not handed on
 SHALL get no projects, and the plan SHALL still succeed and say, naming the unit, that stage 0
 has not handed it on yet.
 
 #### Scenario: A unit stage 0 has not handed on is named
-- **WHEN** stage 2 is planned with the test inputs and the test projects but a stand-in `outputs/0-bootstrap.json` that hands on `weave` only
+- **WHEN** stage 2 is planned with the test inputs and the test projects but a stand-in `tfvars/0-org-setup.auto.tfvars.json` that hands on `weave` only
 - **THEN** the plan succeeds and plans `t49-weave-example` and no project in `lab`
 - **AND** the plan's output names `lab` and says that stage 0 has not handed it on yet
 

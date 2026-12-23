@@ -1,0 +1,5 @@
+{
+  "bucket": "iac-org-state",
+  "prefix": "0-org-setup",
+  "accounts": "iac-org"
+}

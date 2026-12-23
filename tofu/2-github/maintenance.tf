@@ -1,0 +1,43 @@
+# State maintenance of stage 2 (spec state-maintenance): only import, moved and removed blocks,
+# each with a comment directly above it whose first line is "# YYYY-MM-DD: <why>". A pull
+# request that changes only maintenance.tf files is a maintenance pull request: ci checks that it
+# only adds whole blocks and skips the build and the acceptance tests. A block tied to a code
+# change (a rename) goes in the same, normal, pull request as the change. removed blocks say
+# lifecycle { destroy = false }: they forget an object, never destroy it.
+#
+# Renames. Labels are keyed by "<repository>/<name>" (modules/labels), so renaming one in
+# config/github/labels.yaml changes its key, and without a moved block OpenTofu deletes the old
+# label (taking it off every issue) and creates a new one. Add a block in the same change as the
+# rename; the label is then renamed in place and issues keep it.
+# tests/behaviour/stages/labels_test.go covers the rename.
+#
+# # 2026-12-14: label tackler:smoke renamed to tackler:canary
+# moved {
+#   from = module.labels.github_label.this["tackler/tackler:smoke"]
+#   to   = module.labels.github_label.this["tackler/tackler:canary"]
+# }
+
+# 2026-12-22: the live Weave project, set up by loom's planning, is taken into stage 2 (tackler#287)
+import {
+  to = module.planning.github_project.this["weave"]
+  id = "2"
+}
+
+# 2026-12-22: the live Weave project's Status options are taken into stage 2 (tackler#299)
+import {
+  to = module.planning.github_project_status_options.this["weave"]
+  id = "2"
+}
+
+# 2026-12-22: the live Weave project's view Board is taken into stage 2 (tackler#299)
+import {
+  to = module.planning.github_project_view.this["weave/board"]
+  id = "2/3"
+}
+
+# 2026-12-22: the live Weave project's view By type is taken into stage 2 (tackler#299), and
+# replaced once: GitHub doesn't show that it is grouped by the issue type
+import {
+  to = module.planning.github_project_view.this["weave/by-type"]
+  id = "2/14"
+}

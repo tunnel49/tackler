@@ -1,7 +1,0 @@
-groups:
-  admins@example.com:
-  - roles/browser
-  - roles/iam.securityReviewer
-stages:
-  bootstrap-rw:
-  - roles/resourcemanager.organizationAdmin

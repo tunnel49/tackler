@@ -7,15 +7,22 @@
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
 // for the Apps given to SetApp), and the repository and label paths of labels.go (GET a
-// repository, GET one label or the list, POST a new one, PATCH or DELETE one, for the
-// repositories given to SetRepo and SetLabel; the labels issues carry, given by LabelIssue,
+// repository, PATCH its settings, visibility or name, GET one label or the list, POST a new one,
+// PATCH or DELETE one, for the
+// repositories given to SetRepo, SetRepository and SetLabel; repositories.go creates and
+// generates repositories; the labels issues carry, given by LabelIssue,
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
-// sign-in given to SetSignIn; the web flow on its own address, WebURL), and the branch and pull
-// request paths of branches.go (lists a page at a time and a branch's delete, for the branches
-// and pull requests given to SetBranch and SetPull). It answers 404 for an unknown run, login, repository or
+// sign-in given to SetSignIn; the web flow on its own address, WebURL), the issue types of
+// issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
+// updateIssueType only), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
+// its /fields; updateProjectV2 and updateProjectV2Field on /graphql; its linked repositories,
+// projectrepositories.go, on /graphql), who may open issues on a repository (issuepolicy.go, on
+// /graphql), and the branch and pull request paths of branches.go (lists a page at a
+// time and a branch's delete, for the branches and pull requests given to SetBranch and
+// SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
 // so a stray request shows up in Requests, bodies included. Fail makes it answer every request
-// with one status and body, and FailWrites every request but a GET.
+// with one status and body, and FailWrites every request but a GET or a GraphQL query.
 package githubapi
 
 import (
@@ -37,6 +44,7 @@ type Run struct {
 	Path       string // .github/workflows/plan.yaml
 	HeadBranch string
 	HeadSHA    string
+	HeadTree   string // head_commit.tree_id; empty is a null head_commit
 	Event      string // push, workflow_dispatch, …
 	Status     string // queued, in_progress, completed
 	Conclusion string // success, failure, …; empty is JSON null
@@ -72,7 +80,7 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
-	// writeFailCode and writeFailBody answer every request but a GET (FailWrites).
+	// writeFailCode and writeFailBody answer every request but a GET or a GraphQL query (FailWrites).
 	writeFailCode int
 	writeFailBody string
 	// pathFails answer one method and path: "<method> <path>" -> the answer (FailPath).
@@ -92,7 +100,9 @@ type Server struct {
 	revokeFail int
 
 	// Repositories and their labels (labels.go): lower-cased "<owner>/<repo>" -> repository.
-	repos map[string]*repository
+	// reposMade counts the repositories made, for their node IDs.
+	repos     map[string]*repository
+	reposMade int
 
 	// Manifest codes (conversions.go): code -> what it converts into, once.
 	conversions map[string]Conversion
@@ -106,6 +116,21 @@ type Server struct {
 	installationsNext map[string]string
 	// Apps GitHub knows by slug, lower-cased (SetKnownApps).
 	knownApps map[string]bool
+
+	// Organizations' issue types (issuetypes.go): lower-cased org -> its types, in the order
+	// they were made; typesMade counts the types made, for their IDs; issueTypeOf is the node
+	// ID of the type each issue has, by lower-cased "<owner>/<repo>#<number>".
+	issueTypes  map[string]*[]*issueType
+	typesMade   int
+	issueTypeOf map[string]string
+
+	// Organizations' projects (projects.go): lower-cased org -> number -> project;
+	// projectsMade counts the projects given, for their node IDs.
+	projects     map[string]map[int]*Project
+	projectsMade int
+	// What projects hold, by node ID; projectIDs counts the field and option IDs given.
+	projectData map[string]*projectData
+	projectIDs  int
 }
 
 var (
@@ -188,8 +213,8 @@ func (s *Server) Fail(status int, body string) {
 	s.failCode, s.failBody = status, body
 }
 
-// FailWrites makes every later request that isn't a GET get status and body, whatever it asks
-// for, and change nothing; GETs are answered as before, as GitHub does for a token that may
+// FailWrites makes every later request that isn't a GET or a GraphQL query get status and body, whatever it asks
+// for, and change nothing; those are answered as before, as GitHub does for a token that may
 // read but lacks the permission to write.
 func (s *Server) FailWrites(status int, body string) {
 	s.mu.Lock()
@@ -284,7 +309,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if f, ok := s.pathFails[r.Method+" "+r.URL.Path]; ok && failCode == 0 {
 		failCode, failBody, location = f.status, f.body, f.location
 	}
-	if failCode == 0 && r.Method != http.MethodGet {
+	if failCode == 0 && r.Method != http.MethodGet && !isGraphQLQuery(r.URL.Path, sent) {
 		failCode, failBody = s.writeFailCode, s.writeFailBody
 	}
 	s.mu.Unlock()
@@ -322,10 +347,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveIssues(w, r, sent) {
 		return
 	}
+	if s.serveRepositories(w, r, sent) {
+		return
+	}
 	if s.serveRulesets(w, r) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {
+		return
+	}
+	if s.serveIssueTypes(w, r, sent) {
+		return
+	}
+	if s.serveProjects(w, r, sent) {
+		return
+	}
+	if s.serveGraphQL(w, r, sent) {
 		return
 	}
 	if s.serveBranches(w, r) {
@@ -405,18 +442,27 @@ func runJSON(repo string, r Run) string {
 	type repository struct {
 		FullName string `json:"full_name"`
 	}
+	type commit struct {
+		ID     string `json:"id"`
+		TreeID string `json:"tree_id"`
+	}
+	var head *commit
+	if r.HeadTree != "" {
+		head = &commit{r.HeadSHA, r.HeadTree}
+	}
 	data, err := json.Marshal(struct {
 		ID         int64      `json:"id"`
 		Path       string     `json:"path"`
 		HeadBranch string     `json:"head_branch"`
 		HeadSHA    string     `json:"head_sha"`
+		HeadCommit *commit    `json:"head_commit"`
 		Event      string     `json:"event"`
 		Status     string     `json:"status"`
 		Conclusion *string    `json:"conclusion"`
 		Repository repository `json:"repository"`
 		CreatedAt  string     `json:"created_at,omitempty"`
 		StartedAt  string     `json:"run_started_at,omitempty"`
-	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
+	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, head, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
 	if err != nil {
 		panic(err)
 	}

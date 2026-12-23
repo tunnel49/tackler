@@ -6,14 +6,16 @@ The Plan run: plan the stages in order, each as the `stage-plan` capability plan
 with only that stage's read-only access, and stop at the first stage with changes, so at most one
 stage is reported to apply and no later stage is used before the run reaches it.
 
-Conventions used in the scenarios below. "The stages" are `0-bootstrap`, `2-project-factory`,
-`2-workloads`, in that order; stage `<n>-<name>`'s read-only access is that of its read-only
+Conventions used in the scenarios below. "The stages" are `0-org-setup`, `2-project-factory`,
+`2-github`, in that order. Every stage's `state-place.json` names the bucket labelled `tackler-role=example-state`
+(`example-state`), the stage's name as the prefix and the accounts `tackler-<name>`, unless the
+scenario says otherwise. Stage `<n>-<name>`'s read-only access is that of its read-only
 account `tackler-<name>-ro@example-seed.iam.gserviceaccount.com`. "A valid run" is
-`stage plan-run`, started in a directory that holds `tofu/0-bootstrap/`, `tofu/2-project-factory/` and
-`tofu/2-workloads/`, with the settings `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
-`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333`,
+`stage plan-run`, started in a directory that holds `tofu/0-org-setup/`, `tofu/2-project-factory/` and
+`tofu/2-github/`, with the settings `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
+`KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`, `GITHUB_RUN_ID=555`,
 `GITHUB_SERVER_URL=https://github.com`, `GITHUB_REPOSITORY=tunnel49/tackler`, and
-`GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. In a valid run the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-workloads`'s `…/key-2`); every stage's
+`GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files. In a valid run the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-github`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-org-setup`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-github`'s `…/key-2`); every stage's
 read-only access can be obtained, every stage has a state, with generation
 `170000000000000<n+1>` for stage `<n>-<name>` and `1700000000000002` for `2-project-factory`, `config/github/apps/` holds main's App manifests and
 a client ID for each and each App key has an enabled version (spec `stage-plan`), OpenTofu succeeds (its initialization leaves a
@@ -24,7 +26,7 @@ state or directory used. "Stops" means: exit code 1, one line on stderr that sta
 `::error::` and names the cause, nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and
 no `tofu/<stage>/plan.tfplan` left in any stage and no `sealed-plan/` left. How each stage's access is obtained and what is
 passed to OpenTofu is in design.md; the scenarios state only what results.
-Where a scenario plans the repository's own `tofu/2-workloads/`, the run also has the settings
+Where a scenario plans the repository's own `tofu/2-github/`, the run also has the settings
 that stage declares beyond a valid run's: `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`,
 `SEED_PROJECT_NUMBER=123456789012`, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:`
 followed by 64 `a`.
@@ -50,35 +52,8 @@ SHALL take no further argument and no flag.
 - **THEN** it exits 2 and prints a usage line `usage: stage plan-run` on stderr
 - **AND** it uses no stage and writes nothing to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`
 
-### Requirement: The run's settings are checked before anything is called
-Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`,
-`GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number `GITHUB_RUN_ID` and commit
-`GITHUB_SHA`, and SHALL stop naming every one that is missing or malformed. A valid run has
-`GITHUB_RUN_ID=555`, `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333` and `KEYRING`, and no
-`STATE_KEY_<N>_<NAME>` setting (design.md, Decision 1).
-
-#### Scenario: Run settings are missing
-- **WHEN** a valid run is made with both `SEED_PROJECT` and `GITHUB_OUTPUT` unset
-- **THEN** it stops with one message that names both settings
-- **AND** it uses no stage
-
-#### Scenario: A run setting is malformed
-- **WHEN** a valid run is made with `STATE_BUCKET=gs://example-state`, and again with `KEYRING=example-ring`
-- **THEN** it stops with a message that names `STATE_BUCKET` (the first time) or `KEYRING` (the second)
-- **AND** it uses no stage
-
-#### Scenario: The key ring is missing
-- **WHEN** a valid run is made with `KEYRING` unset
-- **THEN** it stops with a message that names `KEYRING`
-- **AND** it uses no stage and calls neither `gcloud` nor `tofu`
-
-#### Scenario: The run's number or commit is missing or malformed
-- **WHEN** a valid run is made with `GITHUB_RUN_ID` unset and `GITHUB_SHA=main`, or with `GITHUB_RUN_ID=12a` and `GITHUB_SHA` unset
-- **THEN** it stops with one message that names both `GITHUB_RUN_ID` and `GITHUB_SHA`
-- **AND** it uses no stage, even when no stage would have changes
-
 ### Requirement: Stages are planned in order and the run stops at the first with changes
-The run SHALL plan the stages in the order `0-bootstrap`, `2-project-factory`, `2-workloads`,
+The run SHALL plan the stages in the order `0-org-setup`, `2-project-factory`, `2-github`,
 each as
 `stage plan <stage>` plans it but the stage named to untaint in, which is planned against an
 untainted copy of its state (spec `stage-untaint`), and SHALL use no stage after the first stage
@@ -88,47 +63,47 @@ ring.
 
 #### Scenario: Planning stops at the first stage with changes
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
-- **THEN** stage `0-bootstrap` is planned, then stage `2-project-factory`
-- **AND** stage `2-workloads` is not used
+- **THEN** stage `0-org-setup` is planned, then stage `2-project-factory`
+- **AND** stage `2-github` is not used
 
 #### Scenario: All stages are planned when none has changes
 - **WHEN** a valid run is made and no stage has changes
-- **THEN** stages `0-bootstrap`, `2-project-factory` and `2-workloads` are planned, in that order
+- **THEN** stages `0-org-setup`, `2-project-factory` and `2-github` are planned, in that order
 
 #### Scenario: Stage 1 is not planned
 - **WHEN** a valid run is made in a directory that also holds `tofu/1-resman/`, with the key `key-1` labelled `tackler-role=state-1-resman` on the key ring, and no stage has changes
 - **THEN** stage `1-resman` is not used
-- **AND** stage `0-bootstrap` is still given `key-1` as stage `1-resman`'s key name in `state_keys`
+- **AND** stage `0-org-setup` is still given `key-1` as stage `1-resman`'s key name in `state_keys`
 
 #### Scenario: Each stage is planned with its own key
 - **WHEN** a valid run is made and no stage has changes
 - **THEN** each stage `<n>-<name>`'s state and plan are encrypted with its own key, the one labelled `tackler-role=state-<n>-<name>` on the key ring, as `stage-plan` encrypts them, and with no other stage's key
-- **AND** only stage `0-bootstrap` is given the inputs `state_keys` and `app_keys`, as `stage-plan` gives them
+- **AND** only stage `0-org-setup` is given the inputs `state_keys` and `app_keys`, as `stage-plan` gives them
 
 #### Scenario: The stopping stage keeps its saved plan and no other does
-- **WHEN** a valid run is made, stage `2-project-factory` has changes, and `tofu/0-bootstrap/plan.tfplan` and `tofu/2-workloads/plan.tfplan` exist before the run
-- **THEN** afterwards `tofu/2-project-factory/plan.tfplan` exists and neither `tofu/0-bootstrap/plan.tfplan` nor `tofu/2-workloads/plan.tfplan` does
+- **WHEN** a valid run is made, stage `2-project-factory` has changes, and `tofu/0-org-setup/plan.tfplan` and `tofu/2-github/plan.tfplan` exist before the run
+- **THEN** afterwards `tofu/2-project-factory/plan.tfplan` exists and neither `tofu/0-org-setup/plan.tfplan` nor `tofu/2-github/plan.tfplan` does
 
 #### Scenario: Stage 2 is planned from its state alone
-- **WHEN** a valid run is made, stage `2-workloads` has changes, and a GitHub App token (`ghs_example`) and a GitHub token (`ghs_ambient`) are in the run's environment
-- **THEN** stage `2-workloads` is planned with the placeholder `none` as every module's GitHub token
+- **WHEN** a valid run is made, stage `2-github` has changes, and a GitHub App token (`ghs_example`) and a GitHub token (`ghs_ambient`) are in the run's environment
+- **THEN** stage `2-github` is planned with the placeholder `none` as every module's GitHub token
 - **AND** none of `ghs_example` and `ghs_ambient` reaches OpenTofu
 
 ### Requirement: Each stage is planned with only its own read-only access
 On reaching stage `<n>-<name>`, and not before, the run SHALL obtain that stage's read-only access
-(account `tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`) and SHALL plan the stage,
+(the `-ro` account its state place names, spec `state-move`) and SHALL plan the stage,
 reading its state included, with that access only. It SHALL NOT change the job's Google Cloud
 sign-in or write a credential file, and SHALL NOT pass the job's own credentials to OpenTofu.
 
 #### Scenario: Each stage is planned with only that stage's read-only access
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
-- **THEN** stage `0-bootstrap`'s state is read and its plan is made with only the read-only access of `tackler-bootstrap-ro@example-seed.iam.gserviceaccount.com`
+- **THEN** stage `0-org-setup`'s state is read and its plan is made with only the read-only access of `tackler-org-setup-ro@example-seed.iam.gserviceaccount.com`
 - **AND** stage `2-project-factory`'s state is read and its plan is made with only the read-only access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`
 
 #### Scenario: A later stage's access is not used before that stage is reached
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
-- **THEN** stage `2-project-factory`'s read-only access is not obtained before stage `0-bootstrap` is planned
-- **AND** stage `2-workloads`'s read-only access is never obtained
+- **THEN** stage `2-project-factory`'s read-only access is not obtained before stage `0-org-setup` is planned
+- **AND** stage `2-github`'s read-only access is never obtained
 
 #### Scenario: The job's sign-in is left as it was
 - **WHEN** any run is made, valid or stopped
@@ -140,9 +115,9 @@ sign-in or write a credential file, and SHALL NOT pass the job's own credentials
 - **AND** neither `job-creds.json`, `token.example` nor `example-request-token` reaches OpenTofu
 
 #### Scenario: A stage's read-only access can't be obtained
-- **WHEN** a valid run is made and stage `0-bootstrap` is planned, but the read-only access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
+- **WHEN** a valid run is made and stage `0-org-setup` is planned, but the read-only access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com` is refused, or obtaining it gives no credential
 - **THEN** it stops with a message that contains `can't act as tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`
-- **AND** stage `2-project-factory` is not planned and its state is not read, and stage `2-workloads` is not used
+- **AND** stage `2-project-factory` is not planned and its state is not read, and stage `2-github` is not used
 
 ### Requirement: A stage that can't be planned fails the run
 When `stage plan` would stop for a stage the run has reached, the run SHALL stop with that stage's
@@ -153,22 +128,22 @@ description of it (spec `stage-import`).
 #### Scenario: A stage's plan fails
 - **WHEN** a valid run is made and OpenTofu's plan of stage `2-project-factory` fails
 - **THEN** it stops with a message that contains `tofu plan failed for stage 2-project-factory`
-- **AND** stage `2-workloads` is not used
+- **AND** stage `2-github` is not used
 
 #### Scenario: A reached stage has no state
 - **WHEN** a valid run is made and stage `2-project-factory` has no state
 - **THEN** it stops with a message that contains `stage 2-project-factory has no state yet`
-- **AND** stage `2-project-factory` is not planned and stage `2-workloads` is not used
+- **AND** stage `2-project-factory` is not planned and stage `2-github` is not used
 
 #### Scenario: The first stage can't be planned
-- **WHEN** a valid run is made but OpenTofu can't be initialized in stage `0-bootstrap`
-- **THEN** it stops with a message that contains `tofu init failed for stage 0-bootstrap`
-- **AND** stages `2-project-factory` and `2-workloads` are not used
+- **WHEN** a valid run is made but OpenTofu can't be initialized in stage `0-org-setup`
+- **THEN** it stops with a message that contains `tofu init failed for stage 0-org-setup`
+- **AND** stages `2-project-factory` and `2-github` are not used
 
 #### Scenario: A reached stage would adopt an object
 - **WHEN** a valid run is made, `tofu/2-project-factory/adopt.tf` holds an `import` block for `google_folder.units`, `tofu/2-project-factory/` holds no description of it, stage `2-project-factory`'s state holds no `google_folder.units`, and `sealed-plan/plan-meta.json` exists before the run
 - **THEN** it stops with a message that contains `stage 2-project-factory would adopt google_folder.units` and `no description`
-- **AND** stage `0-bootstrap` was planned, stage `2-project-factory` is not planned, stage `2-workloads` is not used, and `sealed-plan/` does not exist afterwards
+- **AND** stage `0-org-setup` was planned, stage `2-project-factory` is not planned, stage `2-github` is not used, and `sealed-plan/` does not exist afterwards
 
 ### Requirement: The run reports at most one stage to apply
 After the last stage it plans, the run SHALL append to `GITHUB_OUTPUT` exactly the lines `stage`,
@@ -191,29 +166,29 @@ none.
 The run SHALL append to `GITHUB_STEP_SUMMARY` the section `stage plan` writes for each planned
 stage (for the stage named to untaint in, with the objects to untaint, as spec `stage-untaint`
 says), in order, then one section on the stage to apply: the stages not planned and that the next
-run plans them, the modules needing write access when it is `2-workloads`, or nothing to apply.
+run plans them, the modules needing write access when it is `2-github`, or nothing to apply.
 
 #### Scenario: The run page of a run that stops at the project factory stage
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
-- **THEN** `GITHUB_STEP_SUMMARY` holds a `## Stage 0-bootstrap` section, then a `## Stage 2-project-factory` section, then a section that starts with `## Stage to apply: 2-project-factory` and holds the line `Not planned: 2-workloads. The next Plan run plans them, after 2-project-factory is applied.`
-- **AND** it holds no `## Stage 2-workloads` section and no line starting with `Modules that need write access at Apply`
+- **THEN** `GITHUB_STEP_SUMMARY` holds a `## Stage 0-org-setup` section, then a `## Stage 2-project-factory` section, then a section that starts with `## Stage to apply: 2-project-factory` and holds the line `Not planned: 2-github. The next Plan run plans them, after 2-project-factory is applied.`
+- **AND** it holds no `## Stage 2-github` section and no line starting with `Modules that need write access at Apply`
 
 #### Scenario: The run page of a run that stops at stage 0
-- **WHEN** a valid run is made and stage `0-bootstrap` has changes
-- **THEN** the last section starts with `## Stage to apply: 0-bootstrap` and holds the line `Not planned: 2-project-factory, 2-workloads. The next Plan run plans them, after 0-bootstrap is applied.`
+- **WHEN** a valid run is made and stage `0-org-setup` has changes
+- **THEN** the last section starts with `## Stage to apply: 0-org-setup` and holds the line `Not planned: 2-project-factory, 2-github. The next Plan run plans them, after 0-org-setup is applied.`
 
 #### Scenario: The run page when stage 2 is to apply
-- **WHEN** a valid run is made and stage `2-workloads` has changes in modules `repos` and `labels`
-- **THEN** the last section starts with `## Stage to apply: 2-workloads` and holds the line `Modules that need write access at Apply: labels, repos`
+- **WHEN** a valid run is made and stage `2-github` has changes in modules `repos` and `labels`
+- **THEN** the last section starts with `## Stage to apply: 2-github` and holds the line `Modules that need write access at Apply: labels, repos`
 - **AND** it holds no line starting with `Not planned`
 
 #### Scenario: The run page when stage 2 is to apply with changes outside any module
-- **WHEN** a valid run is made and stage `2-workloads` has changes only outside any module
+- **WHEN** a valid run is made and stage `2-github` has changes only outside any module
 - **THEN** the last section holds the line `Modules that need write access at Apply: none`
 
 #### Scenario: The run page when nothing changed
 - **WHEN** a valid run is made and no stage has changes
-- **THEN** `GITHUB_STEP_SUMMARY` holds the sections `## Stage 0-bootstrap`, `## Stage 2-project-factory` and `## Stage 2-workloads`, in order, then a section that starts with `## Nothing to apply` and holds the line `No stage has changes.`
+- **THEN** `GITHUB_STEP_SUMMARY` holds the sections `## Stage 0-org-setup`, `## Stage 2-project-factory` and `## Stage 2-github`, in order, then a section that starts with `## Nothing to apply` and holds the line `No stage has changes.`
 
 #### Scenario: No "root" on the run page
 - **WHEN** any of the runs in this spec is made, with fakes whose own output does not contain `root`
@@ -225,7 +200,7 @@ stage, or changes how a stage is planned, other than the stage to untaint in and
 untaint (spec `stage-untaint`); main's settings for this have no effect.
 
 #### Scenario: Main's selection and refresh settings have no effect
-- **WHEN** a valid run is made with `ROOTS=2-workloads`, `STAGES=2-workloads`, `REFRESH=full`, `IDENTITY=rw` and `STATE_KEY=projects/x/locations/y/keyRings/z/cryptoKeys/other` set, and stage `2-project-factory` has changes
+- **WHEN** a valid run is made with `ROOTS=2-github`, `STAGES=2-github`, `REFRESH=full`, `IDENTITY=rw` and `STATE_KEY=projects/x/locations/y/keyRings/z/cryptoKeys/other` set, and stage `2-project-factory` has changes
 - **THEN** the same stages are planned, in the same order, with the same keys and read-only access, and the results are the same as in the run without them
 
 ### Requirement: The Plan workflow only runs the command
@@ -259,41 +234,41 @@ and SHALL then keep what the command sealed for Apply for one day.
 ### Requirement: A run with a stage to apply seals it for Apply
 When the run reports a stage to apply, it SHALL write to `sealed-plan/` exactly that stage's
 saved plan, dependency lock and provider directory, under `sealed-plan/<stage>/`, for stage
-`2-workloads` also the record of the modules it left out and why, and the record
+`2-github` also the record of the modules it left out and why, and the record
 `plan-meta.json` of the run, and nothing else. In these scenarios `tofu init` in each stage
 leaves a dependency lock and a provider binary whose contents name the stage.
 
 #### Scenario: The stage to apply is sealed
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
 - **THEN** `sealed-plan/` holds exactly `plan-meta.json`, `2-project-factory/plan.tfplan`, `2-project-factory/.terraform.lock.hcl` and the files under `2-project-factory/.terraform/`, each with the same content as the file of that name in `tofu/2-project-factory/`
-- **AND** nothing of stage `0-bootstrap` is in `sealed-plan/`
+- **AND** nothing of stage `0-org-setup` is in `sealed-plan/`
 
 #### Scenario: The record tells Apply what was planned
-- **WHEN** a valid run is made and stage `2-workloads` has changes in modules `labels` and `repos`, and `plan-id open` (spec `plan-id`) is given its plan ID and a copy of its `sealed-plan/`, at commit `aaaabbbbccccddddeeeeffff0000111122223333`
-- **THEN** `plan-id open` reports `stage=2-workloads`, `state-generation=1700000000000003` and `modules=labels,repos`
+- **WHEN** a valid run is made and stage `2-github` has changes in modules `labels` and `repos`, and `plan-id open` (spec `plan-id`) is given its plan ID and a copy of its `sealed-plan/`, in a checkout with the tree `bbbbccccddddeeeeffff00001111222233334444`
+- **THEN** `plan-id open` reports `stage=2-github`, `state-generation=1700000000000003` and `modules=labels,repos`
 
 #### Scenario: A stale sealed plan is replaced
-- **WHEN** a valid run is made, stage `0-bootstrap` has changes, and `sealed-plan/2-project-factory/plan.tfplan` and `sealed-plan/stale.txt` exist before the run
-- **THEN** afterwards `sealed-plan/` holds only `plan-meta.json` and files under `sealed-plan/0-bootstrap/`
+- **WHEN** a valid run is made, stage `0-org-setup` has changes, and `sealed-plan/2-project-factory/plan.tfplan` and `sealed-plan/stale.txt` exist before the run
+- **THEN** afterwards `sealed-plan/` holds only `plan-meta.json` and files under `sealed-plan/0-org-setup/`
 
 #### Scenario: The modules left out are sealed for Apply
-- **WHEN** a valid run is made in which stage `2-workloads` has changes in module `labels` and `config/github/apps/planning.client-id` is missing, `plan-id open` is given its plan ID and a copy of its `sealed-plan/` at commit `aaaabbbbccccddddeeeeffff0000111122223333`, and `stage apply 2-workloads` (spec `stage-apply`) is then made in that directory
+- **WHEN** a valid run is made in which stage `2-github` has changes in module `labels` and `config/github/apps/planning.client-id` is missing, `plan-id open` is given its plan ID and a copy of its `sealed-plan/` in a checkout with the tree `bbbbccccddddeeeeffff00001111222233334444`, and `stage apply 2-github` (spec `stage-apply`) is then made in that directory
 - **THEN** `stage apply` leaves out module `planning` and no other, and its run page gives the reason the Plan run's page gave
 
 ### Requirement: The run page shows the plan ID and how to apply it
 When the run seals a stage, its "Stage to apply" section SHALL show the plan ID, the run's number,
 a colon and 16 lower-case hexadecimal digits, alone in its own fenced code block so that it can be
 copied in one tap; right after that block it SHALL say how to apply it, with a link to Setup ·
-Apply's workflow page, and say that it holds only while main stays at the planned commit.
+Apply's workflow page, and say that it holds only while main has the planned files, whichever commit holds them.
 
 #### Scenario: The plan ID on the run page
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
 - **THEN** the section that starts with `## Stage to apply: 2-project-factory` holds the line `Plan ID:`, an empty line, then exactly three lines: ```` ``` ````, a line that matches `^555:[0-9a-f]{16}$`, and ```` ``` ````
 - **AND** after an empty line, the next line is `To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.`
-- **AND** it holds the line `The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.`
+- **AND** it holds the line `The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for one day. After that, run Setup · Plan again.`
 
 #### Scenario: The plan ID is shown once
-- **WHEN** a valid run is made and stage `2-workloads` has changes
+- **WHEN** a valid run is made and stage `2-github` has changes
 - **THEN** exactly one line of `GITHUB_STEP_SUMMARY` starts with `Plan ID:`, in the last section, the plan ID appears exactly once in `GITHUB_STEP_SUMMARY`, and it appears nowhere in `GITHUB_OUTPUT`
 
 ### Requirement: Nothing is kept for Apply when there is nothing to apply
@@ -317,12 +292,16 @@ show the same plan ID, and changing, adding or removing any of it gives a differ
 - **WHEN** two valid runs are made in which stage `2-project-factory` has changes, with the same answers from the fakes
 - **THEN** both run pages show the same plan ID
 
+#### Scenario: The same files at another commit give the same plan ID
+- **WHEN** two valid runs are made in which stage `2-project-factory` has changes, with the same answers from the fakes, one with `GITHUB_SHA=aaaabbbbccccddddeeeeffff0000111122223333` and one with `GITHUB_SHA=1111222233334444555566667777888899990000`
+- **THEN** both run pages show the same plan ID
+
 #### Scenario: A different seal gives a different plan ID
-- **WHEN** a valid run in which stage `2-project-factory` has changes is made again with exactly one of these different: the saved plan's content, the dependency lock's content, the provider binary's content, an extra file under `.terraform/` left by `tofu init`, the state generation (`1700000000000009`), the modules (`repos` only), the run's number (`556`), or the commit (`1111222233334444555566667777888899990000`)
+- **WHEN** a valid run in which stage `2-project-factory` has changes is made again with exactly one of these different: the saved plan's content, the dependency lock's content, the provider binary's content, an extra file under `.terraform/` left by `tofu init`, the state generation (`1700000000000009`), the modules (`repos` only), the run's number (`556`), or the checkout's tree (`2222333344445555666677778888999900001111`)
 - **THEN** its run page shows a different plan ID from the first run's, and for the run's number `556` the plan ID starts with `556-`
 
 #### Scenario: Different modules left out give a different plan ID
-- **WHEN** a valid run in which stage `2-workloads` has changes in module `labels` and `config/github/apps/planning.client-id` is missing is made again with the same answers from the fakes but `config/github/apps/repos.client-id` missing too
+- **WHEN** a valid run in which stage `2-github` has changes in module `labels` and `config/github/apps/planning.client-id` is missing is made again with the same answers from the fakes but `config/github/apps/repos.client-id` missing too
 - **THEN** its run page shows a different plan ID from the first run's
 
 ### Requirement: An adoption in a stage not reached does not stop the run
@@ -330,8 +309,8 @@ The run SHALL look for adoptions only in the stages it reaches, so an `import` b
 stage's code SHALL NOT stop a run that stops at an earlier stage with changes.
 
 #### Scenario: A later stage's adoption waits for that stage
-- **WHEN** a valid run is made, stage `0-bootstrap` has changes, and `tofu/2-project-factory/adopt.tf` holds an `import` block for `google_folder.units` that stage `2-project-factory`'s state does not hold
-- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-bootstrap`, and stage `0-bootstrap` is sealed
+- **WHEN** a valid run is made, stage `0-org-setup` has changes, and `tofu/2-project-factory/adopt.tf` holds an `import` block for `google_folder.units` that stage `2-project-factory`'s state does not hold
+- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=0-org-setup`, and stage `0-org-setup` is sealed
 - **AND** stage `2-project-factory` is not used
 
 ### Requirement: A later stage is not used before it is reached
@@ -342,29 +321,29 @@ first, is given every key on the ring), and the run SHALL stop when it reaches t
 without its key.
 
 #### Scenario: Bootstrapping, stage 0 has changes and the later stages don't exist yet
-- **WHEN** a valid run is made with `tofu/2-project-factory/` and `tofu/2-workloads/` missing, and stage `0-bootstrap` has changes
-- **THEN** the command exits 0 and only stage `0-bootstrap` is planned
-- **AND** stages `2-project-factory` and `2-workloads` are not used: their read-only access is not obtained, their state is not read, OpenTofu is not run in their directories, and no `tofu` call's encryption uses `key-pf` or `key-2`
+- **WHEN** a valid run is made with `tofu/2-project-factory/` and `tofu/2-github/` missing, and stage `0-org-setup` has changes
+- **THEN** the command exits 0 and only stage `0-org-setup` is planned
+- **AND** stages `2-project-factory` and `2-github` are not used: their read-only access is not obtained, their state is not read, OpenTofu is not run in their directories, and no `tofu` call's encryption uses `key-pf` or `key-2`
 
 #### Scenario: A key is missing from the ring
 - **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=app-planning`
 - **THEN** it stops with a message that contains `tackler-role=app-planning`
-- **AND** no stage is planned: stage `0-bootstrap`'s read-only access is not obtained, and stages `2-project-factory` and `2-workloads` are not used
+- **AND** no stage is planned: stage `0-org-setup`'s read-only access is not obtained, and stages `2-project-factory` and `2-github` are not used
 
 #### Scenario: A later stage's key is not on the ring yet
-- **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=state-2-workloads`, and again the same way with stage `0-bootstrap` having changes
-- **THEN** the first time it stops with a message that contains `tackler-role=state-2-workloads`, stages `0-bootstrap` and `2-project-factory` were planned, and stage `2-workloads`'s read-only access and state are not used
-- **AND** the second time it exits 0 with stage `0-bootstrap` sealed, and stages `2-project-factory` and `2-workloads` are not used
+- **WHEN** a valid run is made but the key ring holds no key labelled `tackler-role=state-2-github`, and again the same way with stage `0-org-setup` having changes
+- **THEN** the first time it stops with a message that contains `tackler-role=state-2-github`, stages `0-org-setup` and `2-project-factory` were planned, and stage `2-github`'s read-only access and state are not used
+- **AND** the second time it exits 0 with stage `0-org-setup` sealed, and stages `2-project-factory` and `2-github` are not used
 
 #### Scenario: A key is doubled on the ring
 - **WHEN** a valid run is made but the key ring holds two keys labelled `tackler-role=state-2-project-factory`, `key-pf` and `key-pfb`
 - **THEN** it stops with a message that contains `2 keys labelled tackler-role=state-2-project-factory`
-- **AND** no stage is planned, and stages `2-project-factory` and `2-workloads` are not used
+- **AND** no stage is planned, and stages `2-project-factory` and `2-github` are not used
 
 #### Scenario: A reached stage's directory is missing
-- **WHEN** a valid run is made with `tofu/2-workloads/` missing
-- **THEN** it stops with a message `unknown stage 2-workloads`
-- **AND** stages `0-bootstrap` and `2-project-factory` were planned, and stage `2-workloads`'s read-only access, key and state are not used
+- **WHEN** a valid run is made with `tofu/2-github/` missing
+- **THEN** it stops with a message `unknown stage 2-github`
+- **AND** stages `0-org-setup` and `2-project-factory` were planned, and stage `2-github`'s read-only access, key and state are not used
 
 ### Requirement: The Plan workflow names the key ring, not the keys
 `.github/workflows/plan.yaml` SHALL give `stage plan-run` the key ring from repository variable
@@ -382,12 +361,12 @@ reaching it. A missing setting that a reached stage declares SHALL stop the run 
 can't be planned does.
 
 #### Scenario: Each stage gets its own settings
-- **WHEN** a valid run is made with `ORG_ID=111122223333` and `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C` set, `tofu/0-bootstrap/` declares `org_id`, `tofu/2-project-factory/` declares `billing_account`, and stage `2-project-factory` has changes
-- **THEN** stage `0-bootstrap` is planned with `org_id` = `111122223333` and no `billing_account`, and stage `2-project-factory` with `billing_account` = `0A0A0A-1B1B1B-2C2C2C` and no `org_id`
+- **WHEN** a valid run is made with `ORG_ID=111122223333` and `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C` set, `tofu/0-org-setup/` declares `org_id`, `tofu/2-project-factory/` declares `billing_account`, and stage `2-project-factory` has changes
+- **THEN** stage `0-org-setup` is planned with `org_id` = `111122223333` and no `billing_account`, and stage `2-project-factory` with `billing_account` = `0A0A0A-1B1B1B-2C2C2C` and no `org_id`
 
 #### Scenario: A later stage's missing setting stops the run only when it is reached
-- **WHEN** a valid run is made with `ORG_ID` unset, `tofu/2-workloads/` declares `org_id` and no other stage declares it, and `sealed-plan/plan-meta.json` exists before the run; once with no stage having changes, and once with stage `2-project-factory` having changes
-- **THEN** the first time it stops with a message that names `ORG_ID`, after stages `0-bootstrap` and `2-project-factory` were planned, with stage `2-workloads` not planned and no `sealed-plan/` afterwards
+- **WHEN** a valid run is made with `ORG_ID` unset, `tofu/2-github/` declares `org_id` and no other stage declares it, and `sealed-plan/plan-meta.json` exists before the run; once with no stage having changes, and once with stage `2-project-factory` having changes
+- **THEN** the first time it stops with a message that names `ORG_ID`, after stages `0-org-setup` and `2-project-factory` were planned, with stage `2-github` not planned and no `sealed-plan/` afterwards
 - **AND** the second time the command exits 0 and `GITHUB_OUTPUT` holds `stage=2-project-factory`
 
 ### Requirement: The Plan workflow passes the bootstrap's settings
@@ -414,32 +393,32 @@ dependency lock names, from the registry.
 - **AND** no step downloads Tackler's provider
 
 #### Scenario: Stage 2 is initialised with the built provider and nothing fetched
-- **WHEN** Tackler's provider is built as the Plan workflow builds it, and `tofu/2-workloads/` is then initialised with that build's settings, a mirror standing in for the registry for every other provider, and every network proxy pointing at a closed port
+- **WHEN** Tackler's provider is built as the Plan workflow builds it, and `tofu/2-github/` is then initialised with that build's settings, a mirror standing in for the registry for every other provider, and every network proxy pointing at a closed port
 - **THEN** the initialisation succeeds, and the dependency lock names `tunnel49.local/tackler/github`
-- **AND** `tofu/2-workloads/.terraform/` holds the provider as a regular file with the build's content, and no link to anything outside `tofu/2-workloads/`
+- **AND** `tofu/2-github/.terraform/` holds the provider as a regular file with the build's content, and no link to anything outside `tofu/2-github/`
 - **AND** every other provider is installed at the version the committed dependency lock names, and the lock's hashes for it are unchanged
 
 ### Requirement: The run page's last section names the modules left out
-When the run plans stage `2-workloads` and that stage leaves out a module (spec `stage-plan`), the
+When the run plans stage `2-github` and that stage leaves out a module (spec `stage-plan`), the
 run page SHALL keep stage 2's section on the modules left out, and its last section SHALL name
 them, whether or not there is a stage to apply. In these scenarios `config/github/apps/` holds
 main's manifests and client IDs and each App key has an enabled version, unless they say otherwise.
 
 #### Scenario: Modules left out when stage 2 is to apply
-- **WHEN** a valid run is made in which stage `2-workloads` has changes in module `labels` and `config/github/apps/planning.client-id` is missing
-- **THEN** `GITHUB_STEP_SUMMARY` holds, after the section `## Stage 2-workloads`, the section `## Stage 2-workloads: modules left out`
-- **AND** the last section starts with `## Stage to apply: 2-workloads` and holds the lines `Modules that need write access at Apply: labels` and `Left out until their Apps are ready: planning`
+- **WHEN** a valid run is made in which stage `2-github` has changes in module `labels` and `config/github/apps/planning.client-id` is missing
+- **THEN** `GITHUB_STEP_SUMMARY` holds, after the section `## Stage 2-github`, the section `## Stage 2-github: modules left out`
+- **AND** the last section starts with `## Stage to apply: 2-github` and holds the lines `Modules that need write access at Apply: labels` and `Left out until their Apps are ready: planning`
 
 #### Scenario: Modules left out when nothing changed
 - **WHEN** a valid run is made in which no stage has changes and `config/github/apps/planning.client-id` is missing
 - **THEN** the last section starts with `## Nothing to apply` and holds the line `Left out until their Apps are ready: planning`
 
 #### Scenario: No line when nothing is left out
-- **WHEN** a valid run is made in which stage `2-workloads` has changes in module `labels`
+- **WHEN** a valid run is made in which stage `2-github` has changes in module `labels`
 - **THEN** no line of `GITHUB_STEP_SUMMARY` starts with `Left out until their Apps are ready`
 
 ### Requirement: Leaving out every credentialed module is a valid result
-A run in which stage `2-workloads` leaves out every module with a GitHub credential SHALL be a run
+A run in which stage `2-github` leaves out every module with a GitHub credential SHALL be a run
 like any other: it SHALL exit 0, report a stage to apply only if something outside those modules
 changes, and say on its run page that they were left out.
 
@@ -449,8 +428,8 @@ changes, and say on its run page that they were left out.
 - **AND** the last section starts with `## Nothing to apply` and holds the line `Left out until their Apps are ready: labels, planning, repos`
 
 #### Scenario: Every module left out and a project changes
-- **WHEN** a valid run is made as in "Every module left out and nothing else changes", but stage `2-workloads` plans to create `module.unit["weave"].module.project["example"].google_project.this`
-- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=2-workloads`, `changes=true` and `modules=unit`, and the stage is sealed
+- **WHEN** a valid run is made as in "Every module left out and nothing else changes", but stage `2-github` plans to create `module.unit["weave"].module.project["example"].google_project.this`
+- **THEN** the command exits 0, `GITHUB_OUTPUT` holds `stage=2-github`, `changes=true` and `modules=unit`, and the stage is sealed
 - **AND** the last section holds the lines `Modules that need write access at Apply: unit` and `Left out until their Apps are ready: labels, planning, repos`
 
 ### Requirement: Plan builds the sign-in image from the checked-out code
@@ -485,7 +464,7 @@ left `manual-steps.json`. Only that step SHALL get the GitHub token.
 - **AND** no other line contains `github.token`
 
 ### Requirement: The run hands on stage 2's modules left out
-When the run planned stage `2-workloads`, it SHALL write `manual-steps.json` in its working
+When the run planned stage `2-github`, it SHALL write `manual-steps.json` in its working
 directory: the modules stage 2 left out, each with the reason the run page gives, as a JSON list
 of objects with `module` and `reason` (`[]` when none was left out). Otherwise, and when the run
 stops, no `manual-steps.json` SHALL be left, not even an earlier run's.
@@ -495,7 +474,7 @@ stops, no `manual-steps.json` SHALL be left, not even an earlier run's.
 - **THEN** `manual-steps.json` holds `[]`
 
 #### Scenario: Stage 2 planned with a module left out
-- **WHEN** a valid run is made of the repository's own `tofu/2-workloads/` with `config/github/apps/planning.client-id` missing, and stage `2-workloads` has changes in module `labels`
+- **WHEN** a valid run is made of the repository's own `tofu/2-github/` with `config/github/apps/planning.client-id` missing, and stage `2-github` has changes in module `labels`
 - **THEN** `manual-steps.json` holds a list of one object with `module` `planning` and the reason the run page's line for `planning` gives
 
 #### Scenario: Stage 2 not reached
@@ -503,5 +482,37 @@ stops, no `manual-steps.json` SHALL be left, not even an earlier run's.
 - **THEN** no `manual-steps.json` is left
 
 #### Scenario: A stopped run leaves no steps
-- **WHEN** a valid run is made in which an earlier run left `manual-steps.json`, and stage `2-workloads` can't be planned because OpenTofu fails
+- **WHEN** a valid run is made in which an earlier run left `manual-steps.json`, and stage `2-github` can't be planned because OpenTofu fails
 - **THEN** the run stops and no `manual-steps.json` is left
+
+### Requirement: The run's settings and files are checked before any stage is used
+Before using any stage the run SHALL check `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`,
+`GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number `GITHUB_RUN_ID`, and SHALL stop naming every one that is missing or malformed. A valid run has
+`GITHUB_RUN_ID=555` and `KEYRING`, and no `STATE_KEY_<N>_<NAME>` setting (design.md, Decision 1),
+and its checkout has the git tree `bbbbccccddddeeeeffff00001111222233334444`. The run SHALL
+read that tree before using any stage, and SHALL stop when it can't.
+
+#### Scenario: Run settings are missing
+- **WHEN** a valid run is made with both `SEED_PROJECT` and `GITHUB_OUTPUT` unset
+- **THEN** it stops with one message that names both settings
+- **AND** it uses no stage
+
+#### Scenario: A run setting is malformed
+- **WHEN** a valid run is made with `STATE_BUCKET=gs://example-state`, and again with `KEYRING=example-ring`
+- **THEN** it stops with a message that names `STATE_BUCKET` (the first time) or `KEYRING` (the second)
+- **AND** it uses no stage
+
+#### Scenario: The key ring is missing
+- **WHEN** a valid run is made with `KEYRING` unset
+- **THEN** it stops with a message that names `KEYRING`
+- **AND** it uses no stage and calls neither `gcloud` nor `tofu`
+
+#### Scenario: The run's number is missing or malformed
+- **WHEN** a valid run is made with `GITHUB_RUN_ID` unset, and again with `GITHUB_RUN_ID=12a`
+- **THEN** each time it stops with a message that names `GITHUB_RUN_ID`
+- **AND** it uses no stage, even when no stage would have changes
+
+#### Scenario: The checkout's tree can't be read
+- **WHEN** a valid run is made but `git` fails with `fatal: not a git repository`
+- **THEN** it stops with a message that contains `fatal: not a git repository`
+- **AND** it uses no stage

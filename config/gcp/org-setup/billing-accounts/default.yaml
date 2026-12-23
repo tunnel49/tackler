@@ -5,7 +5,7 @@ groups:
   gcp-billing-admins@tunnel49.net:
     - roles/billing.admin
 stages:
-  bootstrap-rw:
+  iac-org-rw:
     - roles/billing.admin
-  project-factory-rw:
+  iac-pf-rw:
     - roles/billing.user   # link unit projects to billing

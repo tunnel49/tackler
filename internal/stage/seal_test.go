@@ -13,10 +13,10 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
-const runCommit = "aaaabbbbccccddddeeeeffff0000111122223333"
+const runTree = "bbbbccccddddeeeeffff00001111222233334444" // the run's checkout's git tree
 
 func runSettings() map[string]string {
-	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555", "GITHUB_SHA": runCommit,
+	return map[string]string{"SEED_PROJECT": seed, "STATE_BUCKET": bucket, "KEYRING": ring, "GITHUB_RUN_ID": "555",
 		"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "tunnel49/tackler"}
 }
 
@@ -43,7 +43,7 @@ func sealRunOf(t *testing.T, c sealCase) inproc.Result {
 	files := appFiles(t)
 	files["sealed-plan/plan-meta.json"], files["sealed-plan/2-project-factory/plan.tfplan"] = "stale", "stale"
 	return runStage(t, sealFake(t, c.changed, c.extra...), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-bootstrap", "tofu/2-project-factory", "tofu/2-project-factory", "tofu/2-workloads"}, Files: files}})
+		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-project-factory", "tofu/2-github"}, Files: files}})
 }
 
 // Scenario: The stage to apply is sealed
@@ -103,7 +103,7 @@ func TestASealThatFailsStopsBeforeTheResults(t *testing.T) {
 
 // Scenarios: The plan ID on the run page; The plan ID is shown once
 func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
-	res := sealRunOf(t, sealCase{changed: "2-workloads"})
+	res := sealRunOf(t, sealCase{changed: "2-github"})
 	if res.Code != 0 {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
@@ -111,10 +111,10 @@ func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "## Stage to apply: 2-workloads\n\nModules that need write access at Apply: none\n\n" +
+	want := "## Stage to apply: 2-github\n\nModules that need write access at Apply: none\n\n" +
 		"Plan ID:\n\n```\n555:" + hash + "\n```\n\n" +
 		"To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n" +
-		"The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.\n"
+		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for one day. After that, run Setup · Plan again.\n"
 	if !strings.HasSuffix(res.Summary, want) {
 		t.Errorf("run page:\n%s\nwant it to end with:\n%s", res.Summary, want)
 	}

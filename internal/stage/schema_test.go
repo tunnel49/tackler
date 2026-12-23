@@ -25,7 +25,7 @@ func serviceDescription(attributes string) importdesc.Description {
 	if err := json.Unmarshal([]byte(attributes), &attrs); err != nil {
 		panic(err)
 	}
-	return importdesc.Description{Path: "tofu/2-workloads/imports/2026-12-14-s.json", To: "module.m[\"a.b\"].google_cloud_run_v2_service.tackler",
+	return importdesc.Description{Path: "tofu/2-github/imports/2026-12-14-s.json", To: "module.m[\"a.b\"].google_cloud_run_v2_service.tackler",
 		ID: "x", Provider: `provider["registry.opentofu.org/hashicorp/google"]`, Attributes: attrs}
 }
 
@@ -47,7 +47,7 @@ func TestASchemasBlockTypesAreAttributes(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error")
 	}
-	for _, want := range []string{"tofu/2-workloads/imports/2026-12-14-s.json", "google_cloud_run_v2_service.tackler", "labels, template", "colour"} {
+	for _, want := range []string{"tofu/2-github/imports/2026-12-14-s.json", "google_cloud_run_v2_service.tackler", "labels, template", "colour"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%q does not contain %q", err, want)
 		}

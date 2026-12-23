@@ -187,12 +187,12 @@ func TestTheAPIAddressIsMalformed(t *testing.T) {
 
 const planPath = ".github/workflows/plan.yaml"
 
-// withRuns is a fake GitHub API serving runs of plan.yaml with the given IDs and statuses.
+// withRuns is a fake GitHub API serving runs of plan.yaml on main with the given IDs and statuses.
 func withRuns(t *testing.T, statuses map[int64]string) *githubapi.Server {
 	t.Helper()
 	api := githubapi.New(t)
 	for id, status := range statuses {
-		api.SetRun(repo, githubapi.Run{ID: id, Path: planPath, Status: status})
+		api.SetRun(repo, githubapi.Run{ID: id, Path: planPath, HeadBranch: "main", Status: status})
 	}
 	return api
 }
@@ -240,6 +240,20 @@ func TestUnfinishedPlanRunsAreCancelled(t *testing.T) {
 	}
 	sameRuns(t, cancelled(t, api), "11", "12", "13", "14", "15")
 	mentions(t, res.Stdout, "11", "12", "13", "14", "15")
+}
+
+// Scenario: Another branch's Plan run is left alone
+func TestAnotherBranchsPlanRunIsLeftAlone(t *testing.T) {
+	api := withRuns(t, map[int64]string{15: "in_progress"})
+	api.SetRun(repo, githubapi.Run{ID: 12, Path: planPath, HeadBranch: "feature", Status: "in_progress"})
+	res := runCancel(t, api, cancel{})
+	if res.Code != 0 {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
+	}
+	sameRuns(t, cancelled(t, api), "15")
+	if strings.Contains(res.Stdout, "12") {
+		t.Errorf("stdout names run 12:\n%s", res.Stdout)
+	}
 }
 
 // Scenario: No Plan run to cancel

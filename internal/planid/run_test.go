@@ -13,12 +13,16 @@ import (
 	"github.com/tunnel49/tackler/internal/planid"
 )
 
-const otherCommit = "1111222233334444555566667777888899990000"
+const (
+	commit    = "aaaabbbbccccddddeeeeffff0000111122223333"
+	otherTree = "2222333344445555666677778888999900001111"
+)
 
 func goodRun() planid.Run {
-	r := planid.Run{ID: "555", Path: ".github/workflows/plan.yaml", HeadBranch: "main", HeadSHA: commit,
+	r := planid.Run{ID: "555", Path: ".github/workflows/plan.yaml", HeadBranch: "main",
 		Event: "push", Status: "completed", Conclusion: "success"}
 	r.Repository.FullName = "tunnel49/tackler"
+	r.HeadCommit.TreeID = tree1
 	return r
 }
 
@@ -27,7 +31,7 @@ func TestCheckRunAcceptsAMergeOrAHandStartedRun(t *testing.T) {
 	for _, event := range []string{"push", "workflow_dispatch"} {
 		r := goodRun()
 		r.Event = event
-		if err := planid.CheckRun(r, "555", "tunnel49/tackler", commit); err != nil {
+		if err := planid.CheckRun(r, "555", "tunnel49/tackler", tree1); err != nil {
 			t.Errorf("%s: %v", event, err)
 		}
 	}
@@ -40,19 +44,21 @@ func TestCheckRunRefusesInOrder(t *testing.T) {
 		breakIt func(*planid.Run)
 		want    string
 	}{
-		{func(r *planid.Run) { r.HeadSHA = otherCommit },
-			"main has moved since plan run 555 (planned at 111122223333, main is now at aaaabbbbcccc): run Setup · Plan again and apply its new plan ID"},
+		{func(r *planid.Run) { r.HeadBranch, r.HeadCommit.TreeID = "feature", otherTree },
+			"main has other files than plan run 555 planned on branch feature (planned 222233334444, main now has bbbbccccdddd): merge the branch first, or apply the plan ID of main's own Setup · Plan run"},
+		{func(r *planid.Run) { r.HeadBranch = "main" },
+			"main has other files than plan run 555 planned (planned 222233334444, main now has bbbbccccdddd): run Setup · Plan again and apply its new plan ID"},
+		{func(r *planid.Run) { r.HeadCommit.TreeID = "" }, "can't read plan run 555 (the answer names no tree for its commit)"},
 		{func(r *planid.Run) { r.Conclusion = "failure" }, "run 555 did not succeed (failure)"},
 		{func(r *planid.Run) { r.Status = "in_progress" }, "run 555 has not finished (in_progress)"},
-		{func(r *planid.Run) { r.Event = "schedule" }, "run 555 was not started by a merge to main or by hand (schedule)"},
-		{func(r *planid.Run) { r.HeadBranch = "feature" }, "run 555 did not plan main (branch feature)"},
+		{func(r *planid.Run) { r.Event = "schedule" }, "run 555 was not started by a push or by hand (schedule)"},
 		{func(r *planid.Run) { r.Path = ".github/workflows/apply.yaml" }, "run 555 is not a Plan run (.github/workflows/apply.yaml)"},
 		{func(r *planid.Run) { r.Repository.FullName = "tunnel49/other" }, "run 555 is of tunnel49/other, not tunnel49/tackler"},
 	}
 	r := goodRun()
 	for _, s := range steps {
 		s.breakIt(&r)
-		err := planid.CheckRun(r, "555", "tunnel49/tackler", commit)
+		err := planid.CheckRun(r, "555", "tunnel49/tackler", tree1)
 		if err == nil || err.Error() != s.want {
 			t.Errorf("got %v, want %s", err, s.want)
 		}
@@ -65,7 +71,7 @@ func TestFetchRunRequest(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r
 		_, _ = w.Write([]byte(`{"id":555,"path":".github/workflows/plan.yaml","head_branch":"main","head_sha":"` + commit +
-			`","event":"push","status":"completed","conclusion":"success","repository":{"full_name":"tunnel49/tackler"}}`))
+			`","head_commit":{"id":"` + commit + `","tree_id":"` + tree1 + `"},"event":"push","status":"completed","conclusion":"success","repository":{"full_name":"tunnel49/tackler"}}`))
 	}))
 	defer srv.Close()
 	run, err := planid.Client{APIURL: srv.URL, Token: "ghs_example"}.Run("tunnel49/tackler", "555")

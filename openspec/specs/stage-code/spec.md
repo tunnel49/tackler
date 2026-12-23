@@ -20,7 +20,7 @@ and kept in its state.
 
 #### Scenario: Accounts, pool, provider and secrets have main's names
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the accounts are `tackler-<bootstrap|resman|project-factory|workloads>-<ro|rw>`, the pool `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
+- **THEN** the only service accounts are FAST's `iac-org-ro`, `iac-org-rw`, `iac-pf-ro`, `iac-pf-rw`, `iac-github-ro` and `iac-github-rw` and the sign-in service's `tackler-web`, the pool is `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles include `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
 
 #### Scenario: The baseline's objects have main's names
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
@@ -37,7 +37,7 @@ and kept in its state.
 
 #### Scenario: Objects are marked as stage 0's
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** every planned object that takes labels carries `managed-by=tackler` and `tackler-stage=0-bootstrap`, and none carries `tackler-root`
+- **THEN** every planned object that takes labels carries `managed-by=tackler` and `tackler-stage=0-org-setup`, and none carries `tackler-root`
 
 ### Requirement: Permanent objects can't be destroyed by a plan
 A plan of stage 0 that would destroy or replace a KMS key, the state bucket, one of FAST's three
@@ -103,26 +103,6 @@ take no input naming the folder.
 - **WHEN** stage 0 is planned with the test inputs, which name no `units` folder
 - **THEN** the plan succeeds
 
-### Requirement: Stage 0 hands on the `units` folder's and the unit folders' IDs
-When applied, stage 0 SHALL write the ID of the folder `units` it makes and the IDs of the unit
-folders it makes to the state bucket its inputs name, as the JSON object
-`outputs/0-bootstrap.json`: the `units` folder's numeric ID under `units_folder`, each unit
-folder's numeric ID under `units` by the unit's name. It SHALL hand on nothing else and nothing
-secret.
-
-#### Scenario: The units folder's ID is handed on
-- **WHEN** stage 0 is planned with the test inputs and a stand-in `units` folder whose ID is `111111111111`
-- **THEN** one object `outputs/0-bootstrap.json` is planned in the state bucket the inputs name, with content type `application/json`
-- **AND** its content is a JSON object whose `units_folder` is `"111111111111"`
-
-#### Scenario: The unit folders' IDs are handed on with it
-- **WHEN** stage 0 is planned with the test inputs, the repository's `config/gcp/project-factory/`, a stand-in `units` folder whose ID is `111111111111` and a stand-in unit folder `weave` whose ID is `222222222222`
-- **THEN** the content of `outputs/0-bootstrap.json` is exactly `{"units":{"weave":"222222222222"},"units_folder":"111111111111"}`
-
-#### Scenario: Stage 0 hands on nothing else
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** no other planned object in the state bucket is under `outputs/`
-
 ### Requirement: Each GitHub module holds only its own credential
 In stage 2, every GitHub resource SHALL be in a module that is given exactly one GitHub provider
 configuration, its own, whose token comes only from that module's token input. No GitHub
@@ -130,21 +110,26 @@ provider configuration SHALL be without a module's name (no default). The stage 
 fail on code that breaks this.
 
 #### Scenario: The labels module holds only the labels credential
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** the module `labels` is given exactly one GitHub provider configuration, whose token is the input `token_labels` and whose owner is the input `owner`
 - **AND** the module declares no provider configuration of its own, and no other module is given that configuration
 
 #### Scenario: The repos module holds only the repos credential
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** the module `repos` is given exactly one GitHub provider configuration, whose token is the input `token_repos` and whose owner is the input `owner`
 - **AND** the module declares no provider configuration of its own, and no other module is given that configuration
 
+#### Scenario: The planning module holds only the planning credential
+- **WHEN** the code under `tofu/2-github/` is read
+- **THEN** the module `planning` is given exactly one GitHub provider configuration, whose token is the input `token_planning` and whose owner is the input `owner`
+- **AND** the module declares no provider configuration of its own, and no other module is given that configuration
+
 #### Scenario: Stage 2 has no default GitHub provider configuration
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** every GitHub provider configuration has an alias, which names the module it is given to
 
 #### Scenario: Code that would borrow a credential fails the check
-- **WHEN** the stage tests check copies of `tofu/2-workloads/` with, in turn, a `github_label` resource in the stage's own code outside any module, a module with a `github_label` resource called without a provider configuration, a GitHub provider configuration without an alias, and the labels configuration's token set to the input `token_repos`
+- **WHEN** the stage tests check copies of `tofu/2-github/` with, in turn, a `github_label` resource in the stage's own code outside any module, a module with a `github_label` resource called without a provider configuration, a GitHub provider configuration without an alias, and the labels configuration's token set to the input `token_repos`
 - **THEN** each time the check fails, naming the planted resource, module or configuration
 
 #### Scenario: The projects' module holds no GitHub credential
@@ -156,7 +141,7 @@ Every token input of stage 2 SHALL be ephemeral and sensitive, so no token is ke
 plan or in the state.
 
 #### Scenario: The labels token is ephemeral
-- **WHEN** the code under `tofu/2-workloads/` is read
+- **WHEN** the code under `tofu/2-github/` is read
 - **THEN** the input `token_labels` is declared with `ephemeral = true` and `sensitive = true`, and so is every other input whose name starts with `token_`
 
 ### Requirement: Stage 0 makes the sign-in App's secret, never a version
@@ -178,12 +163,12 @@ bootstrap run, whose key isn't on the key ring yet) SHALL take that name; a key 
 keeps the inputs' name. `state_keys` SHALL name stage 0's own key and no stage that doesn't exist.
 
 #### Scenario: A state key the inputs don't name is named anew
-- **WHEN** stage 0 is applied with stand-in providers and the test inputs but no state key name for `2-workloads`, then planned again the same way
-- **THEN** the state key of `2-workloads` is named `t49-` and six lowercase letters or digits, labelled `tackler-role=state-2-workloads`
+- **WHEN** stage 0 is applied with stand-in providers and the test inputs but no state key name for `2-github`, then planned again the same way
+- **THEN** the state key of `2-github` is named `t49-` and six lowercase letters or digits, labelled `tackler-role=state-2-github`
 - **AND** a second plan keeps that name
 
 #### Scenario: Stage 0's own key must be named
-- **WHEN** stage 0 is planned with the test inputs but no state key name for `0-bootstrap`, and again with a name for a stage `3-nothing` that doesn't exist
+- **WHEN** stage 0 is planned with the test inputs but no state key name for `0-org-setup`, and again with a name for a stage `3-nothing` that doesn't exist
 - **THEN** the plan fails naming `state_keys`, and nothing is planned
 
 ### Requirement: Stage 0 makes FAST's three state buckets
@@ -224,13 +209,13 @@ no custom storage role.
 ### Requirement: Stage 0 holds the seed project and gives it FAST's display name
 Stage 0 SHALL hold the seed project the inputs name, with the display name the configuration
 gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler`,
-`tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and
+`tackler-stage=0-org-setup`, `tackler-role=seed`, `integrity-tier=control` and
 `data-class=internal`. A plan SHALL never move the seed project or change its billing.
 
 #### Scenario: The seed project is planned with FAST's display name
 - **WHEN** stage 0 is planned with the test inputs and the repository's configuration
 - **THEN** one project with ID `t49-seedaa` and display name `t49-prod-iac-core-0` is planned
-- **AND** it carries exactly the labels `managed-by=tackler`, `tackler-stage=0-bootstrap`, `tackler-role=seed`, `integrity-tier=control` and `data-class=internal`
+- **AND** it carries exactly the labels `managed-by=tackler`, `tackler-stage=0-org-setup`, `tackler-role=seed`, `integrity-tier=control` and `data-class=internal`
 
 #### Scenario: The seed project stays where it is
 - **WHEN** stage 0 is planned with the test inputs against a state holding only the seed project, as an import records it: in folder `123456789012`, linked to billing account `AAAAAA-BBBBBB-DDDDDD`, with display name `t49-seed` and the configured labels
@@ -239,15 +224,15 @@ gives (`t49-prod-iac-core-0`, FAST's) and exactly the labels `managed-by=tackler
 ### Requirement: A stage reads only its inputs and what stage 0 hands on while it is planned
 No stage's code SHALL read Google Cloud, GitHub or Gandi while it is planned. What a stage needs
 to know about existing objects SHALL come from its inputs or from values stage 0 hands on in
-the state bucket.
+`iac-outputs`.
 
 #### Scenario: Stage 0 has no data source
-- **WHEN** the code under `tofu/0-bootstrap/` is read
+- **WHEN** the code under `tofu/0-org-setup/` is read
 - **THEN** it declares no data source of the Google, GitHub or Gandi providers
 
 #### Scenario: Stage 2 reads only what stage 0 hands on
 - **WHEN** the code under `tofu/2-project-factory/` is read, its modules included
-- **THEN** its only data source of the Google, GitHub or Gandi providers or of Tackler's own provider reads the object `outputs/0-bootstrap.json` of the state bucket its inputs name
+- **THEN** its only data source of the Google, GitHub or Gandi providers or of Tackler's own provider reads the object `tfvars/0-org-setup.auto.tfvars.json` of the bucket its input `outputs_bucket` names
 
 #### Scenario: The seed project's number comes from an input
 - **WHEN** stage 0 is planned with the test inputs, whose seed project number is `123456789012`
@@ -257,16 +242,31 @@ the state bucket.
 - **WHEN** stage 0 is planned with the test inputs but without the seed project number
 - **THEN** the plan fails naming the missing input, and nothing is planned
 
-### Requirement: Stage 0 hands on the same values in iac-outputs
-When applied, stage 0 SHALL also write the values it hands on to FAST's bucket `iac-outputs`, as
-the JSON object `tfvars/0-org-setup.auto.tfvars.json`, with the same content as
-`outputs/0-bootstrap.json`. It SHALL write nothing else to `iac-outputs`.
+### Requirement: Stage 0 hands on the folders' IDs in iac-outputs
+When applied, stage 0 SHALL write the ID of the folder `units` it makes and the IDs of the unit
+folders it makes to FAST's bucket `iac-outputs`, as the JSON object
+`tfvars/0-org-setup.auto.tfvars.json`: the `units` folder's numeric ID under `units_folder`,
+each unit folder's numeric ID under `units` by the unit's name. It SHALL hand on nothing else
+and nothing secret.
 
 #### Scenario: The handed-on values are written to iac-outputs
 - **WHEN** stage 0 is planned with the test inputs, the repository's `config/gcp/project-factory/`, a stand-in `units` folder whose ID is `111111111111` and a stand-in unit folder `weave` whose ID is `222222222222`
 - **THEN** one object `tfvars/0-org-setup.auto.tfvars.json` is planned in the bucket `iac-outputs`, with content type `application/json`
 - **AND** its content is exactly `{"units":{"weave":"222222222222"},"units_folder":"111111111111"}`
 
-#### Scenario: Stage 0 writes nothing else to iac-outputs
+#### Scenario: Stage 0 hands on nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no other planned object is in the bucket `iac-outputs`
+- **THEN** no other object is planned in any bucket
+
+### Requirement: The old state bucket empties itself
+The old state bucket SHALL delete each file 7 days after it was written, keeping it as an older
+version, and SHALL delete an older version for good 30 days after it was replaced or deleted. No
+bucket that holds a stage's state or what a stage hands on SHALL delete anything by itself.
+
+#### Scenario: The old state bucket deletes its files after a kept copy
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** the bucket the inputs name keeps versions and has exactly two lifecycle rules: one deletes current files 7 days old, one deletes older versions 30 days after they stopped being current
+
+#### Scenario: FAST's state buckets delete nothing
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** none of `iac-org-state`, `iac-stage-state` and `iac-outputs` has a lifecycle rule

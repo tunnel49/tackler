@@ -207,17 +207,17 @@ func TestDirRuleMatchesOnlyInThatDirectory(t *testing.T) {
 	f := fakecli.InProcess(t)
 	f.Answer(t,
 		fakecli.Prefix(fakecli.Answer{Stdout: "resman"}, "tofu", "plan").In("tofu/1-resman"),
-		fakecli.Prefix(fakecli.Answer{Stdout: "workloads"}, "tofu", "plan").In("tofu/2-workloads"),
+		fakecli.Prefix(fakecli.Answer{Stdout: "workloads"}, "tofu", "plan").In("tofu/2-github"),
 	)
 	work := t.TempDir()
-	for _, d := range []string{"tofu/1-resman", "tofu/2-workloads", "tofu/11-resman", "x/1-resman", "tofu/1-resman/sub"} {
+	for _, d := range []string{"tofu/1-resman", "tofu/2-github", "tofu/11-resman", "x/1-resman", "tofu/1-resman/sub"} {
 		if err := os.MkdirAll(filepath.Join(work, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for dir, want := range map[string]string{
-		"tofu/1-resman":    "resman",
-		"tofu/2-workloads": "workloads",
+		"tofu/1-resman": "resman",
+		"tofu/2-github": "workloads",
 	} {
 		stdout, _, code := run(t, f, filepath.Join(work, dir), nil, "tofu", "plan", "-x")
 		if stdout != want || code != 0 {
@@ -233,8 +233,8 @@ func TestDirRuleMatchesOnlyInThatDirectory(t *testing.T) {
 
 func TestDirRuleStillMatchesOnProgramAndArgv(t *testing.T) {
 	f := fakecli.InProcess(t)
-	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "yes"}, "tofu", "init").In("tofu/0-bootstrap"))
-	dir := filepath.Join(t.TempDir(), "tofu", "0-bootstrap")
+	f.Answer(t, fakecli.Exact(fakecli.Answer{Stdout: "yes"}, "tofu", "init").In("tofu/0-org-setup"))
+	dir := filepath.Join(t.TempDir(), "tofu", "0-org-setup")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,6 @@
 # Google lets act as the -rw service accounts (or import App keys). GitHub's environment
 # reviewers need GitHub Enterprise for a private repository, so the approval is the run itself,
 # checked by Google on GitHub's signed token (docs/design.md, Access). A GitHub user ID, not a
-# name: names can be renamed and reused. Stage 0 (tofu/0-bootstrap) and the sign-in service
-# (tofu/2-workloads) read it.
+# name: names can be renamed and reused. Stage 0 (tofu/0-org-setup) and the sign-in service
+# (tofu/2-github) read it.
 approver_github_id: "97741965"

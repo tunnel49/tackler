@@ -1,5 +1,5 @@
 // Package plancancel is the logic of the cancel-plans command (openspec/specs/cancel-plans): it
-// cancels the repository's Setup · Plan runs that haven't finished, so that Apply doesn't wait
+// cancels the Setup · Plan runs of main that haven't finished, so that Apply doesn't wait
 // for them.
 package plancancel
 

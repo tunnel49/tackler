@@ -56,6 +56,14 @@ func TestListsAWorkflowsRunsByStatusAndCancelsOne(t *testing.T) {
 		t.Errorf("queued Plan runs = %v, want [12 13]", got)
 	}
 
+	// For Scenario "Another branch's Plan run is left alone": and by branch.
+	branch := plan(19, "in_progress")
+	branch.HeadBranch = "feature"
+	api.SetRun(repo, branch)
+	if _, body = get(t, list+"in_progress&branch=feature", ""); len(listed(t, body)) != 1 || listed(t, body)[0] != 19 {
+		t.Errorf("Plan runs in progress on branch feature: %s; want 19 only", body)
+	}
+
 	code, body = post(t, api.URL()+"/repos/tunnel49/tackler/actions/runs/12/cancel", "ghs_example", "")
 	if code != http.StatusAccepted {
 		t.Fatalf("cancel: status = %d, body %s", code, body)

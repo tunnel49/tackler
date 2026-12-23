@@ -1,5 +1,0 @@
-stages:
-  audit-rw:
-  - roles/browser
-  bootstrap-rw:
-  - roles/resourcemanager.organizationAdmin

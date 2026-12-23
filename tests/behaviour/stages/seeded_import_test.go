@@ -23,7 +23,7 @@ func TestASeededLabelPlansAsTheCreatedOne(t *testing.T) {
 	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
 	api := githubapi.New(t)
 	api.SetRepo("tunnel49/tackler")
-	s := newLiveStage(t, "2-workloads", api, "")
+	s := newLiveStage(t, "2-github", api, "")
 	inputs := append([]string{"-input=false"}, stage2Inputs...)
 
 	// Stage 2's labels applied with real OpenTofu: the repository's labels.yaml holds

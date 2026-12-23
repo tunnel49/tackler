@@ -91,10 +91,10 @@ func TestAStateStillAtThePlaceItMovesFromIsLeftAlone(t *testing.T) {
 func TestStage0AtItsOwnPlaceFindsTheLaterStagesStates(t *testing.T) {
 	const orgRW = "iac-org-rw@example-seed.iam.gserviceaccount.com"
 	files := map[string]string{
-		"tofu/0-bootstrap/state-place.json": `{"bucket": "iac-org-state", "prefix": "0-org-setup", "accounts": "iac-org"}` + "\n",
+		"tofu/0-org-setup/state-place.json": `{"bucket": "iac-org-state", "prefix": "0-org-setup", "accounts": "iac-org"}` + "\n",
 		"tofu/2-project-factory/main.tf":    applyMainTF,
 		placeFile:                           pfOnlyPlace,
-		"tofu/2-workloads/main.tf":          applyMainTF,
+		"tofu/2-github/main.tf":             applyMainTF,
 	}
 	res := startStage0ApplyWith(t, nil, files, append([]fakecli.Rule{
 		bucketListing,
@@ -110,7 +110,7 @@ func TestStage0AtItsOwnPlaceFindsTheLaterStagesStates(t *testing.T) {
 			t.Errorf("a later stage's state is read as %s: %s", orgRW, c.Line())
 		}
 	}
-	for _, prefix := range []string{pfStage, "2-workloads"} {
+	for _, prefix := range []string{pfStage, "2-github"} {
 		if started := startCalls(res, prefix); len(started) > 0 {
 			t.Errorf("a state is started: %s", started[0].Line())
 		}

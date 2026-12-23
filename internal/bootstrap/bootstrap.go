@@ -1,7 +1,7 @@
 // Package bootstrap is the logic of the gcp-bootstrap command
 // (openspec/specs/bootstrap-program): the one-time bootstrap program, run by hand by an
-// organization admin, that leaves the three read-only identities and the plan environment with
-// exactly stage 0's minimal access. PLAN=1 previews the changes and makes none.
+// organization admin, that sets up a new organization by applying the whole of stage 0's own
+// code. PLAN=1 previews the run and changes nothing.
 package bootstrap
 
 import (
@@ -19,49 +19,20 @@ type Settings struct {
 	Plan                        bool
 }
 
-// SettingsFrom reads the settings from environ (KEY=value entries). A missing required setting
-// is an error naming each one, in main's form.
-func SettingsFrom(environ []string) (Settings, error) {
-	get := func(name string) string {
-		for _, kv := range environ {
-			if k, v, ok := strings.Cut(kv, "="); ok && k == name {
-				return v
-			}
-		}
-		return ""
-	}
-	s := Settings{Project: get("PROJECT"), Org: get("ORG"), Billing: get("BILLING"), Repo: get("REPO"), Plan: get("PLAN") == "1"}
-	var missing []string
-	if s.Project == "" {
-		missing = append(missing, "PROJECT (the seed project ID)")
-	}
-	if s.Org == "" {
-		missing = append(missing, "ORG (the organization ID)")
-	}
-	if s.Billing == "" {
-		missing = append(missing, "BILLING (the billing account ID)")
-	}
-	if len(missing) > 0 {
-		return s, fmt.Errorf("set first: %s; docs/bootstrap.md reads them with gcloud", strings.Join(missing, ", "))
-	}
-	if s.Repo == "" {
-		s.Repo = "tunnel49/tackler"
-	}
-	return s, nil
-}
-
-// Usage names the program's two jobs (design.md Decision 1 of bootstrap-runs-stage-0).
-const Usage = `usage: gcp-bootstrap [access]
-  (no argument)  set up a new organization: apply the whole of stage 0's own code
-                 and move its state into the state bucket
-  access         the access sweep, for an organization set up from main (the cut-over)
+// Usage says what the program does.
+const Usage = `usage: gcp-bootstrap
+  sets up a new organization: applies the whole of stage 0's own code and moves
+  its state into the state bucket; it takes no argument
 Settings come from the environment; PLAN=1 previews (docs/bootstrap.md).`
 
 // Main runs the program in dir (the current directory when empty), with environ as its
 // environment, every external program (gcloud and the downloaded tofu) through r, and returns
-// its exit code: no argument is the new-organization run, access the access sweep, anything
-// else usage.
+// its exit code. It takes no argument: any prints the usage.
 func Main(r run.Runner, dir string, args, environ []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		fmt.Fprintln(stderr, Usage)
+		return 2
+	}
 	if dir == "" {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -69,48 +40,7 @@ func Main(r run.Runner, dir string, args, environ []string, stdout, stderr io.Wr
 		}
 		dir = wd
 	}
-	switch {
-	case len(args) == 0:
-		return newOrgMain(r, dir, environ, stdout, stderr)
-	case len(args) == 1 && args[0] == "access":
-		return accessMain(r, dir, environ, stdout, stderr)
-	}
-	fmt.Fprintln(stderr, Usage)
-	return 2
-}
-
-// accessMain is the access sweep (gcp-bootstrap access).
-func accessMain(r run.Runner, dir string, environ []string, stdout, stderr io.Writer) int {
-	s, err := SettingsFrom(environ)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	if s.Plan {
-		fmt.Fprintln(stdout, "PLAN=1: reading only; nothing will be changed.")
-	}
-	g := newGcloud(r, dir, environ, s.Project)
-	w, err := read(g, s)
-	if err != nil {
-		return stopped(stderr, err)
-	}
-	changes := w.changes()
-	heading := ""
-	for _, c := range changes {
-		if c.Object.Name() != heading {
-			heading = c.Object.Name()
-			fmt.Fprintln(stdout, "\n== "+heading)
-		}
-		fmt.Fprintln(stdout, c.Line())
-		if s.Plan {
-			continue
-		}
-		if err := g.make(c); err != nil {
-			return stopped(stderr, err)
-		}
-	}
-	fmt.Fprintln(stdout, "\n"+Ending(len(changes), s.Plan))
-	return 0
+	return newOrgMain(r, dir, environ, stdout, stderr)
 }
 
 // IsNotFound reports whether gcloud's error output says the object doesn't exist (main's test).
@@ -124,15 +54,4 @@ func stopped(stderr io.Writer, err error) int {
 	fmt.Fprintln(stderr, "Stopped:", err)
 	fmt.Fprintln(stderr, "Fix the cause and run it again; it picks up from what exists.")
 	return 1
-}
-
-// Ending is the run's last line (main's words, design.md Decision 6).
-func Ending(changes int, preview bool) string {
-	switch {
-	case changes == 0:
-		return "No changes: everything already matches."
-	case preview:
-		return fmt.Sprintf("%d changes to make. Run it again without PLAN=1 to make them.", changes)
-	}
-	return fmt.Sprintf("%d changes made.", changes)
 }

@@ -1,0 +1,15 @@
+{
+  "to": "module.planning.github_project_view.this[\"weave/board\"]",
+  "id": "2/3",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "id": "2/3",
+    "project": 2,
+    "name": "Board",
+    "layout": "board",
+    "filter": "",
+    "group_by": null,
+    "vertical_group_by": "Status"
+  }
+}

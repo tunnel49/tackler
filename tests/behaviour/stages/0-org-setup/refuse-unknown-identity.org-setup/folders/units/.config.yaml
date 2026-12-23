@@ -1,0 +1,3 @@
+stages:
+  iac-org-rw:
+  - roles/resourcemanager.folderAdmin

@@ -1,6 +1,6 @@
 // Behaviour tests for stage 0's organization baseline, one per scenario of the
 // organization-baseline spec (openspec/specs/organization-baseline/spec.md). Each runs the scenario's .tftest.hcl in
-// tests/behaviour/stages/0-bootstrap/ with stand-in providers, as stages_test.go describes.
+// tests/behaviour/stages/0-org-setup/ with stand-in providers, as stages_test.go describes.
 package stages_test
 
 import (
@@ -21,7 +21,7 @@ func TestTheLogsProjectGetsARandomID(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The logs project gets a random ID",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "logs-project-random-id.tftest.hcl",
 	})
 }
@@ -37,7 +37,7 @@ func TestTheLogsProjectsIDIsKept(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "The logs project's ID is kept",
-		stage:   "0-bootstrap",
+		stage:   "0-org-setup",
 		file:    "logs-id-kept.tftest.hcl",
 		planRun: "plan_with_the_logs_project_renamed",
 		want: []string{
@@ -56,7 +56,7 @@ func TestTheLogsProjectsIDIsKept(t *testing.T) {
 func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
 	t.Parallel()
 	var required []string
-	for _, f := range readStage(t, "0-bootstrap") {
+	for _, f := range readStage(t, "0-org-setup") {
 		code := strings.Join(f.lines, "\n")
 		for _, m := range providerRequirement.FindAllStringSubmatch(code, -1) {
 			if attr(m[1], "source") != `"hashicorp/random"` {
@@ -69,7 +69,7 @@ func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
 		}
 	}
 	if len(required) == 0 {
-		t.Error("tofu/0-bootstrap/ does not require hashicorp/random")
+		t.Error("tofu/0-org-setup/ does not require hashicorp/random")
 	}
 
 	entry := regexp.MustCompile(`(?s)provider "registry\.opentofu\.org/hashicorp/random" \{.*?\n\}`)
@@ -84,12 +84,12 @@ func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
 	if want == "" {
 		t.Fatal("tofu/2-project-factory/'s dependency lock does not name registry.opentofu.org/hashicorp/random")
 	}
-	if got := lock("0-bootstrap"); got != want {
-		t.Errorf("tofu/0-bootstrap/'s dependency lock names hashicorp/random as\n%s\nwant stage 2-project-factory's entry\n%s", got, want)
+	if got := lock("0-org-setup"); got != want {
+		t.Errorf("tofu/0-org-setup/'s dependency lock names hashicorp/random as\n%s\nwant stage 2-project-factory's entry\n%s", got, want)
 	}
 
 	var declared bool
-	for _, v := range hclBlocks(readStage(t, "0-bootstrap"), "variable") {
+	for _, v := range hclBlocks(readStage(t, "0-org-setup"), "variable") {
 		if v.name != "alert_email" {
 			continue
 		}
@@ -102,7 +102,7 @@ func TestStage0RequiresRandomAtMainsVersion(t *testing.T) {
 		}
 	}
 	if !declared {
-		t.Error("tofu/0-bootstrap/ does not declare the input alert_email")
+		t.Error("tofu/0-org-setup/ does not declare the input alert_email")
 	}
 }
 
@@ -113,7 +113,7 @@ func TestTheFoundationFolderIsMadeUnderTheOrganization(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The foundation folder is made under the organization",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "foundation-folder-made.tftest.hcl",
 	})
 }
@@ -127,7 +127,7 @@ func TestTheLogsProjectIsPlannedInFoundation(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The logs project is planned in foundation",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "logs-project-in-foundation.tftest.hcl",
 	})
 	markedByTheProvider(t)
@@ -140,7 +140,7 @@ func TestTheLogsProjectsAPIsAreOn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The logs project's APIs are on",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "logs-apis-on.tftest.hcl",
 	})
 }
@@ -152,7 +152,7 @@ func TestTheAuditBucketKeepsLogsForTheConfiguredDays(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The audit bucket keeps logs for the configured days",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "audit-bucket-retention.tftest.hcl",
 	})
 }
@@ -164,7 +164,7 @@ func TestTheOrganizationSinkTakesEveryProjectsAuditLogs(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The organization sink takes every project's audit logs",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "organization-sink.tftest.hcl",
 	})
 }
@@ -174,7 +174,7 @@ func TestTheSinksIdentityMayOnlyWriteLogsToTheLogsProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The sink's identity may only write logs to the logs project",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "sink-writes-only-logs.tftest.hcl",
 	})
 }
@@ -187,7 +187,7 @@ func TestDataAccessLoggingIsNotTurnedOn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "Data-access logging is not turned on",
-		stage:   "0-bootstrap",
+		stage:   "0-org-setup",
 		file:    "data-access-logging-off.tftest.hcl",
 		planRun: "plan_with_the_test_inputs",
 		want:    []string{"# google_logging_organization_sink.audit will be created"},
@@ -211,7 +211,7 @@ func TestTheBillingExportDatasetIsInTheLogsProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The billing export dataset is in the logs project",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "billing-dataset.tftest.hcl",
 	})
 }
@@ -223,7 +223,7 @@ func TestMainsRulesAreInForce(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Main's rules are in force",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "mains-rules-in-force.tftest.hcl",
 	})
 }
@@ -234,7 +234,7 @@ func TestAServiceAccountIsUsedOnlyInItsOwnProject(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "A service account is used only in its own project",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "own-project-service-accounts.tftest.hcl",
 	})
 }
@@ -248,7 +248,7 @@ func TestARuleTakenOutIsLifted(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:     "A rule taken out is lifted",
-		stage:    "0-bootstrap",
+		stage:    "0-org-setup",
 		file:     "rule-lifted.tftest.hcl",
 		config:   "rule-lifted.org-setup",
 		policies: "rule-lifted.org-policies.yaml",
@@ -265,7 +265,7 @@ func TestConfiguredGroupRolesAreGrantedToTheGroup(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:   "Configured group roles are granted to the group",
-		stage:  "0-bootstrap",
+		stage:  "0-org-setup",
 		file:   "group-roles.tftest.hcl",
 		config: "group-roles.org-setup",
 	})
@@ -276,7 +276,7 @@ func TestMainsGroupsKeepTheirRoles(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Main's groups keep their roles",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "mains-groups.tftest.hcl",
 	})
 }
@@ -288,7 +288,7 @@ func TestARoleForAPersonIsRefused(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A role for a person is refused",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "refuse-person-role.tftest.hcl",
 		config:     "refuse-person-role.org-setup",
 		failingRun: "role_for_a_person_is_refused",
@@ -303,7 +303,7 @@ func TestTheAlertAddressGetsMainsKindsOfMail(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The alert address gets main's kinds of mail",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "alert-contact.tftest.hcl",
 	})
 }
@@ -314,7 +314,7 @@ func TestAnAddressInTheConfigurationIsRefused(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "An address in the configuration is refused",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "refuse-contact-address.tftest.hcl",
 		config:     "refuse-contact-address.org-setup",
 		failingRun: "address_in_the_configuration_is_refused",
@@ -331,7 +331,7 @@ func TestAPlanWithoutTheAlertAddressFails(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A plan without the alert address fails",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "no-alert-address.tftest.hcl",
 		failingRun: "plan_without_the_alert_address_fails",
 		want:       []string{"stage 0 needs the input alert_email"},
@@ -345,7 +345,7 @@ func TestThePlanDoesntShowTheAddress(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "The plan doesn't show the address",
-		stage:   "0-bootstrap",
+		stage:   "0-org-setup",
 		file:    "address-not-shown.tftest.hcl",
 		planRun: "plan_does_not_show_the_address",
 		wantRE:  []string{`# google_essential_contacts_contact\.org\["alerts"\] will be created \+ resource "google_essential_contacts_contact" "org" \{ [^}]*?\+ email = \(sensitive value\)`},
@@ -373,7 +373,7 @@ func TestOnlyGroupsAndTheSinkGetTheBaselinesGrants(t *testing.T) {
 	}
 	runScenario(t, scenario{
 		name:    name,
-		stage:   "0-bootstrap",
+		stage:   "0-org-setup",
 		file:    "baseline-grants.tftest.hcl",
 		planRun: "only_groups_and_the_sink_get_the_baselines_grants",
 		check: func(t *testing.T, plan string) {
@@ -439,7 +439,7 @@ func plannedObjects(plan string) []plannedObject {
 }
 
 // baselineAddresses are the resources of the organization baseline (spec organization-baseline;
-// main's addresses, tofu/0-bootstrap/organization.tf), which are outside the seed project.
+// main's addresses, tofu/0-org-setup/organization.tf), which are outside the seed project.
 var baselineAddresses = map[string]bool{
 	"google_folder.foundation":                   true,
 	"random_string.logs":                         true,

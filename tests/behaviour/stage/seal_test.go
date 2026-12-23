@@ -1,6 +1,6 @@
 // Behaviour tests for the scenarios that change seal-the-plan adds to or modifies in the
 // plan-run spec (openspec/changes/seal-the-plan/specs/plan-run/spec.md): the run's number and
-// commit, what a run with a stage to apply seals in sealed-plan/, the plan ID on the run page,
+// its checkout's git tree, what a run with a stage to apply seals in sealed-plan/, the plan ID on the run page,
 // and that nothing is kept when there is nothing to apply. They call the commands' API
 // in-process (stage.Main, and planid.Main for "The record tells Apply what was planned") with
 // the in-process fakes, and
@@ -131,22 +131,34 @@ func copyTree(t testing.TB, src, dst string) {
 	}
 }
 
-// --- Requirement: The run's settings are checked before anything is called (modified) ---
+// --- Requirement: The run's settings and files are checked before any stage is used ---
 
-// Scenario: The run's number or commit is missing or malformed
-func TestTheRunsNumberOrCommitIsMissingOrMalformed(t *testing.T) {
+// Scenario: The run's number is missing or malformed
+func TestTheRunsNumberIsMissingOrMalformed(t *testing.T) {
 	cases := map[string]planRun{
-		"GITHUB_RUN_ID unset, GITHUB_SHA=main": {unset: []string{"GITHUB_RUN_ID"}, env: map[string]string{"GITHUB_SHA": "main"}},
-		"GITHUB_RUN_ID=12a, GITHUB_SHA unset":  {unset: []string{"GITHUB_SHA"}, env: map[string]string{"GITHUB_RUN_ID": "12a"}},
+		"unset": {unset: []string{"GITHUB_RUN_ID"}},
+		"12a":   {env: map[string]string{"GITHUB_RUN_ID": "12a"}},
 	}
 	for name, r := range cases {
 		t.Run(name, func(t *testing.T) {
 			// No stage has changes: the settings are checked even then.
 			res := startRun(t, r)
 			msg := runStopped(t, res)
-			mentions(t, msg, "GITHUB_RUN_ID", "GITHUB_SHA")
+			mentions(t, msg, "GITHUB_RUN_ID")
 			usesNoStage(t, res)
 		})
+	}
+}
+
+// Scenario: The checkout's tree can't be read
+func TestTheCheckoutsTreeCantBeRead(t *testing.T) {
+	res := startRun(t, planRun{answers: []fakecli.Rule{noTree}})
+	msg := runStopped(t, res)
+	mentions(t, msg, "fatal: not a git repository")
+	for _, c := range res.Calls {
+		if c.Program != "git" {
+			t.Errorf("called: %s", c.Line())
+		}
 	}
 }
 
@@ -207,18 +219,18 @@ func TestTheRecordTellsApplyWhatWasPlanned(t *testing.T) {
 	id := planIDOf(t, run)
 
 	res := inproc.Invoke(t, inproc.Invocation{
-		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Env:   map[string]string{"PLAN_ID": id},
 		Files: map[string]string{workloads.dir() + "/main.tf": "# stage 2\n"},
 		Prepare: func(t testing.TB, dir string) {
 			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
 		},
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
+		return planid.Main(gitCheckout(t, tree), dir, []string{"open", "fetched"}, env, stdout, stderr)
 	})
 	if res.Code != 0 {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	for _, l := range []string{"stage=2-workloads", "state-generation=1700000000000003", "modules=labels,repos"} {
+	for _, l := range []string{"stage=2-github", "state-generation=1700000000000003", "modules=labels,repos"} {
 		if !hasLine(res.Output, l) {
 			t.Errorf("plan-id open does not report %s; GITHUB_OUTPUT:\n%s", l, res.Output)
 		}
@@ -274,7 +286,7 @@ func TestThePlanIDOnTheRunPage(t *testing.T) {
 		t.Errorf("the line after the plan ID's block and an empty line is not %q:\n%s", link, sec)
 	}
 	for _, l := range []string{
-		"The plan ID holds only while main is at aaaabbbbcccc, and for one day. After that, run Setup · Plan again.",
+		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for one day. After that, run Setup · Plan again.",
 	} {
 		if !hasLine(sec, l) {
 			t.Errorf("the section has no line %q:\n%s", l, sec)
@@ -349,6 +361,19 @@ func TestTheSameSealGivesTheSamePlanID(t *testing.T) {
 	}
 }
 
+// Scenario: The same files at another commit give the same plan ID
+func TestTheSameFilesAtAnotherCommitGiveTheSamePlanID(t *testing.T) {
+	var ids []string
+	for _, sha := range []string{"aaaabbbbccccddddeeeeffff0000111122223333", "1111222233334444555566667777888899990000"} {
+		res := sealRun(t, planRun{changes: factory.name, env: map[string]string{"GITHUB_SHA": sha}})
+		succeeded(t, res)
+		ids = append(ids, planIDOf(t, res))
+	}
+	if ids[0] != ids[1] {
+		t.Errorf("the two runs show plan IDs %s and %s, want the same", ids[0], ids[1])
+	}
+}
+
 // Scenario: A different seal gives a different plan ID
 func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 	first := sealRun(t, planRun{changes: factory.name})
@@ -363,7 +388,7 @@ func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 		"the state generation":           {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
 		"the modules":                    {show: showJSON([]change{{"module.repos", []string{"create"}}}, false)},
 		"the run's number":               {env: map[string]string{"GITHUB_RUN_ID": "556"}},
-		"the commit":                     {env: map[string]string{"GITHUB_SHA": "1111222233334444555566667777888899990000"}},
+		"the checkout's tree":            {answers: []fakecli.Rule{treeIs(otherTree)}},
 	}
 	for name, r := range variants {
 		t.Run(name, func(t *testing.T) {

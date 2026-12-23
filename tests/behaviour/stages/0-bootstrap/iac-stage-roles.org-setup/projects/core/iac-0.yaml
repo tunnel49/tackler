@@ -1,4 +1,0 @@
-name: t49-prod-iac-core-0
-stages:
-  workloads-rw:
-  - roles/secretmanager.admin

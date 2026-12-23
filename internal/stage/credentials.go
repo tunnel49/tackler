@@ -61,8 +61,8 @@ func WriteSet(approved []byte) ([]string, error) {
 	return out, nil
 }
 
-// workloads is the stage whose modules get GitHub credentials.
-const workloads = "2-workloads"
+// githubStage is the stage whose modules get GitHub credentials.
+const githubStage = "2-github"
 
 // appsDir holds each App's manifest (<role>.json, naming the App) and client ID (<role>.client-id).
 const appsDir = "config/github/apps"
@@ -206,7 +206,7 @@ func (c *credentials) write(w []string, read map[string]string) (map[string]stri
 			value, err = c.token(login, m.Module, "write", c.cfg.permissions[m.App])
 		}
 		if err != nil {
-			return nil, fmt.Errorf("can't get write access for module %s: %s; nothing was applied to stage %s", m.Module, err.Error(), workloads)
+			return nil, fmt.Errorf("can't get write access for module %s: %s; nothing was applied to stage %s", m.Module, err.Error(), githubStage)
 		}
 		out[m.Input] = value
 	}
@@ -277,7 +277,7 @@ func writeAccess(w []string, left []LeftOut) string {
 		}
 	}
 	slices.Sort(readOnly)
-	return fmt.Sprintf("## Stage %s: write access\n\nWrite access: %s\nRead access only: %s\n\n", workloads, listOrNone(w), listOrNone(readOnly))
+	return fmt.Sprintf("## Stage %s: write access\n\nWrite access: %s\nRead access only: %s\n\n", githubStage, listOrNone(w), listOrNone(readOnly))
 }
 
 func listOrNone(names []string) string {

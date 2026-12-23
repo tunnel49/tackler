@@ -439,6 +439,35 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   need to be, since the resource never creates anything. Alternative: import the setting as
   null and let Apply's check against the description stop on it.
 
+## Change github-issue-types
+
+- **Taking an issue type out of the configuration deletes nothing** (design.md, Decision 2):
+  deleting a type takes it off every issue that has it, so destroy only forgets it, as loom's
+  `planning` never deletes one; `enabled = false` turns it off. Alternative: delete it, as
+  `github_label` does.
+- **An update goes through GraphQL `updateIssueType`** (Decision 1): GitHub's REST API updates a
+  type only with a `PUT` of the whole type, which spec `object-writes` forbids. Alternative:
+  amend `object-writes` for this one `PUT`.
+
+## Change github-project
+
+- **The project resource never creates or deletes a project** (design.md, Decision 2): it sets
+  the title and short description of an existing project named by its number, and taking it
+  out of the configuration only forgets it, since the number binds loom's intake and the
+  project holds its items, views and history. Alternative: let Tackler create the project.
+- **Only title and short description for now**: the Status field's options, views, which
+  repositories' issues are on the project, `readme`, `public` and `closed` are later Tasks under
+  tackler#168. The built-in workflows stay set by hand (tackler#283; design.md lists them).
+
+## Change project-status-options
+
+- **The Status options are written as one list** (amends `object-writes`, tackler#270; the owner
+  allowed it on 2026-12-21): GitHub has no call for one option. Every write names the options
+  that stay by their IDs, so items keep their Status.
+- **An option the plan didn't show is never removed** (design.md, Decision 2): the apply fails,
+  naming it, since removing an option clears the Status of every item that has it. An option the
+  plan shows as removed is removed.
+
 ## To check on the first real run
 
 - `gcloud storage objects describe --impersonate-service-account` with the federated sign-in
@@ -535,13 +564,109 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   Google's can't be without credentials): a virtual field set on import, or provider data kept
   in `private`, would make Apply refuse for a difference, which is safe. If it does, a
   description must hold those fields as the provider writes them on import.
+- From change `github-issue-types`: that an installation token with the organization's "Issue
+  types: write" permission may run GraphQL `updateIssueType`, and that GitHub's REST answer
+  for an issue type holds `color` and `is_enabled` (its documentation's example leaves them
+  out).
+- From change `project-status-options`: that GitHub keeps the items' Status for an option sent
+  with its ID under a new name, as its GraphQL schema says.
+- From change `project-views`: that a view made through REST with `group_by` the issue `Type`
+  field is grouped by it on the project's page (GraphQL shows no grouping either way, loom#222);
+  and that `updateProjectV2View` takes an empty `filter` as none.
+- From change `project-repositories`: that `t49-tackler-tracking`'s installation token, with
+  Projects: write and Metadata: read, may run `linkProjectV2ToRepository` and
+  `unlinkProjectV2FromRepository`. GitHub doesn't document what they need, and loom links with an
+  App that also has Administration: write. Settle it before the stage wiring's first Apply.
 
-## Change github-provider-ruleset
+## Change allow-ruleset-put
 
-- **A ruleset's id is `<repository>/<ruleset ID>`**, GitHub's number, not its name (a name can
-  change, and two rulesets can share one when their targets differ).
-- **A ruleset with a rule Tackler doesn't manage is refused**, naming the rule: GitHub's update
-  replaces the whole rules list, so managing it would drop that rule. loom's `loom-main` holds
-  `pull_request` and `required_status_checks`, so it can be imported only after tackler#256.
-- **First step only imports and reads**: any planned create, update or delete of a ruleset fails
-  at plan until tackler#254 and tackler#255. The change was cut small on purpose.
+- **A ruleset is updated with `PUT`, by its ID** (amends `object-writes`, tackler#246): GitHub's
+  only call that changes a repository ruleset sends it whole. The alternative, deleting and
+  creating it again, leaves the branch unprotected between the two calls and changes its ID.
+  Every other `PUT` to the GitHub API stays forbidden; an organization ruleset's update is not
+  allowed yet.
+
+## Change project-views
+
+- **A view taken out of the configuration is deleted on GitHub** (tackler#273), unlike a project,
+  its Status options or an issue type, which are only forgotten: a view holds no items, only how
+  they are shown. A new layout or grouping deletes the view and makes it again, as GitHub has no
+  call that changes a grouping; its sort order and visible fields, set by hand, are lost with it.
+
+## Change project-repositories
+
+- **A link taken out of the configuration unlinks the repository** (tackler#276): nothing hangs on
+  a link, and the project keeps its items. A repository that is already linked is taken as it is,
+  without an import.
+- **Which repositories' issues are on the project stays with loom's intake** (loom ADR 0013); this
+  resource only decides where the project is listed.
+
+## Change remove-access-sweep
+
+- **The access sweep goes without having run** (tackler#277): it set the grants of accounts stage 0
+  is about to remove, and no longer found stage 0's key. What it would also have removed, main's
+  extra grants to the `plan` environment, is left to tackler#94.
+
+## Change remove-old-stage-accounts
+
+- **Six of main's accounts are deleted** (tackler#280): `tackler-bootstrap-*`, `tackler-resman-*`
+  and `tackler-project-factory-*`. Google keeps a deleted service account for 30 days, in which
+  it can be restored by its numeric ID; after that it is gone. `tackler-bootstrap-rw`'s owner
+  role on the logs project, which it holds as that project's creator and no state records, stays
+  there as a deleted member that no one can use.
+- **`iac-org-rw` doesn't own the logs project**: it may update the project and read its roles,
+  and holds the organization's admin roles for logging, BigQuery and contacts. Changing the
+  permissions of that project's custom role `tacklerProjectUpdater` would need another role there.
+
+## Change remove-workloads-accounts
+
+- **Main's last two stage accounts are deleted** (tackler#303): `tackler-workloads-ro` and `-rw`.
+  As the six before them, each can be restored by its numeric ID for 30 days, not after. With
+  them goes the last access to the old state bucket's objects that names it: `iac-org-rw` still
+  reaches them as the seed project's storage admin, for the last step of tackler#176.
+
+## Change old-states-expire
+
+- **The old state files are deleted by Google Cloud on a schedule, not by a run** (tackler#311): a
+  file goes 7 days after it was written, and stays restorable as an older version for 30 days
+  more. Main's own earlier states, kept as older versions since the cut-over, go the same way.
+  Taking the rules out before then stops it.
+
+## Change pull-request-creation-policy
+
+- **Only collaborators can open pull requests on tackler** (tackler#282): loom and temple have
+  this from loom's repo-setup already; tackler, public since 2026-12-22, let anyone open one.
+- **A new setting is written once even where GitHub has that value already:** Plan reads the state
+  only, so it can't know, and Apply's plan has to agree with it.
+
+## Change stage-2-weave-project
+
+- **The project's number stays in Tackler's `config/`** (tackler#287), as the approver's ID does,
+  under Tackler's own name for the project, `weave`. tackler#168 asks for the number to be handed
+  on to loom's intake as an Actions variable: a later Task.
+- **The live project is imported, not created over**: `github_project`'s create would adopt it too,
+  but Plan would say "1 to add" for a project that exists.
+- **loom's `planning` still sets the same title and description** until the Status options, views
+  and links have moved as well. Until then a rename goes in both, or each run sets its own back.
+
+## Change merge-commit-defaults
+
+- **tackler's squash commits take the pull request's description** (tackler#289), as loom's and
+  temple's do, instead of the list of commit messages.
+
+## Change weave-status-options-and-views
+
+- **`By type` is replaced once when it is adopted** (tackler#299): GitHub shows Tackler no grouping
+  for it, and an import that assumed the configured one would record something nobody saw. The view
+  gets a new number, and column or sort settings made by hand are lost.
+- **Taking a view out of `config/github/projects.yaml` deletes it**; taking the Status options out
+  leaves them on GitHub.
+- **loom's `planning` must stop managing the views next**: each of its runs makes `By type` again,
+  which Tackler's next Apply would then undo.
+
+## Change let-branches-plan
+
+- **Any branch may sign in as the `plan` environment** (tackler#307), so a pull request's files can
+  be planned before the merge. Unreviewed code on a branch can then read every stage's state,
+  decrypted; only those who can push a branch to the repository can do that. Alternative: only
+  branches of a given name, which anyone who can push could name theirs.

@@ -58,7 +58,7 @@ var stage0Values = map[string]string{
 func TestStage0GetsItsSettings(t *testing.T) {
 	r := bootstrapRun
 	r.env = stage0Settings()
-	r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+	r.files = map[string]string{"tofu/0-org-setup/variables.tf": declaring(tableInputs...)}
 	res := startRO(t, r)
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
@@ -79,11 +79,11 @@ func TestStage2GetsTheOwnersLogin(t *testing.T) {
 	workloads := func(t *testing.T, env map[string]string, unset []string) inproc.Result {
 		t.Helper()
 		return startRO(t, run{
-			args:  []string{"plan", "2-workloads"},
-			dirs:  []string{"tofu/2-workloads"},
+			args:  []string{"plan", "2-github"},
+			dirs:  []string{"tofu/2-github"},
 			env:   env,
 			unset: unset,
-			files: map[string]string{"tofu/2-workloads/variables.tf": declaring("owner")},
+			files: map[string]string{"tofu/2-github/variables.tf": declaring("owner")},
 		})
 	}
 	t.Run("set", func(t *testing.T) {
@@ -99,7 +99,7 @@ func TestStage2GetsTheOwnersLogin(t *testing.T) {
 	})
 	t.Run("unset", func(t *testing.T) {
 		res := workloads(t, nil, []string{"GITHUB_REPOSITORY_OWNER"})
-		msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+		msg := stopped(t, res, "tofu/2-github/plan.tfplan")
 		mentions(t, msg, "GITHUB_REPOSITORY_OWNER")
 		noExternalCalls(t, res)
 	})
@@ -107,7 +107,7 @@ func TestStage2GetsTheOwnersLogin(t *testing.T) {
 
 // Scenario: Stage 0 stops without the alert address
 func TestStage0StopsWithoutTheAlertAddress(t *testing.T) {
-	// Stage 0 declares alert_email as tofu/0-bootstrap/variables.tf does: with a null default,
+	// Stage 0 declares alert_email as tofu/0-org-setup/variables.tf does: with a null default,
 	// so the first run (-target-file) needs no address. The stop must come from the command,
 	// before any call, not from OpenTofu.
 	var others []string
@@ -119,10 +119,10 @@ func TestStage0StopsWithoutTheAlertAddress(t *testing.T) {
 	r := bootstrapRun
 	r.env = stage0Settings()
 	r.unset = []string{"ALERT_EMAIL"}
-	r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(others...) +
+	r.files = map[string]string{"tofu/0-org-setup/variables.tf": declaring(others...) +
 		"variable \"alert_email\" {\n  type      = string\n  sensitive = true\n  default   = null\n}\n"}
 	res := startRO(t, r)
-	msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+	msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
 	mentions(t, msg, "ALERT_EMAIL")
 	noExternalCalls(t, res)
 }
@@ -174,9 +174,9 @@ func TestADeclaredSettingIsMissing(t *testing.T) {
 		r := bootstrapRun
 		r.env = stage0Settings()
 		r.unset = []string{"ORG_ID", "GITHUB_REPOSITORY_OWNER_ID"}
-		r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+		r.files = map[string]string{"tofu/0-org-setup/variables.tf": declaring(tableInputs...)}
 		res := startRO(t, r)
-		msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+		msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
 		mentions(t, msg, "ORG_ID", "GITHUB_REPOSITORY_OWNER_ID")
 		noExternalCalls(t, res)
 	})
@@ -184,9 +184,9 @@ func TestADeclaredSettingIsMissing(t *testing.T) {
 		r := bootstrapRun
 		r.env = stage0Settings()
 		r.env["BILLING_ACCOUNT"] = ""
-		r.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+		r.files = map[string]string{"tofu/0-org-setup/variables.tf": declaring(tableInputs...)}
 		res := startRO(t, r)
-		msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+		msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
 		mentions(t, msg, "BILLING_ACCOUNT")
 		noExternalCalls(t, res)
 	})
@@ -225,7 +225,7 @@ func TestACallersValuesForTheInputsAreReplaced(t *testing.T) {
 	}
 	stage0 := bootstrapRun
 	stage0.env = withCallers()
-	stage0.files = map[string]string{"tofu/0-bootstrap/variables.tf": declaring(tableInputs...)}
+	stage0.files = map[string]string{"tofu/0-org-setup/variables.tf": declaring(tableInputs...)}
 	for name, r := range map[string]run{
 		"stage 0": stage0,
 		"a stage declaring none": {
@@ -387,7 +387,7 @@ var (
 	digestB = "sha256:" + strings.Repeat("b", 64)
 )
 
-// planSignin plans stage 2-workloads declaring signin_image (and owner) with env.
+// planSignin plans stage 2-github declaring signin_image (and owner) with env.
 func planSignin(t *testing.T, env map[string]string, unset []string) inproc.Result {
 	t.Helper()
 	all := map[string]string{"GITHUB_REPOSITORY_OWNER": "tunnel49"}
@@ -395,11 +395,11 @@ func planSignin(t *testing.T, env map[string]string, unset []string) inproc.Resu
 		all[k] = v
 	}
 	return startRO(t, run{
-		args:  []string{"plan", "2-workloads"},
-		dirs:  []string{"tofu/2-workloads"},
+		args:  []string{"plan", "2-github"},
+		dirs:  []string{"tofu/2-github"},
 		env:   all,
 		unset: unset,
-		files: map[string]string{"tofu/2-workloads/variables.tf": declaring("owner", "signin_image")},
+		files: map[string]string{"tofu/2-github/variables.tf": declaring("owner", "signin_image")},
 	})
 }
 
@@ -427,7 +427,7 @@ func TestStage2StopsWithoutTheImagesDigest(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := planSignin(t, tc.env, tc.unset)
-			msg := stopped(t, res, "tofu/2-workloads/plan.tfplan")
+			msg := stopped(t, res, "tofu/2-github/plan.tfplan")
 			mentions(t, msg, "SIGNIN_IMAGE")
 			noExternalCalls(t, res)
 		})

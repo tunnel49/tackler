@@ -314,11 +314,11 @@ func TestARenameWithItsMovedBlockKeepsTheProject(t *testing.T) {
 	}
 }
 
-// projectFactoryInputs are stage 2-project-factory's test inputs: the state bucket example-state
+// projectFactoryInputs are stage 2-project-factory's test inputs: the outputs bucket example-outputs
 // and the billing account 0A0A0A-1B1B1B-2C2C2C.
-var projectFactoryInputs = []string{"-var=state_bucket=example-state", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C"}
+var projectFactoryInputs = []string{"-var=outputs_bucket=example-outputs", "-var=billing_account=0A0A0A-1B1B1B-2C2C2C"}
 
-// handedOnWeaveAndLab is the stand-in outputs/0-bootstrap.json that hands on the unit folders
+// handedOnWeaveAndLab is the stand-in tfvars/0-org-setup.auto.tfvars.json that hands on the unit folders
 // 222222222222 (weave) and 333333333333 (lab).
 const handedOnWeaveAndLab = `{"units":{"weave":"222222222222","lab":"333333333333"}}`
 

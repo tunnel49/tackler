@@ -10,14 +10,21 @@ state is left for the contract step.
 ## Requirements
 
 ### Requirement: A stage names its state place
-A stage MAY name its state place in `tofu/<stage>/state-place.json`: a seed project bucket by
-its `tackler-role` label (or the state bucket), a prefix, its accounts, and the place it moves
-from. Without the file a stage SHALL keep its state in the state bucket under its own name, with
-its `tackler-<name>` accounts. Plan and Apply MAY read the names and labels of the seed project's
-buckets, and SHALL stop before any call when the file can't be read as a place.
+A stage SHALL name its state place in `tofu/<stage>/state-place.json`: a seed project bucket by
+its `tackler-role` label, a prefix, its accounts, and, while its state moves, the place it moves
+from. Plan and Apply MAY read the names and labels of the seed project's buckets, and SHALL stop
+before any call when the file is missing or can't be read as a place.
 
 #### Scenario: A malformed place stops the plan before any call
 - **WHEN** `stage plan 2-project-factory` runs with a `tofu/2-project-factory/state-place.json` that names no prefix
+- **THEN** it stops naming `tofu/2-project-factory/state-place.json`, and calls no program
+
+#### Scenario: A stage that names no place stops the plan before any call
+- **WHEN** `stage plan 2-project-factory` runs with no `tofu/2-project-factory/state-place.json`
+- **THEN** it stops naming `tofu/2-project-factory/state-place.json`, and calls no program
+
+#### Scenario: A stage that names no place stops the apply before any call
+- **WHEN** `stage apply 2-project-factory` runs with no `tofu/2-project-factory/state-place.json`
 - **THEN** it stops naming `tofu/2-project-factory/state-place.json`, and calls no program
 
 ### Requirement: Plan seals a move of the state
@@ -28,7 +35,7 @@ the stage one to apply. Its run page section SHALL say the state moves, from whi
 which. When the named place holds a state, Plan SHALL plan from it and seal no move.
 
 #### Scenario: Plan seals a move
-- **WHEN** the Plan run plans `2-project-factory`, which names the place `iac-stage-state` (bucket `t49-stgabc`), prefix `2-project-factory`, accounts `iac-pf`, moving from the state bucket's `2-project-factory`; the new place holds no state, the old one holds generation `1700000000000002`, and the plan proposes no change
+- **WHEN** the Plan run plans `2-project-factory`, which names the place `iac-stage-state` (bucket `t49-stgabc`), prefix `2-project-factory`, accounts `iac-pf`, moving from the place `example-state` (bucket `example-state`), prefix `2-project-factory`, accounts `tackler-project-factory`; the new place holds no state, the old one holds generation `1700000000000002`, and the plan proposes no change
 - **THEN** it plans as `tackler-project-factory-ro` from `gs://example-state/2-project-factory/default.tfstate`
 - **AND** it seals the stage for Apply with the move from that object at generation `1700000000000002` to `gs://t49-stgabc/2-project-factory/default.tfstate`
 - **AND** the run page section says the state moves from the one to the other

@@ -1,4 +1,4 @@
-// Stage 2's Plan and Apply scenarios with the real tofu/2-workloads/ laid over the run's stage
+// Stage 2's Plan and Apply scenarios with the real tofu/2-github/ laid over the run's stage
 // directory: the command gives each token the stage declares, none at Plan and a credential at
 // Apply.
 package behaviour_test
@@ -15,7 +15,11 @@ import (
 )
 
 // realStage is every file of tofu/<stage>/ in this repository (.terraform/ left out), keyed by
-// its path from the repository, to lay over a run's stage directory.
+// its path from the repository, to lay over a run's stage directory. What it imports is left out,
+// the import blocks and imports/: they adopt the live organization's objects, which a run's
+// scripted state and schema don't hold (the stage tests' withoutLiveImports does the same). Its
+// state-place.json is left out too: a run's scripted state is at the place withPlaces gives the
+// stage (move_test.go).
 func realStage(t *testing.T, stage string) map[string]string {
 	t.Helper()
 	root, err := fakecli.ModuleRoot()
@@ -29,9 +33,12 @@ func realStage(t *testing.T, stage string) map[string]string {
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == ".terraform" {
+			if d.Name() == ".terraform" || d.Name() == "imports" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if d.Name() == "state-place.json" {
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -39,7 +46,7 @@ func realStage(t *testing.T, stage string) map[string]string {
 			return err
 		}
 		rel, _ := filepath.Rel(root, path)
-		files[filepath.ToSlash(rel)] = string(data)
+		files[filepath.ToSlash(rel)] = liveImport.ReplaceAllString(string(data), "")
 		return nil
 	})
 	if err != nil {
@@ -47,6 +54,9 @@ func realStage(t *testing.T, stage string) map[string]string {
 	}
 	return files
 }
+
+// liveImport is one import block of a stage's maintenance.tf.
+var liveImport = regexp.MustCompile(`(?ms)^import \{$.*?^\}\n?`)
 
 var tokenVariable = regexp.MustCompile(`(?m)^variable\s+"(token_[a-z0-9_]+)"`)
 
@@ -69,7 +79,7 @@ func declaredTokens(t *testing.T, files map[string]string, stage string) []strin
 }
 
 // Scenario: The token placeholders are set
-// (with the real tofu/2-workloads/: every token it declares gets none.)
+// (with the real tofu/2-github/: every token it declares gets none.)
 func TestTheTokenPlaceholdersAreSetForTheRealStage2(t *testing.T) {
 	files := realStage(t, wlStage)
 	res := startRO(t, run{
@@ -93,7 +103,7 @@ func TestTheTokenPlaceholdersAreSetForTheRealStage2(t *testing.T) {
 }
 
 // Scenario: Changed modules are applied with write access
-// (with the real tofu/2-workloads/: every token it declares reaches its input, for the new plan
+// (with the real tofu/2-github/: every token it declares reaches its input, for the new plan
 // and the apply.)
 func TestStage2sCredentialsReachTheRealStage2(t *testing.T) {
 	files := realStage(t, wlStage)

@@ -53,12 +53,12 @@ func TestNoStageCodeWritesToGandi(t *testing.T) {
 func TestNoStageCodeWritesToGandiRefusesAPlantedOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []planted{
-		{"a record set in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
-			"resource \"gandi_livedns_record\" \"planted\" {\n  zone = \"example.net\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
-		{"a zone's whole record list in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
-			"resource \"gandi_livedns_domain\" \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
-		{"a domain's settings in stage code", "tofu/2-workloads/planted.tf",
-			"resource   \"gandi_domain\"   \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-workloads/planted.tf"},
+		{"a record set in a stage's module", "tofu/2-github/modules/planted/main.tf",
+			"resource \"gandi_livedns_record\" \"planted\" {\n  zone = \"example.net\"\n}\n", "tofu/2-github/modules/planted/main.tf"},
+		{"a zone's whole record list in a stage's module", "tofu/2-github/modules/planted/main.tf",
+			"resource \"gandi_livedns_domain\" \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-github/modules/planted/main.tf"},
+		{"a domain's settings in stage code", "tofu/2-github/planted.tf",
+			"resource   \"gandi_domain\"   \"planted\" {\n  name = \"example.net\"\n}\n", "tofu/2-github/planted.tf"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -85,10 +85,10 @@ func TestOrganizationPoliciesAreWrittenOneRulePerObject(t *testing.T) {
 func TestOrganizationPoliciesAreWrittenOneRulePerObjectRefusesAPlantedOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []planted{
-		{"an organization's policy through the older API in stage code", "tofu/0-bootstrap/planted.tf",
-			"resource \"google_organization_policy\" \"planted\" {\n  org_id     = \"100000000001\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/0-bootstrap/planted.tf"},
-		{"a folder's policy through the older API in a stage's module", "tofu/2-workloads/modules/planted/main.tf",
-			"resource   \"google_folder_organization_policy\"   \"planted\" {\n  folder     = \"folders/1\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-workloads/modules/planted/main.tf"},
+		{"an organization's policy through the older API in stage code", "tofu/0-org-setup/planted.tf",
+			"resource \"google_organization_policy\" \"planted\" {\n  org_id     = \"100000000001\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/0-org-setup/planted.tf"},
+		{"a folder's policy through the older API in a stage's module", "tofu/2-github/modules/planted/main.tf",
+			"resource   \"google_folder_organization_policy\"   \"planted\" {\n  folder     = \"folders/1\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-github/modules/planted/main.tf"},
 		{"a project's policy through the older API in stage code", "tofu/2-project-factory/planted.tf",
 			"resource \"google_project_organization_policy\" \"planted\" {\n  project    = \"t49-aaaaaa\"\n  constraint = \"compute.requireOsLogin\"\n}\n", "tofu/2-project-factory/planted.tf"},
 	} {
@@ -127,10 +127,10 @@ func TestNoProgramHoldsAWholePolicyCallRefusesAPlantedOne(t *testing.T) {
 			"jobs:\n  x:\n    steps:\n      - run: gcloud organizations set-iam-policy 1 policy.json\n", ".github/workflows/planted.yaml"},
 		{"set-iam-policy in an action", ".github/actions/planted/action.yaml",
 			"runs:\n  using: composite\n  steps:\n    - run: gcloud storage buckets set-iam-policy gs://b p.json\n      shell: bash\n", ".github/actions/planted/action.yaml"},
-		{"set-iam-policy in stage code", "tofu/0-bootstrap/planted.tf",
-			"resource \"terraform_data\" \"planted\" {\n  provisioner \"local-exec\" {\n    command = \"gcloud projects set-iam-policy p policy.json\"\n  }\n}\n", "tofu/0-bootstrap/planted.tf"},
-		{"set-iam-policy in a stage's module", "tofu/0-bootstrap/modules/planted/main.tf",
-			"locals {\n  call = \"gcloud folders set-iam-policy 1 p.json\"\n}\n", "tofu/0-bootstrap/modules/planted/main.tf"},
+		{"set-iam-policy in stage code", "tofu/0-org-setup/planted.tf",
+			"resource \"terraform_data\" \"planted\" {\n  provisioner \"local-exec\" {\n    command = \"gcloud projects set-iam-policy p policy.json\"\n  }\n}\n", "tofu/0-org-setup/planted.tf"},
+		{"set-iam-policy in a stage's module", "tofu/0-org-setup/modules/planted/main.tf",
+			"locals {\n  call = \"gcloud folders set-iam-policy 1 p.json\"\n}\n", "tofu/0-org-setup/modules/planted/main.tf"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -163,9 +163,9 @@ func TestNoProgramHoldsAWholePolicyCallLeavesOutTestCode(t *testing.T) {
 func TestNoProgramHoldsAWholePolicyCallLeavesOutAPermissionName(t *testing.T) {
 	t.Parallel()
 	copied := copyRepo(t)
-	plant(t, copied, "tofu/0-bootstrap/planted.tf", "resource \"google_project_iam_custom_role\" \"planted\" {\n  permissions = [\"run.services.setIamPolicy\", \"run.services.get\"]\n}\n")
+	plant(t, copied, "tofu/0-org-setup/planted.tf", "resource \"google_project_iam_custom_role\" \"planted\" {\n  permissions = [\"run.services.setIamPolicy\", \"run.services.get\"]\n}\n")
 	for _, p := range wholePolicyCalls(copied) {
-		if strings.Contains(p, "tofu/0-bootstrap/planted.tf") {
+		if strings.Contains(p, "tofu/0-org-setup/planted.tf") {
 			t.Errorf("the check found %q, a permission name, want nothing", p)
 		}
 	}

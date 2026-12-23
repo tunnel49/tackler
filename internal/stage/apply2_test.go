@@ -18,13 +18,13 @@ import (
 )
 
 const (
-	workloadsRW = "tackler-workloads-rw@example-seed.iam.gserviceaccount.com"
+	workloadsRW = "tackler-github-rw@example-seed.iam.gserviceaccount.com"
 	wlGen       = "1700000000000003"
 )
 
 var (
 	wlTokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + workloadsRW}
-	wlDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/2-workloads/default.tfstate",
+	wlDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/2-github/default.tfstate",
 		"--format=value(generation)", "--impersonate-service-account=" + workloadsRW}
 )
 
@@ -167,7 +167,7 @@ func TestStage2sCallsComeInTheOrderOfDecision5(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	var want []string
-	want = append(want, line("gcloud", listCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
+	want = append(want, line("gcloud", listCall), line("gcloud", bucketsCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
 	want = append(want, readCalls()...)
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall))
 	want = append(want, writeCalls("labels")...)
@@ -225,7 +225,7 @@ func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	var want []string
-	want = append(want, line("gcloud", listCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
+	want = append(want, line("gcloud", listCall), line("gcloud", bucketsCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
 	want = append(want, readCalls()...)
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall), line("tofu", refreshCall))
 	wantLines(t, "calls", shortCalls(res), want...)

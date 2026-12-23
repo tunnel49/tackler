@@ -12,6 +12,7 @@ package behaviour_test
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -27,9 +28,9 @@ type ringKey struct{ name, role string }
 // validRing is the key ring of a valid run (design.md, Decision 1).
 func validRing() []ringKey {
 	return []ringKey{
-		{"key-0", "state-0-bootstrap"},
+		{"key-0", "state-0-org-setup"},
 		{"key-1", "state-1-resman"},
-		{"key-2", "state-2-workloads"},
+		{"key-2", "state-2-github"},
 		{"key-pf", "state-2-project-factory"},
 		{"app-readonly", "app-readonly"},
 		{"app-repos", "app-repos"},
@@ -115,6 +116,12 @@ func isRingListing(c fakecli.Call) bool {
 	return true
 }
 
+// isBucketListing reports whether c lists the seed project's buckets with their labels, which
+// finds a bucket by its tackler-role label (a state place's, iac-outputs').
+func isBucketListing(c fakecli.Call) bool {
+	return c.Is("gcloud", "storage", "buckets", "list") && slices.Contains(c.Args, "--format=json(name,labels)")
+}
+
 // listedAsJob checks that c lists the keys of the valid run's key ring with the job's own
 // sign-in: it names the ring, its location and project, and neither acts as an account nor gets
 // any access token.
@@ -186,7 +193,7 @@ func hclMap(v string) (map[string]string, bool) {
 // Stage 0's key inputs as found on the valid ring (stage-plan, "Stage 0 is given the names of
 // its keys").
 var (
-	wantStateKeys = map[string]string{"0-bootstrap": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf", "2-workloads": "key-2"}
+	wantStateKeys = map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf", "2-github": "key-2"}
 	wantAppKeys   = map[string]string{"readonly": "app-readonly", "repos": "app-repos", "labels": "app-labels", "planning": "app-planning"}
 )
 

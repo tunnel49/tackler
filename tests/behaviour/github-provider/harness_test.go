@@ -187,11 +187,11 @@ func (w *workDir) at(api *githubapi.Server) *workDir {
 	return w
 }
 
-// writes are the requests that aren't GET.
+// writes are the requests that don't only read: neither GET nor a GraphQL query.
 func writes(requests []githubapi.Request) []githubapi.Request {
 	var out []githubapi.Request
 	for _, r := range requests {
-		if r.Method != http.MethodGet {
+		if !r.IsRead() {
 			out = append(out, r)
 		}
 	}
@@ -201,12 +201,23 @@ func writes(requests []githubapi.Request) []githubapi.Request {
 // issueLabelsPath is an issue's whole set of labels, which a write names all at once.
 var issueLabelsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/issues/[0-9]+/labels/?$`)
 
+// rulesetPath is one repository ruleset, by its ID: GitHub's one call that changes a ruleset is
+// a PUT here, holding the ruleset whole (spec object-writes).
+var rulesetPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/rulesets/[0-9]+$`)
+
+// viewsPath is where a POST makes one view of a project, naming its one group-by field in a list.
+var viewsPath = regexp.MustCompile(`^/orgs/[^/]+/projectsV2/[0-9]+/views$`)
+
 // wholeObjectWrites are the requests that replace a whole object: every PUT, and every write
 // that names more than one label, as one to an issue's whole set of labels or one whose JSON
-// body holds a list.
+// body holds a list. A PUT of one ruleset by its ID is GitHub's only update of a ruleset, and
+// isn't one; nor is a POST that makes one project view, which replaces nothing.
 func wholeObjectWrites(requests []githubapi.Request) []githubapi.Request {
 	var out []githubapi.Request
 	for _, r := range writes(requests) {
+		if r.Method == http.MethodPut && rulesetPath.MatchString(r.Path) || r.Method == http.MethodPost && viewsPath.MatchString(r.Path) {
+			continue
+		}
 		if r.Method == http.MethodPut || issueLabelsPath.MatchString(r.Path) || holdsList(r.Body) {
 			out = append(out, r)
 		}

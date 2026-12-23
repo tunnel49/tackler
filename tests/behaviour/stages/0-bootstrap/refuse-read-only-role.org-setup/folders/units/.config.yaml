@@ -1,3 +1,0 @@
-stages:
-  resman-rw:
-  - roles/resourcemanager.folderAdmin

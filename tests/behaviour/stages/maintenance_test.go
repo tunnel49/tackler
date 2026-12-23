@@ -23,8 +23,8 @@ func TestTheRepositorysStageCodeMeetsTheRules(t *testing.T) {
 	if len(problems) != 0 {
 		t.Errorf("tofu/ breaks the maintenance rules:\n%s", strings.Join(problems, "\n"))
 	}
-	if _, err := os.Stat(filepath.Join(root, "tofu", "2-workloads", "moved.tf")); err == nil {
-		t.Errorf("tofu/2-workloads/moved.tf still exists: its guidance belongs in tofu/2-workloads/maintenance.tf")
+	if _, err := os.Stat(filepath.Join(root, "tofu", "2-github", "moved.tf")); err == nil {
+		t.Errorf("tofu/2-github/moved.tf still exists: its guidance belongs in tofu/2-github/maintenance.tf")
 	}
 }
 
