@@ -36,6 +36,7 @@ type settingsModel struct {
 	AllowRebaseMerge          types.Bool   `tfsdk:"allow_rebase_merge"`
 	AllowAutoMerge            types.Bool   `tfsdk:"allow_auto_merge"`
 	IssueCreationPolicy       types.String `tfsdk:"issue_creation_policy"`
+	Topics                    types.Set    `tfsdk:"topics"`
 }
 
 // optionalSetting is a setting the configuration may leave out: its value in the model, and how
@@ -132,6 +133,9 @@ func (*settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"allow_auto_merge":   schema.BoolAttribute{Optional: true},
 			// Who may open issues: all or collaborators_only. Not set: left as it is.
 			"issue_creation_policy": schema.StringAttribute{Optional: true},
+			// All the repository's topics, in lower case as GitHub keeps them; none when empty. Not
+			// set: left as they are.
+			"topics": schema.SetAttribute{Optional: true, ElementType: types.StringType},
 		},
 	}
 }
@@ -149,8 +153,8 @@ func (r *settingsResource) Create(ctx context.Context, req resource.CreateReques
 
 // set writes the planned settings that differ from those recorded to the repository and records
 // them in state: one PATCH holding only them, which GitHub answers 404 for a repository that
-// doesn't exist, so no repository is ever made; and who may open issues, which only GraphQL
-// takes, in a write of its own.
+// doesn't exist, so no repository is ever made; and, each in a write of its own, who may open
+// issues, which only GraphQL takes, and the topics, which GitHub takes only as a whole list.
 func (r *settingsResource) set(ctx context.Context, recorded settingsModel, plan tfsdk.Plan, state *tfsdk.State) diag.Diagnostics {
 	var m settingsModel
 	diags := plan.Get(ctx, &m)
@@ -188,6 +192,18 @@ func (r *settingsResource) set(ctx context.Context, recorded settingsModel, plan
 	if policy := m.IssueCreationPolicy; !policy.IsNull() && !policy.Equal(recorded.IssueCreationPolicy) {
 		if problem := r.c.setIssuePolicy(ctx, m.Repository.ValueString(), policy.ValueString()); problem != "" {
 			diags.AddError("Setting repository settings", problem)
+			return diags
+		}
+	}
+	if topics := m.Topics; !topics.IsNull() && !topics.Equal(recorded.Topics) {
+		var names []string
+		diags.Append(topics.ElementsAs(ctx, &names, false)...)
+		if diags.HasError() {
+			return diags
+		}
+		repo := m.Repository.ValueString()
+		if _, _, err := r.c.gh.Repositories.ReplaceAllTopics(ctx, r.c.owner, repo, names); err != nil {
+			diags.AddError("Setting repository settings", describe("change the topics of "+r.c.owner+"/"+repo, err))
 			return diags
 		}
 	}
@@ -240,6 +256,11 @@ func (r *settingsResource) Read(ctx context.Context, req resource.ReadRequest, r
 		if policy != "" {
 			m.IssueCreationPolicy = types.StringValue(policy)
 		}
+	}
+	if !m.Topics.IsNull() && got.Topics != nil {
+		topics, diags := types.SetValueFrom(ctx, types.StringType, got.Topics)
+		resp.Diagnostics.Append(diags...)
+		m.Topics = topics
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
