@@ -2,7 +2,9 @@
 # accounts scoped to each. API keys aren't made here: the provider would keep them in the state
 # (docs/decisions/0002-temporal-provider/adr.md).
 locals {
-  namespaces = yamldecode(file("${path.module}/../../config/weave/temporal.yaml")).namespaces
+  temporal   = yamldecode(file("${path.module}/../../config/weave/temporal.yaml"))
+  namespaces = local.temporal.namespaces
+  project_id = try(local.temporal.project_id, null)
   accounts = merge([
     for namespace, n in local.namespaces : {
       for account, permission in try(n.service_accounts, {}) : "${namespace}/${account}" => {
@@ -20,6 +22,7 @@ provider "temporalcloud" {
 resource "temporalcloud_namespace" "this" {
   for_each       = local.namespaces
   name           = each.key
+  project_id     = local.project_id
   regions        = [each.value.region]
   retention_days = each.value.retention_days
   api_key_auth   = true
@@ -29,6 +32,11 @@ resource "temporalcloud_namespace" "this" {
   }
   lifecycle {
     prevent_destroy = true
+    # Without an ID the provider takes the account's default project.
+    precondition {
+      condition     = try(length(local.project_id) > 0, false)
+      error_message = "config/weave/temporal.yaml gives no project_id: the ID of weave's project at Temporal Cloud."
+    }
   }
 }
 

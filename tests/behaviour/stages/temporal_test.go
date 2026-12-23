@@ -21,6 +21,30 @@ func TestTheNamespaceLoomAndItsOneAccount(t *testing.T) {
 	})
 }
 
+// Requirement: Weave's namespaces are in weave's own project at Temporal
+
+// Scenario: The namespace is in the project
+func TestTheNamespaceIsInTheProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The namespace is in the project",
+		stage: "3-weave",
+		file:  "namespace-in-project.tftest.hcl",
+	})
+}
+
+// Scenario: A namespace without a project
+func TestANamespaceWithoutAProject(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:       "A namespace without a project",
+		stage:      "3-weave",
+		file:       "namespace-without-project.tftest.hcl",
+		failingRun: "plan_without_the_project",
+		wantRE:     []string{`gives no project_id`},
+	})
+}
+
 // Requirement: A plan never deletes a namespace
 
 // Scenario: A namespace taken out of the configuration
