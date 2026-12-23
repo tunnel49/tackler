@@ -22,6 +22,16 @@ func TestOnlyTheRepositoriesWithCreateArePlannedToBeCreated(t *testing.T) {
 	})
 }
 
+// Scenario: The repository weave is created public, with a README only
+func TestTheRepositoryWeaveIsCreatedPublicWithAReadmeOnly(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The repository weave is created public, with a README only",
+		stage: "2-github",
+		file:  "weave-is-created.tftest.hcl",
+	})
+}
+
 // Scenario: A new repository gets its settings and rulesets in the same apply
 // (On a liveStage, as "A repository taken out is left untouched on GitHub".)
 func TestANewRepositoryGetsItsSettingsAndRulesetsInTheSameApply(t *testing.T) {
