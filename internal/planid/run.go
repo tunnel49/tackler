@@ -53,7 +53,7 @@ func CheckRun(r Run, n, repo, tree string) error {
 	case r.HeadCommit.TreeID == "":
 		return fmt.Errorf("can't read plan run %s (the answer names no tree for its commit)", n)
 	case r.HeadCommit.TreeID != tree && r.HeadBranch != "main":
-		return fmt.Errorf("main has other files than plan run %s planned on branch %s (planned %s, main now has %s): merge the branch first, or apply the plan ID of main's own Setup · Plan run",
+		return fmt.Errorf("main has other files than plan run %s planned on branch %s (planned %s, main now has %s): merge the branch first, or start Setup · Plan on main and apply its plan ID",
 			n, r.HeadBranch, Short(r.HeadCommit.TreeID), Short(tree))
 	case r.HeadCommit.TreeID != tree:
 		return fmt.Errorf("main has other files than plan run %s planned (planned %s, main now has %s): run Setup · Plan again and apply its new plan ID",

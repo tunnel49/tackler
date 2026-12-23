@@ -157,7 +157,7 @@ differences and the plan: tackler#153.
   (`signin_image`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; a stage that declares `outputs_bucket`
   gets iac-outputs' name, found by its label (`foundInputs`); and
-  `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml` on a push to any branch, which reads every
+  `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml` on a push to any branch but `main` or by hand, which reads every
   stage's descriptions as text before its first call, seals the stage to apply (the record's
   `imports`: address, ID, description path and its SHA-256, sorted by address) and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
   `GITHUB_REPOSITORY`) (stage 2 leaves out, with `-exclude`, each module whose App or the read-only

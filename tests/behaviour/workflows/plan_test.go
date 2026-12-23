@@ -65,8 +65,8 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 		switch l.key {
 		case "push":
 			push := children(lines, i)
-			if got := keys(direct(push)); strings.Join(got, ",") != "branches" {
-				t.Errorf("push holds %q, want only branches", got)
+			if got := keys(direct(push)); strings.Join(got, ",") != "branches-ignore" {
+				t.Errorf("push holds %q, want only branches-ignore", got)
 				continue
 			}
 			b := push[0]
@@ -78,8 +78,8 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 				}
 				value = "[" + strings.Join(items, ",") + "]"
 			}
-			if value != "[**]" {
-				t.Errorf("push branches are %s, want ['**'] (any branch)", value)
+			if value != "[main]" {
+				t.Errorf("push ignores the branches %s, want [main] only", value)
 			}
 		}
 	}

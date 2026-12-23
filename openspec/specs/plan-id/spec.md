@@ -124,7 +124,7 @@ the run and says which. The branch it ran on SHALL NOT matter.
 
 #### Scenario: A branch's run planned other files than main has
 - **WHEN** a valid check is made and run 555 ran on branch `feature`, of a commit whose tree is `2222333344445555666677778888999900001111`
-- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or apply the plan ID of main's own Setup · Plan run`
+- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or start Setup · Plan on main and apply its plan ID`
 
 #### Scenario: The run was not started by a merge or by hand
 - **WHEN** a valid check is made and run 555 was started by a `schedule`, a `pull_request`, a `workflow_run` or a `repository_dispatch` event
