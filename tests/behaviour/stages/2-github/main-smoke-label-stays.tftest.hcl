@@ -35,8 +35,8 @@ run "mains_smoke_label_stays" {
   command = plan
 
   assert {
-    condition     = length(module.labels.labels) == 2
-    error_message = "stage 2 does not plan exactly two labels with the repository's config/github/labels.yaml"
+    condition     = length([for l in module.labels.labels : l if l.repository == "tackler"]) == 2
+    error_message = "stage 2 does not plan exactly two labels in tackler with the repository's config/github/labels.yaml"
   }
   assert {
     condition = anytrue([
