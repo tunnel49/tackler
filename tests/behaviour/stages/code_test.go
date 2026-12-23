@@ -527,6 +527,7 @@ var grantAddresses = map[string]string{
 	"google_project_iam_member.iac_org_logs_role_viewer":             "stage-access",
 	"google_project_iam_member.bucket_lister":                        "stage-access",
 	"google_organization_iam_member.stage":                           "stage-access",
+	"google_secret_manager_secret_iam_member.see_temporal":           "stage-access",
 	"google_folder_iam_member.stage":                                 "stage-access",
 	"google_billing_account_iam_member.stage":                        "stage-access",
 	"google_artifact_registry_repository_iam_member.iac_github_push": "stage-access",

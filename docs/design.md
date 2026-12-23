@@ -50,6 +50,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring;
   that role may still be granted (tackler#94).
+- **Plan and approved Apply runs** hold `roles/secretmanager.viewer` on
+  `temporal-admin-key`: they see which versions it has, never a value (see "Keys made by hand").
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -393,6 +395,22 @@ waits for it.
 - **Versions and state:** OpenTofu `~> 1.13`, `temporalio/temporalcloud` 1.13.0 with the OpenTofu
   registry's hashes in the committed lock, `backend "gcs"` with prefix `3-weave`, enforced encryption as
   the other stages.
+
+## Keys made by hand (spec: `hand-made-keys`)
+
+Some keys can only be made by a person, in another service's console. Each has one file,
+`config/keys/<name>.md`: which secret holds it, how many days it lasts, the stage that reads it if one does,
+and the steps to make and renew it. That file is the documentation, and the runs show it. `{seed}` in it is the seed
+project, `{versions}` the console's page where a value is added.
+
+- **Plan** lists each secret's versions with gcloud and reads no value. A key without an enabled version, or
+  within 30 days of its lifetime, is shown on the run page with its steps, and so in the pull request's comment. A plan that
+  needs a missing key keeps its plan ID, with a line to make the key first. A secret that doesn't exist yet
+  is passed over; any other refusal is shown and stops nothing.
+- **Apply** shows the steps when it stops because it can't read the key, and after a stage is applied it
+  shows the keys that are still missing.
+- **The lifetime is counted** from when the version was added: Google doesn't know when another service's key expires.
+- **A new key** needs its file, and that role on its secret for the two environments.
 
 ## Plan (spec: `stage-plan`)
 

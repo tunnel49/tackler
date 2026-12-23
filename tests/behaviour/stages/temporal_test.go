@@ -129,6 +129,8 @@ func TestWhoReachesTheTemporalKeysSecret(t *testing.T) {
 				"roles/secretmanager.secretAccessor principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
 				"roles/secretmanager.secretVersionAdder group:gcp-organization-admins@tunnel49.net",
 				"roles/secretmanager.viewer group:gcp-organization-admins@tunnel49.net",
+				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("the grants on temporal-admin-key are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

@@ -144,7 +144,11 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if declared[temporalInput] {
 		key, err := temporalKey(seed, gcloud, stdout)
 		if err != nil {
-			return stop(stderr, "nothing was applied to stage "+stage+": "+err.Error())
+			msg := "nothing was applied to stage " + stage + ": " + err.Error()
+			if err := j.showStageKeys(stage, seed, cfg.summary, stderr); err != nil {
+				msg += " (its steps can't be shown: " + oneLine(err) + ")"
+			}
+			return stop(stderr, msg)
 		}
 		readCreds = map[string]string{"TF_VAR_" + temporalInput: key}
 	}
@@ -302,6 +306,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "stage "+stage+" was applied, but "+msg)
 		}
 	}
+	handKeys, err := readHandKeys(j.root, seed)
+	if err == nil {
+		err = j.showKeys(dueKeys(handKeys, time.Now(), gcloud), cfg.summary, stderr)
+	}
+	if err != nil {
+		return stop(stderr, "stage "+stage+" was applied, but the keys to make by hand can't be shown: "+oneLine(err))
+	}
 	return 0
 }
 
@@ -322,6 +333,29 @@ func temporalKey(seed string, gcloud func(...string) (run.Result, error), stdout
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+key)
 	return key, nil
+}
+
+// showStageKeys puts the steps for the keys described for stage on the run page.
+func (j job) showStageKeys(stage, seed, summary string, stderr io.Writer) error {
+	keys, err := readHandKeys(j.root, seed)
+	if err != nil {
+		return err
+	}
+	var needed []dueKey
+	for _, k := range keys {
+		if k.stage == stage {
+			needed = append(needed, dueKey{handKey: k, why: "Apply can't read it."})
+		}
+	}
+	return j.showKeys(needed, summary, stderr)
+}
+
+// showKeys puts the steps for the keys in due on the run page, if there are any.
+func (j job) showKeys(due []dueKey, summary string, stderr io.Writer) error {
+	if len(due) == 0 {
+		return nil
+	}
+	return runpage.Append(j.path(summary), stderr, handKeysSection(due))
 }
 
 // StartWait and startTries: a later stage's account and key may be minutes old when stage 0's
