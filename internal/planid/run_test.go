@@ -31,9 +31,19 @@ func TestCheckRunAcceptsAMergeOrAHandStartedRun(t *testing.T) {
 	for _, event := range []string{"push", "workflow_dispatch"} {
 		r := goodRun()
 		r.Event = event
-		if err := planid.CheckRun(r, "555", "tunnel49/tackler", tree1); err != nil {
+		if err := planid.CheckRun(r, planid.ID{Branch: r.HeadBranch, Run: "555"}, "tunnel49/tackler", tree1); err != nil {
 			t.Errorf("%s: %v", event, err)
 		}
+	}
+}
+
+// Scenario: The plan ID names another branch than the run's
+func TestCheckRunRefusesAnotherBranch(t *testing.T) {
+	r := goodRun()
+	r.Status = "in_progress" // a later check
+	err := planid.CheckRun(r, planid.ID{Branch: "feature", Run: "555"}, "tunnel49/tackler", tree1)
+	if want := "plan run 555 is of branch main, not feature: give the plan ID as the Plan run's page shows it"; err == nil || err.Error() != want {
+		t.Errorf("got %v, want %s", err, want)
 	}
 }
 
@@ -58,7 +68,7 @@ func TestCheckRunRefusesInOrder(t *testing.T) {
 	r := goodRun()
 	for _, s := range steps {
 		s.breakIt(&r)
-		err := planid.CheckRun(r, "555", "tunnel49/tackler", tree1)
+		err := planid.CheckRun(r, planid.ID{Branch: r.HeadBranch, Run: "555"}, "tunnel49/tackler", tree1)
 		if err == nil || err.Error() != s.want {
 			t.Errorf("got %v, want %s", err, s.want)
 		}

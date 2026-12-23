@@ -42,7 +42,7 @@ func git(t *testing.T, tree string) run.Runner {
 }
 
 func checkEnv(url, output string) []string {
-	return []string{"PLAN_ID=555:0123456789abcdef", "GITHUB_REPOSITORY=tunnel49/tackler",
+	return []string{"PLAN_ID=main:555:0123456789abcdef", "GITHUB_REPOSITORY=tunnel49/tackler",
 		"GITHUB_API_URL=" + url, "GITHUB_TOKEN=ghs_example", "GITHUB_OUTPUT=" + output}
 }
 
@@ -168,7 +168,7 @@ func TestMainOpenReports(t *testing.T) {
 	id := openDir(t, fetched(), nil)
 	out := outputFile(t, "earlier=kept\n")
 	var stdout, stderr bytes.Buffer
-	code := planid.Main(git(t, tree1), "", []string{"open", "fetched"}, []string{"PLAN_ID=" + strings.ToUpper(id) + " ", "GITHUB_OUTPUT=" + out}, &stdout, &stderr)
+	code := planid.Main(git(t, tree1), "", []string{"open", "fetched"}, []string{"PLAN_ID=" + strings.Replace(strings.ToUpper(id), "MAIN", "main", 1) + " ", "GITHUB_OUTPUT=" + out}, &stdout, &stderr)
 	if code != 0 || stderr.Len() != 0 || stdout.String() != "Plan "+id+" matches its files.\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}

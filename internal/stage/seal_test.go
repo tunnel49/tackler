@@ -112,7 +112,7 @@ func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "## Stage to apply: 2-github\n\nModules that need write access at Apply: none\n\n" +
-		"Plan ID:\n\n```\n555:" + hash + "\n```\n\n" +
+		"Plan ID:\n\n```\nmain:555:" + hash + "\n```\n\n" +
 		"To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n" +
 		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. After that, run Setup · Plan again.\n"
 	if !strings.HasSuffix(res.Summary, want) {

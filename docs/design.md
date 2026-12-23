@@ -1,6 +1,6 @@
 # tackler — design
 
-How the rebuild fits together. Behaviour is specified in `openspec/specs/`; this file explains
+How Tackler fits together. Behaviour is specified in `openspec/specs/`; this file explains
 the shape and the reasons and points at the specs instead of repeating them. It grows with each
 change.
 
@@ -326,10 +326,11 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
   `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
-  other rules for default branches are the organization's `default-branch` ruleset's, set by hand
-  (tackler#118). Today `loom-main` of loom-e2e, loom and temple, and loom's and temple's `backup`
-  (nobody updates or deletes a `backup/*` branch), all imported (`maintenance.tf`, `imports/`;
-  tackler#325, tackler#332). One taken out is deleted.
+  other rules for default branches are the organization's `protected-branches` ruleset's, set by hand
+  (tackler#118). Today: `main` of
+  tackler, which requires `ci`, `plan` and `pr-title` on a branch that holds the latest `main`; `loom-main` of loom-e2e, loom and temple, and
+  loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), those five
+  imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). One taken out is deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -588,19 +589,22 @@ binaries that made it, the files it was planned from (the git tree) and the stat
 - **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/`
   as the artifact `plan`, retention seven days, in one step with no `if:` and
   `if-no-files-found: ignore`; it needs no extra permission.
-- **The plan ID:** `<run number>:<16 hex digits>` (a colon, not a dash: chat tools join digits
-  across a dash and redact the ID as a card number; change `plan-id-colon`), the digits being the start of a SHA-256 over
+- **The plan ID:** `<branch>:<run number>:<16 hex digits>`. The branch (the name of the run's ref)
+  is there for Apply's run title, `Apply <plan ID>`, which can only show what the run was given;
+  git allows no colon in it. Colons, not dashes: chat tools join digits across a dash and redact
+  the ID as a card number (change `plan-id-colon`). The digits are the start of a SHA-256 over
   the sealed files sorted by path, one line `<path>\x00<sha256 of the content>\n` each. Paths
-  and contents are in it; modes and times are not. A plan ID is read as people type it: white
-  space around it and upper case are forgiven; anything else is refused with a one-line message
-  that says what a plan ID looks like (the value quoted and cut, so it can't start a workflow
-  command).
+  and contents are in it; modes, times and the branch are not. A plan ID is read as people type it:
+  white space around it and upper-case digits are forgiven; anything else is refused with a one-line
+  message that says what a plan ID looks like (the value quoted and cut, so it can't start a
+  workflow command).
 - **`plan-id check-run`** (`cmd/plan-id`, logic in `internal/planid`), settings `PLAN_ID`,
   `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
   own message, a run that is not found, of another repository, not of `plan.yaml`,
-  not started by a push or by hand, not finished, not successful, or of other files
+  not started by a push or by hand, of another branch than the plan ID names (so that Apply's title
+  can't name a wrong one), not finished, not successful, or of other files
   than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
   names for the run's commit (`head_commit.tree_id`) isn't the checkout's. The run may be on any branch (tackler#308): its workflow and code are in
   the tree. A `pull_request` run is refused, since its workflow comes from a merge commit with the
@@ -1220,8 +1224,9 @@ Apply is in "Stage 2".
   ID. Read `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
   plan shows its removal; gone only if the repository answers. Update is one `PUT` of the ruleset
   without its bypass list and target, which GitHub then keeps; GitHub shows the bypass list only
-  to a token that may change the ruleset, so Plan can't compare it. "Branch must be up to date"
-  is always written off and not read. Create is a `POST` with no bypass list, delete a `DELETE`
+  to a token that may change the ruleset, so Plan can't compare it. `require_up_to_date`
+  (change `require-ci-on-main`) makes the checks count only on a branch that holds the latest
+  `main`; left out, it is written off, and one turned on by hand shows in a plan. Create is a `POST` with no bypass list, delete a `DELETE`
   (nothing to do when it is gone).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed

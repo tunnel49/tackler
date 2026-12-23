@@ -115,7 +115,7 @@ func TestASettingIsMissing(t *testing.T) {
 
 // Scenario: A pasted plan ID with spaces and upper case is checked
 func TestAPastedPlanIDWithSpacesAndUpperCaseIsChecked(t *testing.T) {
-	res, _ := runCheck(t, check{planID: ptr(" 555:0123456789ABCDEF \n")})
+	res, _ := runCheck(t, check{planID: ptr(" main:555:0123456789ABCDEF \n")})
 	succeeded(t, res)
 	sameLines(t, "GITHUB_OUTPUT", res.Output, "run=555")
 }
@@ -127,17 +127,19 @@ func TestNotAPlanID(t *testing.T) {
 	for _, id := range []string{
 		"yes please",
 		"555",
-		"555:0123",
-		"555:0123456789abcdeg",
-		"abc:0123456789abcdef",
+		"555:0123456789abcdef",
 		":555:0123456789abcdef",
-		"555:0123456789abcdef0",
-		"555-0123456789abcdef",
+		"main:555:0123",
+		"main:555:0123456789abcdeg",
+		"main:abc:0123456789abcdef",
+		"main:555:0123456789abcdef0",
+		"main:555-0123456789abcdef",
+		"a branch:555:0123456789abcdef",
 	} {
 		t.Run(id, func(t *testing.T) {
 			res, api := runCheck(t, check{planID: ptr(id)})
 			msg := refusedCheck(t, res, "")
-			mentions(t, msg, "is not a plan ID", "<run number>:<16 hex digits>")
+			mentions(t, msg, "is not a plan ID", "<branch>:<run number>:<16 hex digits>")
 			noRequest(t, api)
 		})
 	}
@@ -242,19 +244,30 @@ func TestTheRunIsNotAPlanRun(t *testing.T) {
 
 // Scenario: The run did not plan main
 func TestTheRunDidNotPlanMain(t *testing.T) {
-	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.HeadBranch = "feature" })})
+	res, _ := runCheck(t, check{planID: ptr("feature:555:0123456789abcdef"), run: runWith(func(r *githubapi.Run) { r.HeadBranch = "feature" })})
 	succeeded(t, res)
 	sameLines(t, "GITHUB_OUTPUT", res.Output, "run=555")
 }
 
 // Scenario: A branch's run planned other files than main has
 func TestABranchsRunPlannedOtherFilesThanMainHas(t *testing.T) {
-	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) {
+	res, _ := runCheck(t, check{planID: ptr("feature:555:0123456789abcdef"), run: runWith(func(r *githubapi.Run) {
 		r.HeadBranch, r.HeadSHA, r.HeadTree = "feature", otherCommit, otherTree
 	})})
 	msg := refusedCheck(t, res, "")
 	mentions(t, msg, "main has other files than plan run 555 planned on branch feature", "222233334444", "bbbbccccdddd",
 		"merge the branch first, or start Setup · Plan on main and apply its plan ID")
+}
+
+// Scenario: The plan ID names another branch than the run's
+func TestThePlanIDNamesAnotherBranchThanTheRuns(t *testing.T) {
+	for _, branch := range []string{"feature", "Main"} {
+		t.Run(branch, func(t *testing.T) {
+			res, _ := runCheck(t, check{planID: ptr(branch + ":555:0123456789abcdef")})
+			msg := refusedCheck(t, res, "")
+			mentions(t, msg, "plan run 555 is of branch main, not "+branch)
+		})
+	}
 }
 
 // Scenario: The run was not started by a merge or by hand

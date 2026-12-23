@@ -242,7 +242,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
-		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, TreeSHA: tree,
+		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), cfg.branch(), planid.Record{RunID: cfg.runID, TreeSHA: tree,
 			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports, Move: apply.move}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
@@ -664,6 +664,11 @@ type config struct {
 	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
 	untaintStage string
 	untaint      []string // the Plan run's addresses to untaint, in the order given
+}
+
+// branch is the name of the ref the Plan run is of, as GitHub's record of the run gives it.
+func (c config) branch() string {
+	return strings.TrimPrefix(strings.TrimPrefix(c.ref, "refs/heads/"), "refs/tags/")
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's
