@@ -519,14 +519,14 @@ pull requests with the job's own token.
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
   applied), all checked first; then the checkout's git tree is read, before any stage is used. No state key setting. The workflow also
-  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT` and `ALERT_EMAIL`. All but the last come
+  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT` and `ALERT_EMAIL`. They come
   from `bootstrap.env` on the branch `environment`, which holds what the bootstrap run printed: before
   the sign-in one step checks that branch out into `environment/` and the next hands the file to the
   later ones through `GITHUB_ENV`, in Plan, Apply and App import alike. The branch is orphan, holds only
   this organization's settings and has `main`'s protection (the organization's ruleset). A change on it
-  starts no Plan and isn't covered by a plan ID's git tree: Apply's own plan differs if it matters. `ALERT_EMAIL` is repository variable `GCP_ALERT_EMAIL`, set by a
-  person, since the repository is public; each stage gets those it declares, checked on
-  reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
+  starts no Plan and isn't covered by a plan ID's git tree: Apply's own plan differs if it matters. No workflow
+  reads a repository variable ([weave/ADR-0011](https://github.com/tunnel49/weave/blob/main/docs/decisions/0011-settings-on-environment-branch.md)).
+  Each stage gets those it declares, checked on reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
   none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`:
   the runner's own reach it.
 - **Keys:** each stage lists the ring once, as `stage plan` does. Stage 0, reached first, needs
@@ -692,7 +692,7 @@ The job `apply` `needs: cancel-plans` and then runs:
 4. **The Google sign-in**, once, with the workload identity provider only.
 5. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
    `plan-id open`'s outputs through `env:` (not its output `modules`), with the same settings as
-   Plan (`bootstrap.env` and `ALERT_EMAIL`); `GITHUB_API_URL` and
+   Plan (`bootstrap.env`); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
@@ -1071,7 +1071,7 @@ read.
   `GOOGLE_BILLING_PROJECT=<seed>`, `USER_PROJECT_OVERRIDE=true` and stage 0's inputs as
   `TF_VAR_*` (`state_keys`, `app_keys` as HCL maps; the seed project's number from `gcloud
   projects describe`): (1) `init`; (2) `plan -out=<work>/bootstrap.tfplan`, the whole stage,
-  `alert_email` from `ALERT_EMAIL` as `TF_VAR_alert_email` (never an argument, never printed) (a preview: without `-out`); (3) `apply` of that saved plan;
+  `alert_email` from `ALERT_EMAIL` as `TF_VAR_alert_email` (never an argument) (a preview: without `-out`); (3) `apply` of that saved plan;
   (4) the override deleted, then `init -migrate-state -force-copy` with `-backend-config` naming the
   bucket and prefix of stage 0's place (`stage.ReadPlace` of the clone's `state-place.json`; the
   bucket found by its label with `gcloud storage buckets list --filter=labels.tackler-role=<label>`,
@@ -1099,8 +1099,7 @@ read.
 - **Output:** names, tofu's own output, the destination (place and key labelled
   `tackler-role=state-0-org-setup`), then the lines of `bootstrap.env` to commit on the branch `environment`, `<NAME>=<value>`:
   `WIF_PROVIDER`, `SEED_PROJECT`, `SEED_PROJECT_NUMBER`, `STATE_BUCKET`, `KEYRING`, `ORG_ID`,
-  `BILLING_ACCOUNT`. No secret is printed. Plan and Apply also read the repository variable
-  `GCP_ALERT_EMAIL`, which a person sets.
+  `BILLING_ACCOUNT`, `ALERT_EMAIL`. No secret is printed.
 
 ## GitHub provider (spec: `github-provider`)
 

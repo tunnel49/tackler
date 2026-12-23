@@ -117,7 +117,7 @@ variable "location" {
 }
 
 # The address that gets Google's security, billing and outage mail (essential contacts), from
-# the setting ALERT_EMAIL. Sensitive: a personal address stays out of plans and logs. No value
+# the setting ALERT_EMAIL. Sensitive, so no plan text shows it. No value
 # by default, so a plan without it fails on the contact's own message (organization.tf), which
 # names the setting.
 variable "alert_email" {

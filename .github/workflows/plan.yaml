@@ -105,7 +105,6 @@ jobs:
       - name: Plan the stages, stopping at the first with changes
         id: plan
         env:
-          ALERT_EMAIL: ${{ vars.GCP_ALERT_EMAIL }}
           # Empty on a push; checked by the command, never put in a shell line.
           UNTAINT_STAGE: ${{ inputs.untaint-stage }}
           UNTAINT: ${{ inputs.untaint }}
