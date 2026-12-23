@@ -1,18 +1,9 @@
-## ADDED Requirements
-
-### Requirement: Plan and Apply may see the versions of the units' secrets
-Runs of the `plan` environment and approved runs of the `apply` environment SHALL be able to see the secrets in the projects under the folder `units` and their versions, and SHALL get no role there that reads a value.
-
-#### Scenario: Who may see the units' secrets
-- **WHEN** stage 0 is planned with the test inputs
-- **THEN** the only grants to either environment on the folder `units` are `roles/secretmanager.viewer`, one to each
-
 ## MODIFIED Requirements
 
 ### Requirement: The plan environment can act as the read-only identities and list the keys
 A run in this repository's `plan` environment SHALL be able to act as each read-only
 identity (FAST's `iac-*-ro`), and list the keys of the key ring (names and labels), their
-versions (states), the seed project's buckets (names and labels), and the versions of the units' secrets and
+versions (states), the seed project's buckets (names and labels), and the versions of
 `temporal-admin-key`. It SHALL hold no other access in Google Cloud: no read-write identity,
 nothing else on the key ring, no key's material or use, no signing with any App's
 key, no secret's value.
@@ -28,7 +19,7 @@ key, no secret's value.
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant other than those four, the key ring's `tacklerKeyLister` grant, the seed project's `tacklerBucketLister` grant, and `roles/secretmanager.viewer` on the folder `units` and on `temporal-admin-key` names the `plan` environment
+- **THEN** no planned grant other than those four, the key ring's `tacklerKeyLister` grant, the seed project's `tacklerBucketLister` grant, and `roles/secretmanager.viewer` on `temporal-admin-key` names the `plan` environment
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved Apply runs read Tackler's Temporal key

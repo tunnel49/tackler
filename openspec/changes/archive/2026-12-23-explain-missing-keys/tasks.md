@@ -12,8 +12,7 @@
 
 ## 3. Access
 
-- [x] 3.1 Scenario "Who may see the units' secrets"
-- [x] 3.2 Scenarios "The plan environment holds nothing else" and "Who reaches the Temporal key's secret"
+- [x] 3.1 Scenarios "The plan environment holds nothing else" and "Who reaches the Temporal key's secret"
 
 ## 4. Documentation
 

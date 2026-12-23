@@ -53,7 +53,6 @@ kms:
 # Cloud's console under Secret Manager, New version; the admin group's two roles read no value.
 secrets:
   # The key Loom's builds sign in to Temporal Cloud with.
-  # How to make and renew it: config/keys/temporal-api-key.md, which the runs show when it is missing.
   temporal-api-key:
     global_replica_locations:
       europe-north1:

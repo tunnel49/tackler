@@ -101,16 +101,8 @@ resource "google_secret_manager_secret_iam_member" "temporal_config" {
   member    = each.value.member
 }
 
-# Plan and approved Apply runs look whether a key only a person can make is there and how old it is
-# (config/keys/): they see the secrets and their versions in the units' projects, and Tackler's own
-# Temporal secret. The role reads no value.
-resource "google_folder_iam_member" "see_secrets" {
-  for_each = toset(["plan", "apply"])
-  folder   = google_folder.units.name
-  role     = "roles/secretmanager.viewer"
-  member   = local.environment[each.key]
-}
-
+# Plan and approved Apply runs look whether Tackler's own Temporal key is there and how old it is
+# (config/keys/): they see the secret's versions. The role reads no value.
 resource "google_secret_manager_secret_iam_member" "see_temporal" {
   for_each  = toset(["plan", "apply"])
   project   = google_secret_manager_secret.temporal.project

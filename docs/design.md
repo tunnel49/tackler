@@ -50,8 +50,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring;
   that role may still be granted (tackler#94).
-- **Plan and approved Apply runs** hold `roles/secretmanager.viewer` on the folder `units` and on
-  `temporal-admin-key`: they see which versions a secret has, never a value (see "Keys made by hand").
+- **Plan and approved Apply runs** hold `roles/secretmanager.viewer` on
+  `temporal-admin-key`: they see which versions it has, never a value (see "Keys made by hand").
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -410,7 +410,7 @@ project, `{versions}` the console's page where a value is added.
 - **Apply** shows the steps when it stops because it can't read the key, and after a stage is applied it
   shows the keys that are still missing.
 - **The lifetime is counted** from when the version was added: Google doesn't know when another service's key expires.
-- **A new key** needs its file, and nothing else when its secret is in a unit's project.
+- **A new key** needs its file, and that role on its secret for the two environments.
 
 ## Plan (spec: `stage-plan`)
 

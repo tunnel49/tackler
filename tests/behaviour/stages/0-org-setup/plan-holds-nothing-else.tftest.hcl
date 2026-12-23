@@ -4,7 +4,7 @@
 # tacklerKeyLister grant joins the three read-only identities; by
 # openspec/changes/signin-app-secret/specs/stage-access/spec.md: nothing on github-app-signin, its
 # grant read with the others; and by state-buckets-listed: the seed project's tacklerBucketLister
-# grant; by explain-missing-keys: roles/secretmanager.viewer on the folder units and temporal-admin-key.)
+# grant; by explain-missing-keys: roles/secretmanager.viewer on temporal-admin-key.)
 
 mock_provider "google" {}
 
@@ -162,14 +162,6 @@ override_resource {
   }
 }
 
-override_resource {
-  target = google_folder.units
-  values = {
-    name      = "folders/333333333333"
-    folder_id = "333333333333"
-  }
-}
-
 run "plan_environment_holds_nothing_else" {
   command = plan
 
@@ -188,11 +180,10 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_project_iam_member.bucket_lister : { address = "bucket_lister[${k}]", member = g.member, role = g.role, on = "projects/${trimprefix(g.project, "projects/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_folder_iam_member.see_secrets : { address = "see_secrets[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_secret_manager_secret_iam_member.see_temporal : { address = "see_temporal[${k}]", member = g.member, role = g.role, on = strcontains(g.secret_id, "/secrets/") ? g.secret_id : "projects/${g.project}/secrets/${g.secret_id}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/roles/tacklerBucketLister on projects/t49-seedaa", "roles/secretmanager.viewer on folders/333333333333", "roles/secretmanager.viewer on projects/t49-seedaa/secrets/temporal-admin-key"])
-    error_message = "the plan environment holds a grant other than acting as the four read-only identities, tacklerKeyLister on the key ring, tacklerBucketLister on the seed project and secretmanager.viewer on the units folder and temporal-admin-key"
+    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/roles/tacklerBucketLister on projects/t49-seedaa", "roles/secretmanager.viewer on projects/t49-seedaa/secrets/temporal-admin-key"])
+    error_message = "the plan environment holds a grant other than acting as the four read-only identities, tacklerKeyLister on the key ring, tacklerBucketLister on the seed project and secretmanager.viewer on temporal-admin-key"
   }
   assert {
     condition = length([for x in concat(
@@ -209,11 +200,10 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_project_iam_member.bucket_lister : { address = "bucket_lister[${k}]", member = g.member, role = g.role, on = "projects/${trimprefix(g.project, "projects/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_folder_iam_member.see_secrets : { address = "see_secrets[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_secret_manager_secret_iam_member.see_temporal : { address = "see_temporal[${k}]", member = g.member, role = g.role, on = strcontains(g.secret_id, "/secrets/") ? g.secret_id : "projects/${g.project}/secrets/${g.secret_id}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : x if strcontains(x.member, "example/tackler:plan")]) == 8
-    error_message = "the plan environment holds other than eight grants (the four read-only identities, tacklerKeyLister on the key ring, tacklerBucketLister on the seed project, and secretmanager.viewer on the units folder and temporal-admin-key)"
+    ) : x if strcontains(x.member, "example/tackler:plan")]) == 7
+    error_message = "the plan environment holds other than seven grants (the four read-only identities, tacklerKeyLister on the key ring, tacklerBucketLister on the seed project, and secretmanager.viewer on temporal-admin-key)"
   }
   assert {
     condition = length([for x in concat(
@@ -230,7 +220,6 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_project_iam_member.bucket_lister : { address = "bucket_lister[${k}]", member = g.member, role = g.role, on = "projects/${trimprefix(g.project, "projects/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
-      [for k, g in google_folder_iam_member.see_secrets : { address = "see_secrets[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_secret_manager_secret_iam_member.see_temporal : { address = "see_temporal[${k}]", member = g.member, role = g.role, on = strcontains(g.secret_id, "/secrets/") ? g.secret_id : "projects/${g.project}/secrets/${g.secret_id}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
     ) : x if strcontains(x.member, "example/tackler:plan") && (strcontains(x.on, "-rw@") || (x.on == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa" && x.role != "projects/t49-seedaa/roles/tacklerKeyLister") || x.role == "roles/cloudkms.viewer" || strcontains(x.on, "/cryptoKeys/") || (strcontains(x.on, "/secrets/") && x.role != "roles/secretmanager.viewer"))]) == 0

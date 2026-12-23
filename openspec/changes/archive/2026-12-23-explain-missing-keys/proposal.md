@@ -1,7 +1,7 @@
 ## Why
 
-Some keys can only be made by a person, in another service's console: today the two keys for Temporal
-Cloud. Nothing in a run says that one is missing before Apply stops on it, how to make it, or that it is
+Some keys can only be made by a person, in another service's console: today Tackler's own key for
+Temporal Cloud. Nothing in a run says that one is missing before Apply stops on it, how to make it, or that it is
 about to expire. Task tunnel49/tackler#370.
 
 ## What Changes
@@ -14,8 +14,7 @@ about to expire. Task tunnel49/tackler#370.
 - When the stage to apply needs a missing key, the plan ID comes with the line to make that key first.
 - Apply shows the steps when it stops because the key is missing, and after a stage is applied it shows
   the keys that are still missing.
-- Plan and approved Apply runs may see the versions of the secrets in the units' projects and of
-  `temporal-admin-key`. They get no new right to read a value.
+- Plan and approved Apply runs may see the versions of `temporal-admin-key`. They get no new right to read a value.
 
 ## Capabilities
 
@@ -25,10 +24,10 @@ about to expire. Task tunnel49/tackler#370.
 
 ### Modified Capabilities
 
-- `stage-access`: Plan and Apply may see the secrets' versions, never their values.
+- `stage-access`: Plan and Apply may see that secret's versions, never a value.
 
 ## Impact
 
 - `internal/stage/`, `config/keys/`, `tofu/0-org-setup/access.tf`, `docs/design.md`.
-- Live: a 0-org-setup Apply (four grants), and a 2-github Apply (the sign-in image is rebuilt, since it is
+- Live: a 0-org-setup Apply (two grants), and a 2-github Apply (the sign-in image is rebuilt, since it is
   built from the same packages). Until the first, Plan says that it can't look.
