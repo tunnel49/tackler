@@ -273,8 +273,8 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `global_replica_locations`, `iam`): one `google_secret_manager_secret` of that name each, labelled
   `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
   role and member, members as for a key. No version is declared or read, so no value is in code,
-  plan or state: it is added by hand in Google Cloud's console. Loom's are `temporal-api-key`
-  (its environment `build`) and `claude-token` (`act`).
+  plan or state. Loom's are `temporal-api-key` (its environment `build`; stage `3-weave` adds the value) and
+  `claude-token` (`act`; added by hand in Google Cloud's console).
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
@@ -382,8 +382,11 @@ waits for it.
 - **Temporal Cloud:** `config/weave/temporal.yaml` lists the namespaces (`region`, `retention_days`,
   `service_accounts`). Each is one `temporalcloud_namespace` (API key sign-in, Temporal's delete
   protection, `prevent_destroy`), and each account one `temporalcloud_service_account` scoped to that
-  namespace (decision 0002). No API key is made: `loom-build`'s is made in Temporal's console and pasted
-  into Loom's secret `temporal-api-key`.
+  namespace (decision 0002).
+- **Its accounts' keys:** `tofu/3-weave/modules/key` runs `cmd/temporal-key` (`internal/temporalkey`), which checks that
+  the secret can be written, makes the key through Temporal's API, adds it to the secret `key_secret` names and
+  deletes it again if that fails. The key is in no plan, state or log. A plan shows a new key each year from
+  2 July. A key lasts 18 months, so there is half a year to apply it, and the old one works until it expires.
 - **The project:** the namespaces are in Temporal's project `weave`, by the ID in `project_id`. It is made by
   hand, since making one takes a role on the account. A plan without the ID fails.
 - **Tackler's own key** belongs to a service account scoped to that project with the role Project Admin, made
@@ -391,7 +394,8 @@ waits for it.
   reads the newest one, for a stage that declares the input `token_temporal`, and stops before it plans
   when there is none. A new key is pasted as a new version before the old one expires. Plan gives
   `none`, so it warns once, while a namespace is new, that it couldn't check the region.
-- **Access:** `iac-weave-ro`/`-rw` reach the stage's state and its key, and nothing else in Google Cloud.
+- **Access:** `iac-weave-ro`/`-rw` reach the stage's state and its key. `iac-weave-rw` may also add versions to the
+  secrets in the units' projects, and read none.
 - **Versions and state:** OpenTofu `~> 1.13`, `temporalio/temporalcloud` 1.13.0 with the OpenTofu
   registry's hashes in the committed lock, `backend "gcs"` with prefix `3-weave`, enforced encryption as
   the other stages.

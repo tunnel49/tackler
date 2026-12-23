@@ -288,3 +288,10 @@ it that reads a value. Runs of the `plan` environment SHALL be able to see its v
 #### Scenario: Who reaches the Temporal key's secret
 - **WHEN** stage 0 is planned with the test inputs and the repository's configuration
 - **THEN** exactly five grants are planned on `temporal-admin-key`: `roles/secretmanager.secretAccessor` to approved `apply` runs, `roles/secretmanager.viewer` to them and to runs of the `plan` environment, and `roles/secretmanager.viewer` and `roles/secretmanager.secretVersionAdder` to `gcp-organization-admins@tunnel49.net`
+
+### Requirement: The account of 3-weave adds keys to the units' secrets and reads none
+`iac-weave-rw` SHALL be able to add a version to the secrets in the projects under the folder `units`, and SHALL get no role that reads a value, there or elsewhere.
+
+#### Scenario: The account of 3-weave may add secret versions and read none
+- **WHEN** stage 0 is planned with the test inputs and the repository's configuration
+- **THEN** the only grant to `iac-weave-rw` on a folder, project, secret or the organization is `roles/secretmanager.secretVersionAdder` on the folder `units`

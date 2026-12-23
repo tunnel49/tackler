@@ -7,8 +7,8 @@ application has a project at Temporal, and Tackler's account there is Project Ad
 the account.
 
 **For your change**
-- Don't make an API key with it: the key would be in the state. Make it in Temporal's console and paste
-  it into Secret Manager.
+- Don't make an API key with it: the key would be in the state. Give the account a `key_secret` in
+  `config/weave/temporal.yaml`, and `tofu/3-weave/modules/key` makes the key and puts it there.
 - Tackler's own key is in the secret `temporal-admin-key`. Only Apply reads it, so Plan can't see what
   is live at Temporal.
 - Give a service account access to one namespace (`namespace_scoped_access`). One with access to the
