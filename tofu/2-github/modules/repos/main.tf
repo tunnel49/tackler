@@ -1,4 +1,4 @@
-# repos: settings of existing repositories, with the repos module's own credential.
+# repos: settings and rulesets of existing repositories, with the repos module's own credential.
 # Keyed by repository name. It never creates or deletes a repository.
 
 terraform {
@@ -47,7 +47,33 @@ resource "github_repository_settings" "this" {
   topics                       = each.value.topics
 }
 
+variable "rulesets" {
+  description = "Repository name to its own rulesets, each by its name."
+  type = map(map(object({
+    include         = list(string)
+    required_checks = map(number)
+  })))
+}
+
+resource "github_repository_ruleset" "this" {
+  for_each = merge([
+    for repository, rulesets in var.rulesets : {
+      for name, ruleset in rulesets : "${repository}/${name}" => merge(ruleset, { repository = repository, name = name })
+    }
+  ]...)
+
+  repository      = each.value.repository
+  name            = each.value.name
+  include         = each.value.include
+  required_checks = each.value.required_checks
+}
+
 output "settings" {
   description = "The managed repository settings, by repository name."
   value       = github_repository_settings.this
+}
+
+output "rulesets" {
+  description = "The managed rulesets, by <repository>/<name>."
+  value       = github_repository_ruleset.this
 }

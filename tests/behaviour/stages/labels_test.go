@@ -140,7 +140,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 		switch {
 		case c.Address == to:
 			renamed = &changes[i]
-		case c.Address == signinService || listedSettings[c.Address] || listedProjects[c.Address]: // not applied: the first apply targets module.labels
+		case c.Address == signinService || listedSettings[c.Address] || listedProjects[c.Address] || c.Address == loomE2ERuleset: // not applied: the first apply targets module.labels
 		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
 			t.Errorf("the plan proposes %v for %s, want no change but the rename", c.Change.Actions, c.Address)
 		}
@@ -233,6 +233,7 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 		case c.Address == signinService: // Google's, outside this scenario
 		case listedSettings[c.Address] && slices.Equal(c.Change.Actions, []string{"create"}): // config/github/repos.yaml's
 		case listedProjects[c.Address]: // config/github/projects.yaml's, spec github-projects
+		case c.Address == loomE2ERuleset: // config/github/rulesets.yaml's, spec github-rulesets
 		default:
 			t.Errorf("the plan proposes %v for %s, want only tackler:smoke, tackler:manual and the listed repository settings created", c.Change.Actions, c.Address)
 		}
