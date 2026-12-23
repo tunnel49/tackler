@@ -319,10 +319,11 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   repository taken out is only forgotten: its settings stay on GitHub.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
-  `<repository>/<name>`) with its branches and required checks; the other rules for default
-  branches are the organization's `default-branch` ruleset's, set by hand (tackler#118). Today
-  loom-e2e's `loom-main`, imported (`maintenance.tf`, `imports/`; tackler#325). One taken out is
-  deleted.
+  `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
+  other rules for default branches are the organization's `default-branch` ruleset's, set by hand
+  (tackler#118). Today `loom-main` of loom-e2e, loom and temple, and loom's and temple's `backup`
+  (nobody updates or deletes a `backup/*` branch), all imported (`maintenance.tf`, `imports/`;
+  tackler#325, tackler#332). One taken out is deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists

@@ -3,6 +3,7 @@
 package stages_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,49 +15,79 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
-// loomE2ERuleset is the address in stage 2 of loom-e2e's ruleset.
-const loomE2ERuleset = `module.repos.github_repository_ruleset.this["loom-e2e/loom-main"]`
+// rulesetAddresses is what the address in stage 2 of every ruleset starts with.
+const rulesetAddresses = `module.repos.github_repository_ruleset.this["`
 
-// Requirement: Stage 2 manages the configured rulesets
+// Requirement: Stage 2 manages the rulesets in its configuration
 
-// Scenario: Only loom-e2e's ruleset is configured
-func TestOnlyLoomE2EsRulesetIsConfigured(t *testing.T) {
+// Scenario: The repositories' rulesets are configured
+func TestTheRepositoriesRulesetsAreConfigured(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Only loom-e2e's ruleset is configured",
+		name:  "The repositories' rulesets are configured",
 		stage: "2-github",
-		file:  "loom-e2e-ruleset-configured.tftest.hcl",
+		file:  "rulesets-configured.tftest.hcl",
 	})
 }
 
-// Requirement: The live rulesets are taken over
+// Requirement: Live rulesets are imported and set to their configuration
 
-// Scenario: loom-e2e's ruleset is imported and left with its required checks
+// liveRuleset is a ruleset as loom's repo-setup left it on GitHub, with stage 2's address for it.
+type liveRuleset struct {
+	address, repo string
+	ruleset       githubapi.Ruleset
+}
+
+// liveRulesets are the rulesets stage 2 takes over, read from GitHub on 2026-12-23.
+func liveRulesets() []liveRuleset {
+	const actions, audit = 15368, 6158538
+	var live []liveRuleset
+	add := func(repo string, r githubapi.Ruleset) {
+		r.Target, r.Enforcement, r.BypassRoles = "branch", "active", []int64{2, 5}
+		address := rulesetAddresses + repo + "/" + r.Name + `"]`
+		live = append(live, liveRuleset{address, "tunnel49/" + repo, r})
+	}
+	loomMain := func(id int64, checks map[string]int64) githubapi.Ruleset {
+		return githubapi.Ruleset{
+			ID: id, Name: "loom-main", Include: []string{"~DEFAULT_BRANCH"}, Checks: checks,
+			Rules: []string{"deletion", "non_fast_forward", "pull_request", "required_linear_history"},
+		}
+	}
+	backup := func(id int64) githubapi.Ruleset {
+		return githubapi.Ruleset{
+			ID: id, Name: "backup", Include: []string{"refs/heads/backup/*"}, Rules: []string{"deletion", "update"},
+		}
+	}
+	add("loom-e2e", loomMain(29102460, map[string]int64{"ci": actions, "pr-title / pr-title": actions}))
+	add("loom", loomMain(29102370, map[string]int64{"ci": actions, "pr-title": actions, "audit": audit}))
+	add("loom", backup(29148555))
+	add("temple", loomMain(29215024, map[string]int64{"ci": actions, "pr-title / pr-title": actions, "audit": audit}))
+	add("temple", backup(29215025))
+	return live
+}
+
+// Scenario: The live rulesets are imported and left with their configuration
 // (As "The Weave project is imported without a write", with the repository's own maintenance.tf.)
-func TestLoomE2EsRulesetIsImportedAndLeftWithItsRequiredChecks(t *testing.T) {
+func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 	t.Parallel()
 	descs, problems, err := importdesc.Read(root, "tofu/2-github")
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
 	}
-	i := slices.IndexFunc(descs, func(d importdesc.Description) bool { return d.To == loomE2ERuleset })
-	if i < 0 {
-		t.Fatalf("tofu/2-github/imports/ holds no description of %s", loomE2ERuleset)
-	}
-	described := descs[i]
-	sealed, _ := seededPlan(t, "module.repos", map[string]importdesc.Description{loomE2ERuleset: described})
-
-	const repo, id = "tunnel49/loom-e2e", 29102460
 	api := githubapi.New(t)
 	for _, name := range []string{"tackler", "loom", "temple"} {
 		api.SetRepo("tunnel49/" + name)
 	}
-	live := githubapi.Ruleset{
-		ID: id, Name: "loom-main", Target: "branch", Enforcement: "active", Include: []string{"~DEFAULT_BRANCH"},
-		Rules:  []string{"deletion", "non_fast_forward", "pull_request", "required_linear_history"},
-		Checks: map[string]int64{"ci": 15368, "pr-title / pr-title": 15368}, BypassRoles: []int64{2, 5},
+	described, ids := map[string]importdesc.Description{}, map[string]string{}
+	for _, live := range liveRulesets() {
+		i := slices.IndexFunc(descs, func(d importdesc.Description) bool { return d.To == live.address })
+		if i < 0 {
+			t.Fatalf("tofu/2-github/imports/ holds no description of %s", live.address)
+		}
+		described[live.address], ids[live.address] = descs[i], descs[i].ID
+		api.SetRuleset(live.repo, live.ruleset)
 	}
-	api.SetRuleset(repo, live)
+	sealed, _ := seededPlan(t, "module.repos", described)
 
 	s := newLiveStage(t, "2-github", api, "")
 	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-github", "maintenance.tf"))
@@ -69,29 +100,41 @@ func TestLoomE2EsRulesetIsImportedAndLeftWithItsRequiredChecks(t *testing.T) {
 	s.must(append([]string{"plan", "-input=false", "-target=module.repos", "-out=plan"}, stage2Inputs...)...)
 	fresh := []byte(s.must("show", "-json", "plan"))
 
-	c := moduleChanges(s, "module.repos", "plan")[loomE2ERuleset].Change
-	if len(c.Importing) == 0 || !slices.Equal(c.Actions, []string{"update"}) {
-		t.Errorf("the plan proposes %v for the ruleset, importing %s, want an import with an update", c.Actions, c.Importing)
-	}
-	for name, after := range c.After {
-		if name != "rules" && !reflect.DeepEqual(c.Before[name], after) {
-			t.Errorf("the plan changes %s from %v to %v, want only rules changed", name, c.Before[name], after)
+	changes := moduleChanges(s, "module.repos", "plan")
+	for _, live := range liveRulesets() {
+		c := changes[live.address].Change
+		actions, rules := []string{"update"}, []any{}
+		if live.ruleset.Name == "backup" {
+			actions, rules = []string{"no-op"}, []any{"deletion", "update"}
+		}
+		if len(c.Importing) == 0 || !slices.Equal(c.Actions, actions) {
+			t.Errorf("the plan proposes %v for %s, importing %s, want an import with %v", c.Actions, live.address, c.Importing, actions)
+		}
+		for name, after := range c.After {
+			if name != "rules" && !reflect.DeepEqual(c.Before[name], after) {
+				t.Errorf("the plan changes %s of %s from %v to %v, want only rules changed", name, live.address, c.Before[name], after)
+			}
+		}
+		if got := c.After["rules"]; !reflect.DeepEqual(got, rules) {
+			t.Errorf("the plan leaves %s the rules %v, want %v", live.address, got, rules)
 		}
 	}
-	if got := c.After["rules"]; !reflect.DeepEqual(got, []any{}) {
-		t.Errorf("the plan leaves the rules %v, want none", got)
+	if differ, err := stage.LiveDifferences(fresh, slices.Collect(maps.Values(described))); err != nil || len(differ) != 0 {
+		t.Errorf("the imported rulesets differ from their descriptions: %+v (%v)", differ, err)
 	}
-	if differ, err := stage.LiveDifferences(fresh, []importdesc.Description{described}); err != nil || len(differ) != 0 {
-		t.Errorf("the imported ruleset differs from its description: %+v (%v)", differ, err)
-	}
-	if differ, err := stage.CompareImporting(sealed, fresh, map[string]string{loomE2ERuleset: described.ID}); err != nil || len(differ) != 0 {
+	if differ, err := stage.CompareImporting(sealed, fresh, ids); err != nil || len(differ) != 0 {
 		t.Errorf("the plan differs from the sealed one: %+v (%v)", differ, err)
 	}
 
 	// The saved plan holds every input but the ephemeral tokens.
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
-	live.Rules = nil
-	if got, _ := api.Ruleset(repo, id); !reflect.DeepEqual(got, live) {
-		t.Errorf("the ruleset is %+v, want %+v", got, live)
+	for _, live := range liveRulesets() {
+		want := live.ruleset
+		if want.Name == "loom-main" {
+			want.Rules = nil
+		}
+		if got, _ := api.Ruleset(live.repo, want.ID); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s is %+v, want %+v", live.address, got, want)
+		}
 	}
 }

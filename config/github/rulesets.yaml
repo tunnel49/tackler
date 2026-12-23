@@ -4,11 +4,32 @@
 # deletion or force push. Here is only what a repository needs on top of it.
 # Taking a ruleset out of this file deletes it on GitHub.
 # include: the branches, in GitHub's words (~DEFAULT_BRANCH, or a pattern as refs/heads/backup/*).
+# rules: deletion (nobody deletes the branches), update (nobody pushes to them).
 # required_checks: each check's name with the ID of the App that must report it; 15368 is GitHub
-# Actions.
+# Actions, 6158538 tunnel49-temple-audit.
 loom-e2e:
   loom-main:
     include: ["~DEFAULT_BRANCH"]
     required_checks:
       ci: 15368
       pr-title / pr-title: 15368
+loom:
+  loom-main:
+    include: ["~DEFAULT_BRANCH"]
+    required_checks:
+      ci: 15368
+      pr-title: 15368
+      audit: 6158538
+  backup:
+    include: ["refs/heads/backup/*"]
+    rules: [deletion, update]
+temple:
+  loom-main:
+    include: ["~DEFAULT_BRANCH"]
+    required_checks:
+      ci: 15368
+      pr-title / pr-title: 15368
+      audit: 6158538
+  backup:
+    include: ["refs/heads/backup/*"]
+    rules: [deletion, update]
