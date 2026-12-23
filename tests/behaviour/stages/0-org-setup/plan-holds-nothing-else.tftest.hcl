@@ -18,6 +18,7 @@ variables {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-github"    = "t49-st2aaa"
+    "3-weave"     = "t49-st3aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -73,10 +74,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-weave-ro"]
+  values = {
+    email = "iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_service_account.iac["iac-github-rw"]
   values = {
     email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-weave-rw"]
+  values = {
+    email = "iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -94,6 +109,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["weave"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa" }
 }
 override_resource {
   target = google_kms_crypto_key.app["readonly"]
@@ -162,8 +181,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/roles/tacklerBucketLister on projects/t49-seedaa"])
-    error_message = "the plan environment holds a grant other than acting as the three read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project"
+    ) : "${x.role} on ${x.on}" if strcontains(x.member, "example/tackler:plan")]) == toset(["roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-org-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-pf-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", "roles/iam.serviceAccountTokenCreator on projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com", "projects/t49-seedaa/roles/tacklerKeyLister on projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa", "projects/t49-seedaa/roles/tacklerBucketLister on projects/t49-seedaa"])
+    error_message = "the plan environment holds a grant other than acting as the four read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project"
   }
   assert {
     condition = length([for x in concat(
@@ -181,8 +200,8 @@ run "plan_environment_holds_nothing_else" {
       [for k, g in google_organization_iam_member.stage : { address = "organization[${k}]", member = g.member, role = g.role, on = "organizations/${trimprefix(g.org_id, "organizations/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_folder_iam_member.stage : { address = "folder[${k}]", member = g.member, role = g.role, on = "folders/${trimprefix(g.folder, "folders/")}", cond = try(g.condition[0].expression, "") }],
       [for k, g in google_billing_account_iam_member.stage : { address = "billing[${k}]", member = g.member, role = g.role, on = "billingAccounts/${trimprefix(g.billing_account_id, "billingAccounts/")}", cond = try(g.condition[0].expression, "") }],
-    ) : x if strcontains(x.member, "example/tackler:plan")]) == 5
-    error_message = "the plan environment holds other than five grants (the three read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project)"
+    ) : x if strcontains(x.member, "example/tackler:plan")]) == 6
+    error_message = "the plan environment holds other than six grants (the four read-only identities, tacklerKeyLister on the key ring and tacklerBucketLister on the seed project)"
   }
   assert {
     condition = length([for x in concat(

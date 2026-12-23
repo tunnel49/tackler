@@ -7,8 +7,9 @@ of OpenTofu: prefer what OpenTofu already does to new Go code.
 ## Layout
 
 - `cmd/` holds the commands, thin around the packages in `internal/` that hold the logic.
-- `tofu/` holds the OpenTofu stages, applied in this order: `0-org-setup`, `2-project-factory`, `2-github`.
-  `config/` holds their data, `config/github/` for GitHub and `config/gcp/` for Google Cloud.
+- `tofu/` holds the OpenTofu stages, applied in this order: `0-org-setup`, `2-project-factory`, `2-github`,
+  `3-weave`. `config/` holds their data, `config/github/` for GitHub, `config/gcp/` for Google Cloud and
+  `config/weave/` for the application weave.
 - `cmd/terraform-provider-github` and `internal/githubprovider` are Tackler's own OpenTofu provider.
 - `tests/behaviour/` holds the tests of what the commands and stages do, `internal/testsupport/` the fakes
   they use.

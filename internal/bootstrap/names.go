@@ -21,7 +21,7 @@ type Names struct {
 
 // StateKeyStages and AppKeyRoles are stage 0's state_keys and app_keys keys.
 var (
-	StateKeyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"}
+	StateKeyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github", "3-weave"}
 	AppKeyRoles    = []string{"readonly", "repos", "labels", "planning"}
 )
 
@@ -43,7 +43,7 @@ func (n Names) All() []string {
 
 const nameChars = "abcdefghijklmnopqrstuvwxyz0123456789"
 
-// PickNames draws the nine names from r (main's form: t49-<6>, the bucket
+// PickNames draws the ten names from r (main's form: t49-<6>, the bucket
 // t49-tackler-state-<6>), drawing again any that repeats another or is the seed project's.
 func PickNames(r io.Reader, project string) (Names, error) {
 	used := map[string]bool{project: true}

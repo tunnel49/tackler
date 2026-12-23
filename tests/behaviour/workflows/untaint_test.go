@@ -86,8 +86,8 @@ func TestPlansUntaintInputs(t *testing.T) {
 		}
 	}
 	stage := inputs[untaintStageInput]
-	if stage["type"] != "choice" || stage["options"] != "none,0-org-setup,2-project-factory,2-github" || stage["default"] != "none" {
-		t.Errorf("input %s is %v, want a choice of none, 0-org-setup, 2-project-factory, 2-github with default none", untaintStageInput, stage)
+	if stage["type"] != "choice" || stage["options"] != "none,0-org-setup,2-project-factory,2-github,3-weave" || stage["default"] != "none" {
+		t.Errorf("input %s is %v, want a choice of none, 0-org-setup, 2-project-factory, 2-github, 3-weave with default none", untaintStageInput, stage)
 	}
 	addresses := inputs[untaintInput]
 	if d, ok := addresses["default"]; addresses["type"] != "string" || !ok || d != "" {

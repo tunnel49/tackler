@@ -7,10 +7,10 @@ change.
 ## Stages
 
 The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
-`2-project-factory`, `2-github`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
+`2-project-factory`, `2-github`, `3-weave`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
 stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
 service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-github`,
-`iac-github-*`. Stage 0 makes a stage's accounts, key and access to its own state
+`iac-github-*` and, for `3-weave`, `iac-weave-*`. Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
 `random_string.state_key`, and stage 0's Apply starts its empty state.
 
@@ -18,7 +18,8 @@ Every stage names its state place in `tofu/<stage>/state-place.json` (spec `stat
 changes `stage-state-move` and `places-always-named`; without the file Plan and Apply stop before any call; `2-project-factory` names its FAST place, the managed folder
 `2-project-factory/` in `iac-stage-state`, tackler#222; `0-org-setup` the bucket `iac-org-state`
 under the prefix `0-org-setup`, accounts `iac-org`, tackler#236; `2-github` the managed folder
-`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label,
+`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293; `3-weave` the managed folder
+`3-weave/` there, accounts `iac-weave`): a bucket of the seed project by its `tackler-role` label,
 a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
 own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
@@ -57,20 +58,19 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   the `plan` environment on any branch (tackler#307; never a tag or a pull request's merge ref).
   So whoever can push a branch can run code that reads every stage's state, before any review.
   Approved `apply` runs may act as the read-write identities (FAST's `iac-*-rw`), list the key ring, sign with
-  the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
+  the four App keys and read `gandi-read`, `gandi-write` and `temporal-admin-key`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
   App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
   (`roles/secretmanager.secretVersionAdder`, which reads none); never a state key, another
   secret or an identity.
 - **FAST's IaC accounts** (`iac-org-ro`/`-rw` for stage 0, `iac-pf-ro`/`-rw` for
-  `2-project-factory`, `iac-github-ro`/`-rw` for the GitHub and sign-in stage; FAST v61.0.0's
+  `2-project-factory`, `iac-github-ro`/`-rw` for the GitHub and sign-in stage, `iac-weave-ro`/`-rw` for `3-weave`; FAST v61.0.0's
   display names): the `plan` environment may act as each `-ro` and approved Apply runs as each
   `-rw`, and each encrypts and decrypts with its stage's state key (`iac-org-*` with stage 0's).
   Their state places' objects (object roles, not FAST's `storage.admin`; `docs/fast.md`):
   `roles/storage.objectUser` to `iac-org-rw` on `iac-org-state` and to `iac-pf-rw` on the
-  managed folder `2-project-factory/` and to `iac-github-rw` on `2-github/`, both in
-  `iac-stage-state`, `roles/storage.objectViewer` to `iac-org-ro`, `iac-pf-ro` and
-  `iac-github-ro` there; on `iac-outputs`, `objectUser` to `iac-org-rw` (it writes what stage 0
+  managed folder `2-project-factory/` , to `iac-github-rw` on `2-github/` and to `iac-weave-rw` on `3-weave/`, all in
+  `iac-stage-state`, `roles/storage.objectViewer` to each stage's `-ro` there; on `iac-outputs`, `objectUser` to `iac-org-rw` (it writes what stage 0
   hands on) and `objectViewer` to `iac-org-ro`, `iac-pf-ro` and `iac-pf-rw`, no one else
   (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
   Each `-rw` also holds the roles `config/gcp/org-setup/` gives it under `stages:` (in
@@ -99,10 +99,11 @@ the accounts (tackler#280, tackler#303), those of the `plan` environment are tac
 ## Stage 0 (spec: `stage-code`)
 
 `tofu/0-org-setup/` holds only what says who may do what: FAST's six `iac-*` service accounts, the
-identity pool `github` and its provider `tackler`, the key ring with the four state keys and
+identity pool `github` and its provider `tackler`, the key ring with the five state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
-and secret; never a version in stage code, so no value is in a plan or state), the two custom roles app-import uses, the custom role
+and secret; never a version in stage code, so no value is in a plan or state), the secret
+`temporal-admin-key` (Tackler's key for Temporal Cloud, likewise), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization with a folder for
 each unit inside it, and the object it hands on in `iac-outputs`; and the organization baseline (spec
@@ -114,8 +115,8 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. Every
   stage names its state place there (`state-place.json`). In
   `iac-stage-state`, `google_storage_managed_folder.stage` makes a managed folder per later
-  stage, keyed by stage directory: `2-project-factory/` and `2-github/` (the GitHub and sign-in
-  stage's name in FAST's pattern, docs/fast.md).
+  stage, keyed by stage directory: `2-project-factory/`, `2-github/` (the GitHub and sign-in
+  stage's name in FAST's pattern, docs/fast.md) and `3-weave/`.
 - **APIs:** `google_project_service.seed` turns on, one object per API, `iam`,
   `iamcredentials`, `sts`, `cloudkms`, `storage`, `secretmanager`, `cloudresourcemanager`,
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and
@@ -370,6 +371,29 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   installs `tunnel49.local/*/*` from there only. Packed, so `tofu init` puts the provider in
   `.terraform/` as a regular file. Apply builds and installs its own the same way.
 
+## Stage 3-weave (spec: `temporal-cloud`)
+
+`tofu/3-weave/` sets up what the application weave has outside Google Cloud and GitHub, today at
+Temporal Cloud. An application gets a stage of its own (decision 0003). It is planned last, so nothing
+waits for it.
+
+- **Temporal Cloud:** `config/weave/temporal.yaml` lists the namespaces (`region`, `retention_days`,
+  `service_accounts`). Each is one `temporalcloud_namespace` (API key sign-in, Temporal's delete
+  protection, `prevent_destroy`), and each account one `temporalcloud_service_account` scoped to that
+  namespace (decision 0002). No API key is made: `loom-build`'s is made in Temporal's console and pasted
+  into Loom's secret `temporal-api-key`.
+- **The project:** the namespaces are in Temporal's project `weave`, by the ID in `project_id`. It is made by
+  hand, since making one takes a role on the account. A plan without the ID fails.
+- **Tackler's own key** belongs to a service account scoped to that project with the role Project Admin, made
+  in Temporal's console, and is a version of the secret `temporal-admin-key` in the seed project, added by hand. Apply
+  reads the newest one, for a stage that declares the input `token_temporal`, and stops before it plans
+  when there is none. A new key is pasted as a new version before the old one expires. Plan gives
+  `none`, so it warns once, while a namespace is new, that it couldn't check the region.
+- **Access:** `iac-weave-ro`/`-rw` reach the stage's state and its key, and nothing else in Google Cloud.
+- **Versions and state:** OpenTofu `~> 1.13`, `temporalio/temporalcloud` 1.13.0 with the OpenTofu
+  registry's hashes in the committed lock, `backend "gcs"` with prefix `3-weave`, enforced encryption as
+  the other stages.
+
 ## Plan (spec: `stage-plan`)
 
 `stage plan <stage>` (`cmd/stage`, logic in `internal/stage`) shows what a stage's code would
@@ -503,8 +527,8 @@ and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
 ## Plan run (spec: `plan-run`)
 
-`stage plan-run` is the whole Plan run: it plans `0-org-setup`, `2-project-factory`, `2-github`
-in that order, each exactly as `stage plan` does, and stops at the first stage with changes. So at
+`stage plan-run` is the whole Plan run: it plans `0-org-setup`, `2-project-factory`, `2-github`,
+`3-weave` in that order, each exactly as `stage plan` does, and stops at the first stage with changes. So at
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
@@ -543,8 +567,8 @@ pull requests with the job's own token.
   later stages need not exist yet.
 - **Results:** `stage`, `changes`, `modules`, `state-generation` in `GITHUB_OUTPUT`, for the stage
   to apply or empty when none. The run page has each planned stage's section, then "Stage to
-  apply" with the stages not planned (the next run plans them, after it is applied), or, for
-  `2-github`, the modules that need write access at Apply, then the plan ID with how to
+  apply" with, for `2-github`, the modules that need write access at Apply, then the stages not
+  planned (the next run plans them, after it is applied), then the plan ID with how to
   apply it (see "Seal and plan ID"): the ID alone in its own fenced code block, so github.com
   shows a copy button on it, and right after it a link to Setup · Apply's workflow page, from
   `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (GitHub can't fill a dispatch input from a URL, so
@@ -895,7 +919,7 @@ carried out by Apply only in the approver's own run, from the plan ID. No unseal
 no access change.
 
 - **Inputs** (Decision 3 of `sealed-untaint`): Setup · Plan, started by hand, takes
-  `untaint-stage` (a choice of `none`, `0-org-setup`, `2-project-factory`, `2-github`, default `none`)
+  `untaint-stage` (a choice of `none`, `0-org-setup`, `2-project-factory`, `2-github`, `3-weave`, default `none`)
   and `untaint` (the addresses separated by spaces, default empty); they reach `stage plan-run`
   as `UNTAINT_STAGE` and `UNTAINT` through `env:`, never a shell line. Empty, or `none` with no
   addresses, is an ordinary run. Checked with the other settings before any call: a known stage,
@@ -1056,7 +1080,7 @@ read.
   buckets labelled `tackler-role=state`, the identity pool `github` (found, deleted or not, is
   refused; `NOT_FOUND` is the expected answer) and its `tackler-` service accounts; anything
   found stops it, naming it. A failed read stops it.
-- **Names:** drawn once per seed project with `crypto/rand` (ring, three state keys, four App
+- **Names:** drawn once per seed project with `crypto/rand` (ring, five state keys, four App
   keys `t49-<6>`, bucket `t49-tackler-state-<6>`, all different) and kept in `names.json`
   before any tofu call; previews need real names because stage 0 validates them.
 - **Work directory** `$HOME/.tackler-bootstrap/<PROJECT>/` (mode `0700`; Cloud Shell keeps
@@ -1087,7 +1111,7 @@ read.
   gs://<bucket>/<prefix>/default.tfstate` at that same place; (6) the passphrase, local state, plan and `code/`
   deleted, `done` written. A failed step stops the run naming it; nothing after it runs.
 - **Stages' states** (change `bootstrap-starts-stage-states`), after (5) and before (6): for
-  `2-project-factory` and `2-github`, `gcloud storage objects describe` of the state at the
+  `2-project-factory`, `2-github` and `3-weave`, `gcloud storage objects describe` of the state at the
   stage's own place, found as stage 0's;
   only "not found" goes on (found: left as it is, no tofu call against it; any other answer
   stops). Then, in `code/states/<stage>/` (a `main.tf` with only an empty `gcs` backend), with
@@ -1111,7 +1135,7 @@ read.
 ## GitHub provider (spec: `github-provider`)
 
 Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages. Why not
-the published one: [decision 0001](decisions/0001-own-github-provider.md). `cmd/terraform-provider-github`
+the published one: [decision 0001](decisions/0001-own-github-provider/adr.md). `cmd/terraform-provider-github`
 is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
 (the only Go code with dependencies). Stage 2's labels and repos modules use it; the build for Plan and
 Apply is in "Stage 2".

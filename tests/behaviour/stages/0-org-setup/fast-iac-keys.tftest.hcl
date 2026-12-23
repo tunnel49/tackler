@@ -13,6 +13,7 @@ variables {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-github"    = "t49-st2aaa"
+    "3-weave"     = "t49-st3aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -68,10 +69,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-weave-ro"]
+  values = {
+    email = "iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_service_account.iac["iac-github-rw"]
   values = {
     email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-weave-rw"]
+  values = {
+    email = "iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -89,6 +104,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["weave"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa" }
 }
 override_resource {
   target = google_kms_crypto_key.app["readonly"]
@@ -161,11 +180,19 @@ run "a_fast_account_uses_its_stages_key" {
     error_message = "iac-github-rw may not encrypt and decrypt with its stage's state key t49-st2aaa (google_kms_crypto_key_iam_member.state[\"iac-github-rw\"])"
   }
   assert {
+    condition     = try(google_kms_crypto_key_iam_member.state["iac-weave-ro"].member == "serviceAccount:iac-weave-ro@t49-seedaa.iam.gserviceaccount.com" && google_kms_crypto_key_iam_member.state["iac-weave-ro"].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" && google_kms_crypto_key_iam_member.state["iac-weave-ro"].crypto_key_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa", false)
+    error_message = "iac-weave-ro may not encrypt and decrypt with its stage's state key t49-st3aaa (google_kms_crypto_key_iam_member.state[\"iac-weave-ro\"])"
+  }
+  assert {
+    condition     = try(google_kms_crypto_key_iam_member.state["iac-weave-rw"].member == "serviceAccount:iac-weave-rw@t49-seedaa.iam.gserviceaccount.com" && google_kms_crypto_key_iam_member.state["iac-weave-rw"].role == "roles/cloudkms.cryptoKeyEncrypterDecrypter" && google_kms_crypto_key_iam_member.state["iac-weave-rw"].crypto_key_id == "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa", false)
+    error_message = "iac-weave-rw may not encrypt and decrypt with its stage's state key t49-st3aaa (google_kms_crypto_key_iam_member.state[\"iac-weave-rw\"])"
+  }
+  assert {
     condition = toset([for x in concat(
       [for k, g in google_kms_crypto_key_iam_member.state : { member = g.member, on = g.crypto_key_id }],
       [for k, g in google_kms_crypto_key_iam_member.app_sign : { member = g.member, on = g.crypto_key_id }],
       [for k, g in google_kms_crypto_key_iam_member.app_import : { member = g.member, on = g.crypto_key_id }],
-    ) : "${trimsuffix(trimprefix(x.member, "serviceAccount:"), "@t49-seedaa.iam.gserviceaccount.com")} ${x.on}" if startswith(x.member, "serviceAccount:iac-")]) == toset(["iac-org-ro projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa", "iac-org-rw projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa", "iac-pf-ro projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-stpfaa", "iac-pf-rw projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-stpfaa", "iac-github-ro projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa", "iac-github-rw projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa"])
+    ) : "${trimsuffix(trimprefix(x.member, "serviceAccount:"), "@t49-seedaa.iam.gserviceaccount.com")} ${x.on}" if startswith(x.member, "serviceAccount:iac-")]) == toset(["iac-org-ro projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa", "iac-org-rw projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st0aaa", "iac-pf-ro projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-stpfaa", "iac-pf-rw projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-stpfaa", "iac-github-ro projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa", "iac-weave-ro projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa", "iac-github-rw projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa", "iac-weave-rw projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa"])
     error_message = "a FAST IaC account holds a grant on a key other than its stage's state key"
   }
 }

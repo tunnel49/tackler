@@ -15,6 +15,7 @@ variables {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-github"    = "t49-st2aaa"
+    "3-weave"     = "t49-st3aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -67,10 +68,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-weave-ro"]
+  values = {
+    email = "stand-in-iac-weave-ro@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-weave-ro@example.invalid"
+  }
+}
+override_resource {
   target = google_service_account.iac["iac-github-rw"]
   values = {
     email = "stand-in-iac-github-rw@example.invalid"
     name  = "projects/stand-in/serviceAccounts/stand-in-iac-github-rw@example.invalid"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-weave-rw"]
+  values = {
+    email = "stand-in-iac-weave-rw@example.invalid"
+    name  = "projects/stand-in/serviceAccounts/stand-in-iac-weave-rw@example.invalid"
   }
 }
 override_resource {
@@ -88,6 +103,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
   values = { id = "stand-in/cryptoKeys/state-workloads" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["weave"]
+  values = { id = "stand-in/cryptoKeys/state-weave" }
 }
 override_resource {
   target = google_kms_crypto_key.app["readonly"]
@@ -137,7 +156,7 @@ run "service_accounts_are_impersonated_by_name" {
   command = plan
 
   assert {
-    condition     = length(google_service_account_iam_member.impersonate) == 6 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
+    condition     = length(google_service_account_iam_member.impersonate) == 8 && alltrue([for k, g in google_service_account_iam_member.impersonate : g.service_account_id == "projects/stand-in/serviceAccounts/stand-in-${k}@example.invalid"])
     error_message = "impersonate doesn't take the service account from google_service_account.iac[k].name"
   }
 }
@@ -146,9 +165,9 @@ run "state_keys_are_granted_by_reference" {
   command = plan
 
   assert {
-    condition = length(google_kms_crypto_key_iam_member.state) == 6 && alltrue([
+    condition = length(google_kms_crypto_key_iam_member.state) == 8 && alltrue([
       for k, g in google_kms_crypto_key_iam_member.state :
-      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${lookup({ iac-org = "bootstrap", iac-pf = "project-factory", iac-github = "workloads" }, trimsuffix(trimsuffix(k, "-ro"), "-rw"), trimsuffix(trimsuffix(k, "-ro"), "-rw"))}"
+      g.member == "serviceAccount:stand-in-${k}@example.invalid" && g.crypto_key_id == "stand-in/cryptoKeys/state-${lookup({ iac-org = "bootstrap", iac-pf = "project-factory", iac-github = "workloads", iac-weave = "weave" }, trimsuffix(trimsuffix(k, "-ro"), "-rw"), trimsuffix(trimsuffix(k, "-ro"), "-rw"))}"
     ])
     error_message = "a state key grant doesn't take its member from google_service_account.iac[k].email or its key from google_kms_crypto_key.state[<stage>].id"
   }

@@ -78,7 +78,7 @@ func planEncryption(t *testing.T, c fakecli.Call, e encryption, key string) {
 
 // Requirement: The new-organization run starts the other stages' states.
 
-// Scenario: A new organization's run starts both states
+// Scenario: A new organization's run starts every state
 func TestNewOrgRunWritesProjectFactoryStateWithItsEncryption(t *testing.T) {
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
@@ -93,7 +93,7 @@ func TestNewOrgRunWritesProjectFactoryStateWithItsEncryption(t *testing.T) {
 	}
 }
 
-// Scenario: A new organization's run starts both states
+// Scenario: A new organization's run starts every state
 func TestNewOrgRunWritesWorkloadsStateWithItsEncryption(t *testing.T) {
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
@@ -108,7 +108,7 @@ func TestNewOrgRunWritesWorkloadsStateWithItsEncryption(t *testing.T) {
 	}
 }
 
-// Scenario: A new organization's run starts both states
+// Scenario: A new organization's run starts every state
 func TestNewOrgRunStartsNoStateOfStage1(t *testing.T) {
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
@@ -121,9 +121,9 @@ func TestNewOrgRunStartsNoStateOfStage1(t *testing.T) {
 	}
 }
 
-// Scenario: A new organization's run starts both states
+// Scenario: A new organization's run starts every state
 func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
-	stages := []string{"2-project-factory", "2-github"}
+	stages := []string{"2-project-factory", "2-github", "3-weave"}
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
@@ -166,7 +166,7 @@ func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
 	}
 }
 
-// Scenario: A new organization's run starts both states
+// Scenario: A new organization's run starts every state
 func TestNewOrgRunChecksEachStartedStateHoldsNoResource(t *testing.T) {
 	// Read back, each started state lists no resource: the run says the organization is set up.
 	empty := runNew(t, newOrg{first: []fakecli.Rule{
@@ -193,7 +193,7 @@ func TestNewOrgRunChecksEachStartedStateHoldsNoResource(t *testing.T) {
 
 // Scenario: Each state uses its own stage's key only
 func TestEachStartedStateGetsOnlyItsOwnStageKey(t *testing.T) {
-	stages := []string{"2-project-factory", "2-github"}
+	stages := []string{"2-project-factory", "2-github", "3-weave"}
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
@@ -336,7 +336,7 @@ func TestFinishedRunStartsNoStageState(t *testing.T) {
 			onlyReads(t, res)
 			for _, c := range callsOf(res, "gcloud") {
 				for _, a := range c.Args {
-					for _, s := range []string{"2-project-factory", "2-github"} {
+					for _, s := range []string{"2-project-factory", "2-github", "3-weave"} {
 						if strings.Contains(a, "gs://"+stateBucket(s)+"/"+s+"/") {
 							t.Errorf("a gcloud call about the state of %s, after a run that finished: %s", s, c.Line())
 						}
@@ -455,7 +455,7 @@ func stageBlock(out, bucket, s string) string {
 
 // Scenario: The preview names the states a run would start
 func TestNewOrgPreviewNamesStatesARunWouldStart(t *testing.T) {
-	stages := []string{"2-project-factory", "2-github"}
+	stages := []string{"2-project-factory", "2-github", "3-weave"}
 	res := runNew(t, newOrg{preview: true})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
@@ -463,6 +463,7 @@ func TestNewOrgPreviewNamesStatesARunWouldStart(t *testing.T) {
 	places := map[string]string{
 		"2-project-factory": "2-project-factory/ in the bucket labelled tackler-role=iac-stage-state",
 		"2-github":          "2-github/ in the bucket labelled tackler-role=iac-stage-state",
+		"3-weave":           "3-weave/ in the bucket labelled tackler-role=iac-stage-state",
 	}
 	for _, s := range stages {
 		named := false
@@ -524,7 +525,7 @@ func TestPickedUpPreviewNamesOnlyMissingStates(t *testing.T) {
 	}
 
 	// It starts none: no OpenTofu call with the backend of either stage.
-	for _, s := range []string{"2-project-factory", "2-github"} {
+	for _, s := range []string{"2-project-factory", "2-github", "3-weave"} {
 		for _, c := range callsOf(res, "tofu") {
 			if strings.HasSuffix(c.Dir, s) || hasArg(c, "-backend-config=prefix="+s) {
 				t.Errorf("the preview made a tofu call with the backend of %s: %s", s, c.Line())

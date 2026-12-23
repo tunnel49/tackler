@@ -23,5 +23,5 @@ rewrite.
 it doesn't know, GitHub shows merge settings to read-only tokens, or ours costs more to keep than these
 problems.
 
-**Evidence:** [three rounds, 10 to 23 December](evidence/0001-own-github-provider.md), the last one tried
+**Evidence:** [three rounds, 10 to 23 December](evidence.md), the last one tried
 against a stand-in for GitHub. Open it only to reopen the question.

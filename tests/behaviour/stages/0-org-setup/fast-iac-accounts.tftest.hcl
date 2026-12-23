@@ -1,4 +1,4 @@
-# Scenario: The six accounts are planned
+# Scenario: Every stage's accounts are planned
 # (openspec/specs/stage-code/spec.md.)
 mock_provider "google" {}
 
@@ -12,6 +12,7 @@ variables {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-github"    = "t49-st2aaa"
+    "3-weave"     = "t49-st3aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -67,10 +68,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-weave-ro"]
+  values = {
+    email = "iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_service_account.iac["iac-github-rw"]
   values = {
     email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-weave-rw"]
+  values = {
+    email = "iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -88,6 +103,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["weave"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa" }
 }
 override_resource {
   target = google_kms_crypto_key.app["readonly"]
@@ -132,7 +151,7 @@ override_resource {
     name  = "projects/t49-seedaa/serviceAccounts/tackler-web@t49-seedaa.iam.gserviceaccount.com"
   }
 }
-run "the_six_accounts_are_planned" {
+run "every_stages_accounts_are_planned" {
   command = plan
 
   assert {
@@ -147,7 +166,9 @@ run "the_six_accounts_are_planned" {
       { project = "t49-seedaa", id = "iac-pf-rw", display = "IaC service account for project factory (read-write)." },
       { project = "t49-seedaa", id = "iac-github-ro", display = "IaC service account for GitHub (read-only)." },
       { project = "t49-seedaa", id = "iac-github-rw", display = "IaC service account for GitHub (read-write)." },
+      { project = "t49-seedaa", id = "iac-weave-ro", display = "IaC service account for weave (read-only)." },
+      { project = "t49-seedaa", id = "iac-weave-rw", display = "IaC service account for weave (read-write)." },
     ])
-    error_message = "the planned FAST IaC accounts are not exactly iac-org, iac-pf and iac-github, -ro and -rw, in t49-seedaa with FAST's display names"
+    error_message = "the planned FAST IaC accounts are not exactly iac-org, iac-pf, iac-github and iac-weave, -ro and -rw, in t49-seedaa with FAST's display names"
   }
 }

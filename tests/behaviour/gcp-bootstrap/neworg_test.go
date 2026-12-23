@@ -141,8 +141,8 @@ func TestNamesAreOpaqueAndAllDifferent(t *testing.T) {
 	res := runNew(t, newOrg{preview: true})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
-	if len(n.state) != 4 {
-		t.Errorf("%d state keys, want 4: %v", len(n.state), n.state)
+	if len(n.state) != 5 {
+		t.Errorf("%d state keys, want 5: %v", len(n.state), n.state)
 	}
 	if len(n.app) != 4 {
 		t.Errorf("%d App keys, want 4: %v", len(n.app), n.app)
@@ -272,7 +272,7 @@ func TestStage0IsAppliedWhole(t *testing.T) {
 	if want := "projects/" + newSeed + "/locations/" + location + "/keyRings/" + n.ring; n.ringPath != want || !opaqueName.MatchString(n.ring) {
 		t.Errorf("TF_VAR_kms_key_ring = %q, want %s with an opaque ring", n.ringPath, want)
 	}
-	for _, s := range []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"} {
+	for _, s := range []string{"0-org-setup", "1-resman", "2-project-factory", "2-github", "3-weave"} {
 		if !opaqueName.MatchString(n.state[s]) {
 			t.Errorf("state key of %s = %q, want an opaque name", s, n.state[s])
 		}

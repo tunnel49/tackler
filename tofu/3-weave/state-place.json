@@ -1,0 +1,5 @@
+{
+  "bucket": "iac-stage-state",
+  "prefix": "3-weave",
+  "accounts": "iac-weave"
+}

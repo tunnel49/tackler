@@ -89,17 +89,18 @@ func toApplyStage(p planned) string {
 	if !p.changes {
 		return "## Nothing to apply\n\nNo stage has changes.\n"
 	}
-	at := slices.Index(stages, p.stage)
-	rest := stages[at+1:]
-	if len(rest) == 0 {
+	section := "## Stage to apply: " + p.stage + "\n\n"
+	if p.stage == githubStage {
 		modules := strings.ReplaceAll(p.modules, ",", ", ")
 		if modules == "" {
 			modules = "none"
 		}
-		return fmt.Sprintf("## Stage to apply: %s\n\nModules that need write access at Apply: %s\n", p.stage, modules)
+		section += "Modules that need write access at Apply: " + modules + "\n"
 	}
-	return fmt.Sprintf("## Stage to apply: %s\n\nNot planned: %s. The next Plan run plans them, after %s is applied.\n",
-		p.stage, strings.Join(rest, ", "), p.stage)
+	if rest := stages[slices.Index(stages, p.stage)+1:]; len(rest) > 0 {
+		section += fmt.Sprintf("Not planned: %s. The next Plan run plans them, after %s is applied.\n", strings.Join(rest, ", "), p.stage)
+	}
+	return section
 }
 
 // notApplied is the run page section for plans that differ: each object and output by name,

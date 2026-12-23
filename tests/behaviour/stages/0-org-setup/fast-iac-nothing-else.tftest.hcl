@@ -17,6 +17,7 @@ variables {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-github"    = "t49-st2aaa"
+    "3-weave"     = "t49-st3aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -72,10 +73,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-weave-ro"]
+  values = {
+    email = "iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_service_account.iac["iac-github-rw"]
   values = {
     email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-weave-rw"]
+  values = {
+    email = "iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -93,6 +108,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["weave"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa" }
 }
 override_resource {
   target = google_kms_crypto_key.app["readonly"]
@@ -170,7 +189,7 @@ run "a_fast_account_holds_nothing_else" {
       [for k, g in google_folder_iam_member.stage : { address = "google_folder_iam_member.stage[${k}]", member = g.member, on = "" }],
       [for k, g in google_billing_account_iam_member.stage : { address = "google_billing_account_iam_member.stage[${k}]", member = g.member, on = "" }],
       [for k, g in google_billing_account_iam_member.groups : { address = "google_billing_account_iam_member.groups[${k}]", member = g.member, on = "" }],
-    ) : x.address if(strcontains(x.member, "serviceAccount:iac-") || strcontains(x.on, "/serviceAccounts/iac-")) && !can(regex("^google_(project|organization|folder|billing_account)_iam_member\\.stage\\[iac-(org|pf|github)-rw ", x.address))]) == toset(["google_service_account_iam_member.impersonate[iac-org-ro]", "google_kms_crypto_key_iam_member.state[iac-org-ro]", "google_service_account_iam_member.impersonate[iac-org-rw]", "google_kms_crypto_key_iam_member.state[iac-org-rw]", "google_service_account_iam_member.impersonate[iac-pf-ro]", "google_kms_crypto_key_iam_member.state[iac-pf-ro]", "google_service_account_iam_member.impersonate[iac-pf-rw]", "google_kms_crypto_key_iam_member.state[iac-pf-rw]", "google_service_account_iam_member.impersonate[iac-github-ro]", "google_kms_crypto_key_iam_member.state[iac-github-ro]", "google_service_account_iam_member.impersonate[iac-github-rw]", "google_kms_crypto_key_iam_member.state[iac-github-rw]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-pf-ro]", "google_storage_managed_folder_iam_member.iac[iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-github-ro]", "google_storage_managed_folder_iam_member.iac[iac-github-rw]", "google_project_iam_member.iac_org_seed_updater", "google_project_iam_member.iac_org_logs_updater", "google_project_iam_member.iac_org_logs_role_viewer", "google_service_account_iam_member.iac_github_act_as_web", "google_artifact_registry_repository_iam_member.iac_github_push", "google_project_iam_member.iac_github_run_deployer", "google_project_iam_member.iac_github_run_lister"])
+    ) : x.address if(strcontains(x.member, "serviceAccount:iac-") || strcontains(x.on, "/serviceAccounts/iac-")) && !can(regex("^google_(project|organization|folder|billing_account)_iam_member\\.stage\\[iac-(org|pf|github|weave)-rw ", x.address))]) == toset(["google_service_account_iam_member.impersonate[iac-org-ro]", "google_kms_crypto_key_iam_member.state[iac-org-ro]", "google_service_account_iam_member.impersonate[iac-org-rw]", "google_kms_crypto_key_iam_member.state[iac-org-rw]", "google_service_account_iam_member.impersonate[iac-pf-ro]", "google_kms_crypto_key_iam_member.state[iac-pf-ro]", "google_service_account_iam_member.impersonate[iac-pf-rw]", "google_kms_crypto_key_iam_member.state[iac-pf-rw]", "google_service_account_iam_member.impersonate[iac-github-ro]", "google_service_account_iam_member.impersonate[iac-weave-ro]", "google_kms_crypto_key_iam_member.state[iac-github-ro]", "google_kms_crypto_key_iam_member.state[iac-weave-ro]", "google_service_account_iam_member.impersonate[iac-github-rw]", "google_service_account_iam_member.impersonate[iac-weave-rw]", "google_kms_crypto_key_iam_member.state[iac-github-rw]", "google_kms_crypto_key_iam_member.state[iac-weave-rw]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-org-state iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-org-rw]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-ro]", "google_storage_bucket_iam_member.iac[iac-outputs iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-pf-ro]", "google_storage_managed_folder_iam_member.iac[iac-pf-rw]", "google_storage_managed_folder_iam_member.iac[iac-github-ro]", "google_storage_managed_folder_iam_member.iac[iac-weave-ro]", "google_storage_managed_folder_iam_member.iac[iac-github-rw]", "google_storage_managed_folder_iam_member.iac[iac-weave-rw]", "google_project_iam_member.iac_org_seed_updater", "google_project_iam_member.iac_org_logs_updater", "google_project_iam_member.iac_org_logs_role_viewer", "google_service_account_iam_member.iac_github_act_as_web", "google_artifact_registry_repository_iam_member.iac_github_push", "google_project_iam_member.iac_github_run_deployer", "google_project_iam_member.iac_github_run_lister"])
     error_message = "a grant other than acting as it, its stage's state key, its state places, (for a read-write account) its stages' configured roles or (for iac-org-rw) its update of the seed and logs projects and its read of the logs project's roles or (for iac-github-rw) its deploy grants for the sign-in service names one of FAST's IaC accounts"
   }
 }
