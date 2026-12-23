@@ -76,14 +76,13 @@ cd tackler
 export PROJECT=$(gcloud config get-value project)
 export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
 export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
-read -r -p 'Alert address (as GCP_ALERT_EMAIL): ' ALERT_EMAIL; export ALERT_EMAIL
+read -r -p 'Alert address: ' ALERT_EMAIL; export ALERT_EMAIL
 echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID, owner $OWNER_ID"
 PLAN=1 go run ./cmd/gcp-bootstrap
 ```
 
 `PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` (these two digits only) and `ALERT_EMAIL`
-(the essential contacts' address, the same as the repository variable `GCP_ALERT_EMAIL`; the
-program passes it to stage 0 in OpenTofu's environment and never prints it) are needed;
+(the essential contacts' address, printed only among the settings to commit) are needed;
 `REPO` defaults to `tunnel49/tackler`. A missing or malformed one stops it before any call,
 naming each. `PROJECT` must be `t49-<6>`, which stage 0 checks.
 
@@ -120,16 +119,10 @@ is secret). That branch holds only this organization's settings and shares no hi
 | `KEYRING` | The key ring, `projects/<p>/locations/<l>/keyRings/<r>` | `kms_key_ring` |
 | `ORG_ID` | The organization's ID | `org_id` |
 | `BILLING_ACCOUNT` | The billing account | `billing_account` |
-
-First set the one setting that is not in the repository, in GitHub: `tunnel49/tackler` → Settings →
-Secrets and variables → Actions → Variables:
-
-| Variable | What it is | Reaches the stage as |
-|---|---|---|
-| `GCP_ALERT_EMAIL` | The address Google's security, billing and outage mail goes to (essential contacts). An outside address, not a group: Cloud Identity Free has no mailboxes, and a group member would get the group's roles. Kept out of the repository; no plan text shows it | `ALERT_EMAIL` → `alert_email` |
+| `ALERT_EMAIL` | The address Google's security, billing and outage mail goes to (essential contacts). An outside address, not a group: Cloud Identity Free has no mailboxes, and a group member would get the group's roles. It is public there; no plan text shows it | `alert_email` |
 
 A stage gets the settings it declares, and a declared one left unset stops the run with a message
-naming it (stage 0's Plan stops naming `ALERT_EMAIL` until it is set). The repository's and owner's IDs
+naming it. The repository's and owner's IDs
 are not settings: the runner's own reach stage 0. A change on `environment` starts no Plan: run
 **Setup · Plan** by hand.
 

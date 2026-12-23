@@ -881,7 +881,8 @@ func wantSettings(t *testing.T, res inproc.Result, project string, n names) {
 		"STATE_BUCKET=" + n.bucket + "\n" +
 		"KEYRING=projects/" + project + "/locations/" + location + "/keyRings/" + n.ring + "\n" +
 		"ORG_ID=" + orgID + "\n" +
-		"BILLING_ACCOUNT=" + billing + "\n"
+		"BILLING_ACCOUNT=" + billing + "\n" +
+		"ALERT_EMAIL=" + alertEmail + "\n"
 	if !strings.Contains(res.Stdout, want) {
 		t.Errorf("the output doesn't hold the settings file:%s\nstdout:\n%s", want, res.Stdout)
 	}
