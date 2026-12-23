@@ -1,0 +1,20 @@
+{
+  "to": "module.repos.github_repository_ruleset.this[\"loom/loom-main\"]",
+  "id": "loom/29102370",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "loom/29102370",
+    "repository": "loom",
+    "name": "loom-main",
+    "enforcement": "active",
+    "include": ["~DEFAULT_BRANCH"],
+    "exclude": [],
+    "rules": ["deletion", "non_fast_forward", "pull_request", "required_linear_history"],
+    "required_checks": {
+      "ci": 15368,
+      "pr-title": 15368,
+      "audit": 6158538
+    }
+  }
+}

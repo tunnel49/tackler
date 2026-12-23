@@ -35,6 +35,8 @@ type repository struct {
 	issuePolicyHidden bool
 	topics            []string   // topics.go
 	repository        Repository // repositories.go
+	// rulesets by ID (rulesets.go).
+	rulesets map[int64]Ruleset
 	// Branches and pull requests (branches.go).
 	branches []Branch
 	pulls    []Pull

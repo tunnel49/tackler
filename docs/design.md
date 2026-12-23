@@ -317,6 +317,13 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   decides what the default branch takes), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
+- **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
+  repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
+  `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
+  other rules for default branches are the organization's `default-branch` ruleset's, set by hand
+  (tackler#118). Today `loom-main` of loom-e2e, loom and temple, and loom's and temple's `backup`
+  (nobody updates or deletes a `backup/*` branch), all imported (`maintenance.tf`, `imports/`;
+  tackler#325, tackler#332). One taken out is deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -494,6 +501,14 @@ Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and 
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
 inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
+A second job, `comment`, keeps one comment with a branch's plan on its open pull request: the run
+page's text and plan ID, or that the Plan failed. It is shell and the runner's `gh`, checks out
+nothing, and its token alone may write to pull requests. It comments only when the planned commit is
+still the pull request's newest, so an older run never replaces a newer plan. A Plan that finished
+before the pull request was opened comments nowhere; the next push does, or the job run again.
+`gh` edits the last comment `github-actions[bot]` wrote there, so no other workflow may comment on
+pull requests with the job's own token.
+
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
@@ -557,7 +572,8 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
   `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
   `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
-  doesn't name. Plan restores no GitHub Actions cache: an earlier push to the branch could have
+  doesn't name. The run is titled with the branch's name (`run-name`), since the last commit is often
+  a merge of `main`. Plan restores no GitHub Actions cache: an earlier push to the branch could have
   filled it, and Apply runs the provider binaries of the seal.
 - **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
   as the artifact `plan`, retention seven days, in one step with no `if:` and
@@ -1187,6 +1203,16 @@ Apply is in "Stage 2".
   repository, and otherwise the read fails. Create sends `linkProjectV2ToRepository`, or nothing
   when the link exists; delete sends `unlinkProjectV2FromRepository`, or nothing when it is gone;
   any change replaces the link. Import by `<project number>/<repository>`.
+- **`github_repository_ruleset`** (change `repository-rulesets`): one branch ruleset of
+  `repository`, by `id` `<repository>/<ruleset ID>`, also its import id: `name`, `enforcement`
+  (`active` by default), `include` and `exclude`, `rules` (`deletion` and `update`; the
+  organization's ruleset covers the rest) and `required_checks`, each check's name with its App's
+  ID. Read `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
+  plan shows its removal; gone only if the repository answers. Update is one `PUT` of the ruleset
+  without its bypass list and target, which GitHub then keeps; GitHub shows the bypass list only
+  to a token that may change the ruleset, so Plan can't compare it. "Branch must be up to date"
+  is always written off and not read. Create is a `POST` with no bypass list, delete a `DELETE`
+  (nothing to do when it is gone).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings
