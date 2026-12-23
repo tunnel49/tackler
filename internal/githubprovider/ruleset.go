@@ -39,6 +39,9 @@ type rulesetModel struct {
 	Rules types.Set `tfsdk:"rules"`
 	// RequiredChecks are the checks' names with the ID of the App that must report each.
 	RequiredChecks types.Map `tfsdk:"required_checks"`
+	// RequireUpToDate is whether the checks count only on a branch that is up to date with the one
+	// it merges into. Not set is off.
+	RequireUpToDate types.Bool `tfsdk:"require_up_to_date"`
 }
 
 func newRulesetResource() resource.Resource { return &rulesetResource{} }
@@ -72,6 +75,8 @@ func (*rulesetResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"exclude":         schema.SetAttribute{ElementType: types.StringType, Optional: true, Computed: true, Default: noStrings},
 			"rules":           schema.SetAttribute{ElementType: types.StringType, Optional: true, Computed: true, Default: noStrings},
 			"required_checks": schema.MapAttribute{ElementType: types.Int64Type, Optional: true, Computed: true, Default: noChecks},
+			// No default: a state from before this attribute would then differ from the configuration.
+			"require_up_to_date": schema.BoolAttribute{Optional: true},
 		},
 	}
 }
@@ -144,6 +149,7 @@ type ruleset struct {
 		Type       string `json:"type"`
 		Parameters struct {
 			Checks []github.RuleStatusCheck `json:"required_status_checks"`
+			Strict bool                     `json:"strict_required_status_checks_policy"`
 		} `json:"parameters"`
 	} `json:"rules"`
 }
@@ -222,16 +228,20 @@ func (r *rulesetResource) Read(ctx context.Context, req resource.ReadRequest, re
 
 // take sets m to what GitHub has.
 func (m *rulesetModel) take(ctx context.Context, got *ruleset) diag.Diagnostics {
-	rules, checks := []string{}, map[string]*int64{}
+	rules, checks, strict := []string{}, map[string]*int64{}, false
 	for _, rule := range got.Rules {
 		if rule.Type != "required_status_checks" {
 			rules = append(rules, rule.Type)
 		}
+		strict = strict || rule.Parameters.Strict
 		for _, c := range rule.Parameters.Checks {
 			checks[c.Context] = c.IntegrationID
 		}
 	}
 	m.Name, m.Enforcement = types.StringValue(got.Name), types.StringValue(got.Enforcement)
+	if strict || !m.RequireUpToDate.IsNull() {
+		m.RequireUpToDate = types.BoolValue(strict)
+	}
 	var diags diag.Diagnostics
 	set := func(to *types.Set, values []string) {
 		v, d := types.SetValueFrom(ctx, types.StringType, append([]string{}, values...))
@@ -264,9 +274,9 @@ func (m rulesetModel) body(ctx context.Context, owner string) (github.Repository
 		rules.Update = &github.UpdateRuleParameters{}
 	}
 	if len(checks) > 0 {
-		// Strict (the branch must be up to date) is always written off (design.md of
-		// repository-rulesets, Decision 3).
-		rules.RequiredStatusChecks = &github.RequiredStatusChecksRuleParameters{}
+		rules.RequiredStatusChecks = &github.RequiredStatusChecksRuleParameters{
+			StrictRequiredStatusChecksPolicy: m.RequireUpToDate.ValueBool(),
+		}
 		for _, name := range slices.Sorted(maps.Keys(checks)) {
 			rules.RequiredStatusChecks.RequiredStatusChecks = append(rules.RequiredStatusChecks.RequiredStatusChecks,
 				&github.RuleStatusCheck{Context: name, IntegrationID: checks[name]})

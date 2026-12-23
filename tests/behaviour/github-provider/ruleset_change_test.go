@@ -101,6 +101,40 @@ func TestARulesetChangedOutsideTacklerIsSetBack(t *testing.T) {
 	oneRulesetWrite(t, api)
 }
 
+// Scenario: A ruleset requires an up-to-date branch where configured
+func TestARulesetRequiresAnUpToDateBranchWhereConfigured(t *testing.T) {
+	api := newAPI(t)
+	w := importedRuleset(t, api)
+	step := func(configuration string, upToDate bool) {
+		t.Helper()
+		w.write(configuration)
+		w.must("plan", "-input=false", "-refresh=true", "-out=step", "-var=token=read-token")
+		updates(t, w, "step", "require_up_to_date")
+		before := len(writes(api.Requests()))
+		w.must("apply", "-input=false", "-var=token=write-token", "step")
+		if got := len(writes(api.Requests())) - before; got != 1 {
+			t.Errorf("the apply made %d writes, want one", got)
+		}
+		want := mainRuleset
+		want.UpToDate = upToDate
+		if got, _ := api.Ruleset("tunnel49/tackler", 42); !reflect.DeepEqual(got, want) {
+			t.Errorf("the ruleset is %+v, want %+v", got, want)
+		}
+		w.must("plan", "-input=false", "-refresh=true", "-out=again", "-var=token=read-token")
+		if changes := w.proposed("again"); len(changes) != 0 {
+			t.Errorf("a later plan proposes %+v, want no change", changes)
+		}
+	}
+	step(strings.Replace(rulesetConfiguration, "required_checks", "require_up_to_date = true\n  required_checks", 1), true)
+	step(rulesetConfiguration, false)
+
+	// Turned on by hand where the configuration doesn't ask for it.
+	byHand := mainRuleset
+	byHand.UpToDate = true
+	api.SetRuleset("tunnel49/tackler", byHand)
+	step(rulesetConfiguration, false)
+}
+
 // Scenario: A refused ruleset change fails with GitHub's message
 func TestARefusedRulesetChangeFailsWithGitHubsMessage(t *testing.T) {
 	api := newAPI(t)

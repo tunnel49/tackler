@@ -108,6 +108,18 @@ func TestRequiredChecksWithoutTheStrictSettingAreRefused(t *testing.T) {
 	}
 }
 
+func TestTheStrictSettingIsKeptAndShown(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRuleset("tunnel49/tackler", protected)
+	code, body := putRuleset(t, api, `{"rules":[{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"ci"}]}}]}`)
+	if code != http.StatusOK || !strings.Contains(body, `"strict_required_status_checks_policy":true`) {
+		t.Errorf("status = %d, body %s, want 200 with the strict setting on", code, body)
+	}
+	if got, _ := api.Ruleset("tunnel49/tackler", 42); !got.UpToDate {
+		t.Errorf("the ruleset is %+v, want the strict setting on", got)
+	}
+}
+
 func TestARulesetIsCreatedWithANewIDAndDeleted(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRuleset("tunnel49/tackler", protected)
