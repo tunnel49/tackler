@@ -35,7 +35,7 @@ objects to untaint there. Without them, empty, or with the stage `none` and no a
 SHALL be exactly as without this capability.
 
 #### Scenario: A run without untaint inputs is as before
-- **WHEN** a valid run in which stage `2-project-factory` has changes is made with the untaint inputs unset, again with both empty (as a push to main gives them), and again with the stage `none` and no addresses
+- **WHEN** a valid run in which stage `2-project-factory` has changes is made with the untaint inputs unset, again with both empty (as a push gives them), and again with the stage `none` and no addresses
 - **THEN** the three runs make the same external calls and write the same `GITHUB_OUTPUT`, run page and `sealed-plan/`
 - **AND** `plan-id open` of that seal reports `untaint=` (empty)
 

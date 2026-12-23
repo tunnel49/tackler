@@ -685,7 +685,7 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 
 - **A sealed plan is kept seven days** (tackler#309), to outlast a review; one day before. It is
   encrypted with the stage's state key. Alternative: any number of days up to GitHub's limit.
-- **Plan runs on every push to every branch**, with or without a pull request. Alternative: only
+- **Plan runs on every push to every branch** (but `main`, since tackler#350), with or without a pull request. Alternative: only
   branches with an open pull request, which a `push` run can't tell without asking GitHub first.
 
 ## Change repository-topics

@@ -256,7 +256,7 @@ func TestABranchsRunPlannedOtherFilesThanMainHas(t *testing.T) {
 	})})
 	msg := refusedCheck(t, res, "")
 	mentions(t, msg, "main has other files than plan run 555 planned on branch feature", "222233334444", "bbbbccccdddd",
-		"merge the branch first, or apply the plan ID of main's own Setup · Plan run")
+		"merge the branch first, or start Setup · Plan on main and apply its plan ID")
 }
 
 // Scenario: The plan ID names another branch than the run's

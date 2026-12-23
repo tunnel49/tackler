@@ -60,8 +60,8 @@ func summary(p planned) string {
 // gives it a copy button), with how to apply it and while it holds (planned from the files of the git tree).
 // The link goes to Setup · Apply's workflow page, from the repository's address (GitHub can't
 // fill in a dispatch input from a URL, so the ID is pasted there). A branch's plan is applied after
-// the merge; if main then has other files, or an Apply changed the state, main's own Plan has the
-// plan ID to use.
+// the merge, which starts no Plan; if main then has other files, or an Apply changed the state, a
+// Plan started by hand on main has the plan ID to use.
 func toApply(p planned, left []LeftOut, id, tree string, cfg config) string {
 	stage := toApplyStage(p)
 	if len(left) > 0 {
@@ -76,7 +76,7 @@ func toApply(p planned, left []LeftOut, id, tree string, cfg config) string {
 	}
 	first, otherwise := "", "After that, run Setup · Plan again."
 	if cfg.ref != "refs/heads/main" {
-		first, otherwise = "merge this branch first, then ", "If Apply refuses it, use the plan ID of main's own Setup · Plan run."
+		first, otherwise = "merge this branch first, then ", "If Apply refuses it, start Setup · Plan on main and use its plan ID."
 	}
 	return stage + fmt.Sprintf("\nPlan ID:\n\n```\n%s\n```\n\n"+
 		"To apply it, %s[start Setup · Apply](%s/%s/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n"+
