@@ -40,6 +40,8 @@ var projectFactoryNeeds = map[string][]neededRole{
 	"google_kms_crypto_key_iam_member":           {{"roles/cloudkms.admin", unitsFolder}},
 	"google_iam_workload_identity_pool":          {{"roles/iam.workloadIdentityPoolAdmin", unitsFolder}},
 	"google_iam_workload_identity_pool_provider": {{"roles/iam.workloadIdentityPoolAdmin", unitsFolder}},
+	"google_secret_manager_secret":               {{"roles/secretmanager.admin", unitsFolder}},
+	"google_secret_manager_secret_iam_member":    {{"roles/secretmanager.admin", unitsFolder}},
 }
 
 // Scenario: Every resource type of stage 2-project-factory has its role

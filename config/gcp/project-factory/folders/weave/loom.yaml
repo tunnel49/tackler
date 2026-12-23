@@ -8,6 +8,7 @@
 services:
   - cloudkms.googleapis.com
   - iam.googleapis.com
+  - secretmanager.googleapis.com
   - sts.googleapis.com
 integrity_tier: control
 data_class: confidential
@@ -46,3 +47,30 @@ kms:
               - $github_environment:github/tunnel49/loom:prepare
               - $github_environment:github/tunnel49/loom:act
               - $github_environment:github/tunnel49/loom:finalize
+
+# The secrets of Loom's workflows (tunnel49/weave, decision 0012), each read by the one GitHub
+# environment that needs it. Tackler makes a secret empty. Its value is added by hand, in Google
+# Cloud's console under Secret Manager, New version; the admin group's two roles read no value.
+secrets:
+  # The key Loom's builds sign in to Temporal Cloud with.
+  temporal-api-key:
+    global_replica_locations:
+      europe-north1:
+    iam:
+      roles/secretmanager.secretAccessor:
+        - $github_environment:github/tunnel49/loom:build
+      roles/secretmanager.viewer:
+        - group:gcp-organization-admins@tunnel49.net
+      roles/secretmanager.secretVersionAdder:
+        - group:gcp-organization-admins@tunnel49.net
+  # The token Loom's agents reach Claude with.
+  claude-token:
+    global_replica_locations:
+      europe-north1:
+    iam:
+      roles/secretmanager.secretAccessor:
+        - $github_environment:github/tunnel49/loom:act
+      roles/secretmanager.viewer:
+        - group:gcp-organization-admins@tunnel49.net
+      roles/secretmanager.secretVersionAdder:
+        - group:gcp-organization-admins@tunnel49.net

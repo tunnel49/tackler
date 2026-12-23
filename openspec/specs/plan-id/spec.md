@@ -125,7 +125,7 @@ the run and says which. Which branch it ran on SHALL NOT matter, as long as the 
 
 #### Scenario: A branch's run planned other files than main has
 - **WHEN** a valid check is made with the plan ID `feature:555:0123456789abcdef` and run 555 ran on branch `feature`, of a commit whose tree is `2222333344445555666677778888999900001111`
-- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or apply the plan ID of main's own Setup · Plan run`
+- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or start Setup · Plan on main and apply its plan ID`
 
 #### Scenario: The plan ID names another branch than the run's
 - **WHEN** a valid check is made with the plan ID `feature:555:0123456789abcdef`, and again with `Main:555:0123456789abcdef`, while run 555 ran on branch `main`

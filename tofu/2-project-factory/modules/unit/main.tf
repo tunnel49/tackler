@@ -21,6 +21,7 @@ variable "projects" {
     integrity_tier          = string
     data_class              = string
     kms                     = optional(any, {})
+    secrets                 = optional(any, {})
     workload_identity_pools = optional(any, {})
   }))
 
@@ -62,6 +63,7 @@ module "project" {
   integrity_tier  = each.value.integrity_tier
   data_class      = each.value.data_class
   kms             = each.value.kms
+  secrets         = each.value.secrets
 
   workload_identity_pools = each.value.workload_identity_pools
 }
@@ -94,4 +96,14 @@ output "providers" {
 output "key_grants" {
   description = "The grants on the unit's keys, by <project> <ring>/<key> <role> <member>."
   value       = merge([for name, p in module.project : { for k, v in p.key_grants : "${name} ${k}" => v }]...)
+}
+
+output "secrets" {
+  description = "The unit's secrets, by <project>/<secret>."
+  value       = merge([for name, p in module.project : { for secret, s in p.secrets : "${name}/${secret}" => s }]...)
+}
+
+output "secret_grants" {
+  description = "The grants on the unit's secrets, by <project> <secret> <role> <member>."
+  value       = merge([for name, p in module.project : { for k, v in p.secret_grants : "${name} ${k}" => v }]...)
 }
