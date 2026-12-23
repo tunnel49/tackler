@@ -141,6 +141,17 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, err.Error())
 		}
 	}
+	if declared[temporalInput] {
+		key, err := temporalKey(seed, gcloud, stdout)
+		if err != nil {
+			msg := "nothing was applied to stage " + stage + ": " + err.Error()
+			if err := j.showStageKeys(stage, seed, cfg.summary, stderr); err != nil {
+				msg += " (its steps can't be shown: " + oneLine(err) + ")"
+			}
+			return stop(stderr, msg)
+		}
+		readCreds = map[string]string{"TF_VAR_" + temporalInput: key}
+	}
 	// The sealed move: the state is copied, unchanged, then the stage's backend is the new place
 	// (design.md Decision 3 of stage-state-move).
 	if moving {
@@ -295,7 +306,56 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "stage "+stage+" was applied, but "+msg)
 		}
 	}
+	handKeys, err := readHandKeys(j.root, seed)
+	if err == nil {
+		err = j.showKeys(dueKeys(handKeys, time.Now(), gcloud), cfg.summary, stderr)
+	}
+	if err != nil {
+		return stop(stderr, "stage "+stage+" was applied, but the keys to make by hand can't be shown: "+oneLine(err))
+	}
 	return 0
+}
+
+// temporalInput is the input a stage declares to get Tackler's key for Temporal Cloud, and
+// temporalSecret the secret in the seed project that holds it (openspec/specs/stage-apply, "Apply
+// gives Tackler's Temporal key to the stage that asks for it").
+const (
+	temporalInput  = "token_temporal"
+	temporalSecret = "temporal-admin-key"
+)
+
+// temporalKey reads Tackler's key for Temporal Cloud with the job's own sign-in, and masks it.
+func temporalKey(seed string, gcloud func(...string) (run.Result, error), stdout io.Writer) (string, error) {
+	res, err := gcloud("secrets", "versions", "access", "latest", "--secret="+temporalSecret, "--project="+seed)
+	key := strings.TrimSpace(res.Stdout)
+	if f := res.Failed(err); f != nil || key == "" {
+		return "", fmt.Errorf("can't read Tackler's key for Temporal Cloud from the secret %s in project %s: %w", temporalSecret, seed, orEmpty(f, "its newest version is empty"))
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+key)
+	return key, nil
+}
+
+// showStageKeys puts the steps for the keys described for stage on the run page.
+func (j job) showStageKeys(stage, seed, summary string, stderr io.Writer) error {
+	keys, err := readHandKeys(j.root, seed)
+	if err != nil {
+		return err
+	}
+	var needed []dueKey
+	for _, k := range keys {
+		if k.stage == stage {
+			needed = append(needed, dueKey{handKey: k, why: "Apply can't read it."})
+		}
+	}
+	return j.showKeys(needed, summary, stderr)
+}
+
+// showKeys puts the steps for the keys in due on the run page, if there are any.
+func (j job) showKeys(due []dueKey, summary string, stderr io.Writer) error {
+	if len(due) == 0 {
+		return nil
+	}
+	return runpage.Append(j.path(summary), stderr, handKeysSection(due))
 }
 
 // StartWait and startTries: a later stage's account and key may be minutes old when stage 0's

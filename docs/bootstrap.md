@@ -21,7 +21,7 @@ that already has Tackler's objects, it stops before changing anything.
    deleted one: its ID stays taken for 30 days) or a `tackler-…` service account. Such an
    organization comes in through adoption, not this run.
 3. Picks the names, once per seed project, and keeps them for every later preview and run: the
-   key ring, the three state keys and the four App keys `t49-<6>`, the bucket
+   key ring, the five state keys and the four App keys `t49-<6>`, the bucket
    `t49-tackler-state-<6>` (6 random lowercase letters or digits, all different).
 4. Downloads the OpenTofu release the pipeline pins (`TOFU_VERSION` and `TOFU_SHA256` in
    `.github/actions/install-toolchain/action.yaml`, read from your clone) and checks its SHA-256
@@ -33,7 +33,7 @@ that already has Tackler's objects, it stops before changing anything.
    `0-org-setup/` in the bucket stage 0 labels `tackler-role=iac-org-state`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-org-setup`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
-7. Starts the states of `2-project-factory` and `2-github`: for each one that isn't there yet,
+7. Starts the states of `2-project-factory`, `2-github` and `3-weave`: for each one that isn't there yet,
    writes an empty state at the place the stage names (its `state-place.json`)
    with OpenTofu, encrypted with that stage's own
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
@@ -228,7 +228,7 @@ version, and plans the rest. Its run page has a section "Stage 2-github: modules
 naming each module, its App, what is missing and where to fix it (the sign-in page's
 `/setup?app=<App>`, this page's steps 1 to 4), and its last section says "Left out until their
 Apps are ready: …". The same steps reach you as a GitHub issue, "Tackler: steps to take by hand"
-(label `tackler:manual` once stage 2 has made it), which each Plan run that reaches stage 2
+(label `tackler:manual` once stage 2 has made it), which each Plan started by hand on `main` that reaches stage 2
 opens or updates, and closes once nothing is left out. Nothing in a module left out
 changes, and Setup · Apply leaves out the same modules, until a new Plan run finds its App ready.
 Plan can't see whether an App is installed: a missing installation still stops Apply, after
@@ -241,8 +241,8 @@ is created from the service's own setup page, `/setup?app=t49-tackler-signin`, w
 (`config/github/apps/signin.json`, given to the service by stage 2).
 
 1. Approve and merge the PR that brings the sign-in service.
-2. Setup · Plan runs on the merge and stops at stage 0; start Actions → **Setup · Apply** with
-   the plan ID from its run page. Stage 0 makes the APIs, the image repository `tackler`, the
+2. The PR's Setup · Plan stopped at stage 0; start Actions → **Setup · Apply** with the plan ID
+   from the PR's comment. Stage 0 makes the APIs, the image repository `tackler`, the
    account `tackler-web`, the secret `github-app-signin` (no version yet) and the grants.
 3. Run **Setup · Plan** again; it stops at stage 2 with the service. Start **Setup · Apply**
    with its plan ID: Apply builds the image again, pushes it to the repository and deploys it.

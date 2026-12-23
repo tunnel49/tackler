@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tunnel49/tackler/internal/stage"
+	"github.com/tunnel49/tackler/internal/appmodules"
 )
 
 // link is a next step on the page.
@@ -125,7 +125,7 @@ func (s *Service) statuses(list []installation, known, imported func(string) (bo
 	}
 	for i, row := range rows {
 		if !row.ready() && row.Name != s.appName {
-			rows[i].Blocks = strings.Join(stage.BlockedBy(strings.TrimPrefix(s.appKeys[row.Name], "app-")), ", ")
+			rows[i].Blocks = strings.Join(appmodules.BlockedBy(strings.TrimPrefix(s.appKeys[row.Name], "app-")), ", ")
 		}
 	}
 	return rows

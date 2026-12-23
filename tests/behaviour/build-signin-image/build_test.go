@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -714,4 +715,55 @@ func TestAChangeToTheProgramChangesTheDigest(t *testing.T) {
 	if before.settings["SIGNIN_IMAGE"] == after.settings["SIGNIN_IMAGE"] {
 		t.Errorf("both builds name %s, want different digests", before.settings["SIGNIN_IMAGE"])
 	}
+}
+
+// signinPackages are the packages under internal/ that the sign-in program is made of. Every
+// change to one of them redeploys the sign-in service, so a package that Plan or Apply also
+// uses belongs here only when it is small and seldom changes.
+var signinPackages = []string{"appmodules", "ghanswer", "signin"}
+
+// Scenario: A change to the rest of Tackler keeps the digest
+func TestAChangeToTheRestOfTacklerKeepsTheDigest(t *testing.T) {
+	reg := registry.New(t)
+	base := serveBase(t, reg)
+	ws := workspace(t)
+	nameBase(t, ws, "gcr.io/"+baseRepo+"@"+base.digest)
+	before := build(t, ws, reg, nil)
+	succeeded(t, before)
+
+	changed := changePackages(t, filepath.Join(ws, "internal"), signinPackages)
+	for _, name := range []string{"stage", "planid", "signinimage"} {
+		if !slices.Contains(changed, name) {
+			t.Fatalf("the test changed %q, want internal/%s among them", changed, name)
+		}
+	}
+	after := build(t, ws, reg, nil)
+	succeeded(t, after)
+	if before.settings["SIGNIN_IMAGE"] != after.settings["SIGNIN_IMAGE"] {
+		t.Errorf("a change outside the sign-in program gives a new image: it uses a package under internal/ other than %q (see go list -deps ./cmd/signin)", signinPackages)
+	}
+}
+
+// changePackages adds a file that changes what is built to every package directly under dir but
+// those in except, and returns the names of those it changed.
+func changePackages(t *testing.T, dir string, except []string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var changed []string
+	for _, e := range entries {
+		sources, _ := filepath.Glob(filepath.Join(dir, e.Name(), "*.go"))
+		if len(sources) == 0 || slices.Contains(except, e.Name()) {
+			continue
+		}
+		// Every package here is named as its directory.
+		source := "package " + e.Name() + "\n\nfunc init() { println(\"a change to " + e.Name() + "\") }\n"
+		if err := os.WriteFile(filepath.Join(dir, e.Name(), "changed.go"), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		changed = append(changed, e.Name())
+	}
+	return changed
 }

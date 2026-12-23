@@ -125,7 +125,7 @@ the run and says which. Which branch it ran on SHALL NOT matter, as long as the 
 
 #### Scenario: A branch's run planned other files than main has
 - **WHEN** a valid check is made with the plan ID `feature:555:0123456789abcdef` and run 555 ran on branch `feature`, of a commit whose tree is `2222333344445555666677778888999900001111`
-- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or apply the plan ID of main's own Setup · Plan run`
+- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or start Setup · Plan on main and apply its plan ID`
 
 #### Scenario: The plan ID names another branch than the run's
 - **WHEN** a valid check is made with the plan ID `feature:555:0123456789abcdef`, and again with `Main:555:0123456789abcdef`, while run 555 ran on branch `main`
@@ -252,7 +252,7 @@ and its message SHALL NOT contain the stage, state generation or modules of the 
 
 ### Requirement: A sealed plan is of one of the stages
 `plan-id open` SHALL refuse a sealed plan whose record names a stage other than `0-org-setup`,
-`2-project-factory` and `2-github`, as a malformed record, and SHALL tell Apply nothing.
+`2-project-factory`, `2-github` and `3-weave`, as a malformed record, and SHALL tell Apply nothing.
 
 #### Scenario: A sealed plan of stage 1 is refused
 - **WHEN** a valid open is made of a sealed plan whose record names the stage `1-resman`, and again `3-nothing`

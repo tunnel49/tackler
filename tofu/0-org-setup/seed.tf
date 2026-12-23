@@ -222,7 +222,7 @@ resource "google_storage_bucket" "fast" {
 # iac-0's managed_folders), keyed by stage directory. 2-github is the GitHub and sign-in stage's
 # name in FAST's pattern.
 resource "google_storage_managed_folder" "stage" {
-  for_each = toset(["2-project-factory", "2-github"])
+  for_each = toset(["2-project-factory", "2-github", "3-weave"])
   bucket   = google_storage_bucket.fast["iac-stage-state"].name
   name     = "${each.key}/"
 }
@@ -246,6 +246,21 @@ resource "google_secret_manager_secret" "gandi" {
 resource "google_secret_manager_secret" "signin" {
   project   = var.seed_project
   secret_id = "github-app-signin"
+  replication {
+    user_managed {
+      replicas {
+        location = var.location
+      }
+    }
+  }
+  depends_on = [google_project_service.seed]
+}
+
+# Tackler's own key for Temporal Cloud, which stage 3-weave is applied with. The key is made
+# in Temporal's console and added here by hand (docs/design.md, Stage 3).
+resource "google_secret_manager_secret" "temporal" {
+  project   = var.seed_project
+  secret_id = "temporal-admin-key"
   replication {
     user_managed {
       replicas {

@@ -178,7 +178,7 @@ func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
 				generated = append(generated, m[1])
 			}
 			slices.Sort(generated)
-			want := []string{`random_string.bucket["iac-org-state"]`, `random_string.bucket["iac-outputs"]`, `random_string.bucket["iac-stage-state"]`, "random_string.logs", `random_string.state_key["bootstrap"]`, `random_string.state_key["project-factory"]`, `random_string.state_key["resman"]`, `random_string.state_key["workloads"]`}
+			want := []string{`random_string.bucket["iac-org-state"]`, `random_string.bucket["iac-outputs"]`, `random_string.bucket["iac-stage-state"]`, "random_string.logs", `random_string.state_key["bootstrap"]`, `random_string.state_key["project-factory"]`, `random_string.state_key["resman"]`, `random_string.state_key["weave"]`, `random_string.state_key["workloads"]`}
 			if !slices.Equal(generated, want) {
 				t.Errorf("stage 0 generated %v, want only %v:\n%s", generated, want, state)
 			}
@@ -219,7 +219,7 @@ func TestAccountsPoolProviderAndSecretsHaveMainsNames(t *testing.T) {
 				}
 			}
 			slices.Sort(accounts)
-			want := []string{"iac-github-ro", "iac-github-rw", "iac-org-ro", "iac-org-rw", "iac-pf-ro", "iac-pf-rw", "tackler-web"}
+			want := []string{"iac-github-ro", "iac-github-rw", "iac-org-ro", "iac-org-rw", "iac-pf-ro", "iac-pf-rw", "iac-weave-ro", "iac-weave-rw", "tackler-web"}
 			if !slices.Equal(accounts, want) {
 				t.Errorf("Scenario %q: the planned service accounts are %q, want %q", name, accounts, want)
 			}
@@ -417,11 +417,11 @@ func TestTheManagedFoldersArePlanned(t *testing.T) {
 
 // Requirement: Stage 0 makes FAST's IaC service accounts
 
-// Scenario: The six accounts are planned
-func TestTheSixAccountsArePlanned(t *testing.T) {
+// Scenario: Every stage's accounts are planned
+func TestEveryStagesAccountsArePlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The six accounts are planned",
+		name:  "Every stage's accounts are planned",
 		stage: "0-org-setup",
 		file:  "fast-iac-accounts.tftest.hcl",
 	})
@@ -519,12 +519,15 @@ var grantAddresses = map[string]string{
 	"google_secret_manager_secret_iam_member.gandi":                  "stage-access",
 	"google_secret_manager_secret_iam_member.signin":                 "stage-access",
 	"google_secret_manager_secret_iam_member.web":                    "stage-access",
+	"google_secret_manager_secret_iam_member.temporal":               "stage-access",
+	"google_secret_manager_secret_iam_member.temporal_config":        "stage-access",
 	"google_project_iam_member.stage":                                "stage-access",
 	"google_project_iam_member.iac_org_seed_updater":                 "stage-access",
 	"google_project_iam_member.iac_org_logs_updater":                 "stage-access",
 	"google_project_iam_member.iac_org_logs_role_viewer":             "stage-access",
 	"google_project_iam_member.bucket_lister":                        "stage-access",
 	"google_organization_iam_member.stage":                           "stage-access",
+	"google_secret_manager_secret_iam_member.see_temporal":           "stage-access",
 	"google_folder_iam_member.stage":                                 "stage-access",
 	"google_billing_account_iam_member.stage":                        "stage-access",
 	"google_artifact_registry_repository_iam_member.iac_github_push": "stage-access",

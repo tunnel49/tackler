@@ -15,3 +15,14 @@ stages:
     - roles/storage.admin
     - roles/serviceusage.serviceUsageAdmin
     - roles/artifactregistry.admin   # the sign-in service's image repository and its grant
+
+# Who may see the secret for Tackler's Temporal Cloud key and add a new version by hand. Neither role
+# reads the key: only approved Apply runs do (tofu/0-org-setup/access.tf).
+secrets:
+  # How to make and renew it: config/keys/temporal-admin-key.md, which the runs show when it is missing.
+  temporal-admin-key:
+    iam:
+      roles/secretmanager.viewer:
+        - group:gcp-organization-admins@tunnel49.net
+      roles/secretmanager.secretVersionAdder:
+        - group:gcp-organization-admins@tunnel49.net

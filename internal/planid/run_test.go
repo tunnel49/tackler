@@ -55,7 +55,7 @@ func TestCheckRunRefusesInOrder(t *testing.T) {
 		want    string
 	}{
 		{func(r *planid.Run) { r.HeadBranch, r.HeadCommit.TreeID = "feature", otherTree },
-			"main has other files than plan run 555 planned on branch feature (planned 222233334444, main now has bbbbccccdddd): merge the branch first, or apply the plan ID of main's own Setup · Plan run"},
+			"main has other files than plan run 555 planned on branch feature (planned 222233334444, main now has bbbbccccdddd): merge the branch first, or start Setup · Plan on main and apply its plan ID"},
 		{func(r *planid.Run) { r.HeadBranch = "main" },
 			"main has other files than plan run 555 planned (planned 222233334444, main now has bbbbccccdddd): run Setup · Plan again and apply its new plan ID"},
 		{func(r *planid.Run) { r.HeadCommit.TreeID = "" }, "can't read plan run 555 (the answer names no tree for its commit)"},

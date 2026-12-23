@@ -5,7 +5,7 @@ package behaviour_test
 // projects/example-seed/locations/europe-north1/keyRings/example-ring and the fake gcloud answers
 // any `gcloud kms keys list` that has no --filter (Apply's App key lookups of stage 2 have one,
 // credentials_test.go) with the ring's keys as a JSON array of {name, labels}: key-0, key-1,
-// key-2, key-pf labelled tackler-role=state-<stage>, and app-readonly, app-repos, app-labels,
+// key-2, key-pf, key-weave labelled tackler-role=state-<stage>, and app-readonly, app-repos, app-labels,
 // app-planning labelled tackler-role=app-<role>, each also labelled managed-by=tackler. A test
 // gives another ring, or a refusal, as an answer tried before the defaults.
 
@@ -32,6 +32,7 @@ func validRing() []ringKey {
 		{"key-1", "state-1-resman"},
 		{"key-2", "state-2-github"},
 		{"key-pf", "state-2-project-factory"},
+		{"key-weave", "state-3-weave"},
 		{"app-readonly", "app-readonly"},
 		{"app-repos", "app-repos"},
 		{"app-labels", "app-labels"},
@@ -193,7 +194,7 @@ func hclMap(v string) (map[string]string, bool) {
 // Stage 0's key inputs as found on the valid ring (stage-plan, "Stage 0 is given the names of
 // its keys").
 var (
-	wantStateKeys = map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf", "2-github": "key-2"}
+	wantStateKeys = map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf", "2-github": "key-2", "3-weave": "key-weave"}
 	wantAppKeys   = map[string]string{"readonly": "app-readonly", "repos": "app-repos", "labels": "app-labels", "planning": "app-planning"}
 )
 
