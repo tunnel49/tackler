@@ -317,6 +317,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   decides what the default branch takes), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
+- **New repositories:** a repository listed there with `create` (visibility, optional template) is
+  also a `github_repository`, made before its settings and rulesets in the same apply
+  (tackler#335); today none is. Its labels and project link go in a later pull request: their
+  modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
   `<repository>/<name>`) with its branches and required checks; the other rules for default

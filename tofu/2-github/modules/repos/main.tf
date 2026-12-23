@@ -1,5 +1,6 @@
-# repos: settings and rulesets of existing repositories, with the repos module's own credential.
-# Keyed by repository name. It never creates or deletes a repository.
+# repos: settings and rulesets of repositories, and the new repositories themselves, with the repos
+# module's own credential. Keyed by repository name. It creates only a repository with `create`, and
+# never deletes one.
 
 terraform {
   required_providers {
@@ -12,6 +13,10 @@ terraform {
 variable "repos" {
   description = "Repository name to its settings."
   type = map(object({
+    create = optional(object({
+      visibility = string
+      template   = optional(string)
+    }))
     delete_branch_on_merge       = bool
     pull_request_creation_policy = optional(string)
     squash_merge_commit_title    = optional(string)
@@ -26,6 +31,14 @@ variable "repos" {
     issue_creation_policy        = optional(string)
     topics                       = optional(set(string))
   }))
+}
+
+resource "github_repository" "this" {
+  for_each = { for name, repo in var.repos : name => repo.create if repo.create != null }
+
+  name       = each.key
+  visibility = each.value.visibility
+  template   = each.value.template
 }
 
 resource "github_repository_settings" "this" {
@@ -45,6 +58,8 @@ resource "github_repository_settings" "this" {
   allow_auto_merge             = each.value.allow_auto_merge
   issue_creation_policy        = each.value.issue_creation_policy
   topics                       = each.value.topics
+
+  depends_on = [github_repository.this] # a new repository has to exist first
 }
 
 variable "rulesets" {
@@ -66,6 +81,13 @@ resource "github_repository_ruleset" "this" {
   name            = each.value.name
   include         = each.value.include
   required_checks = each.value.required_checks
+
+  depends_on = [github_repository.this] # a new repository has to exist first
+}
+
+output "created" {
+  description = "The repositories Tackler creates, by name."
+  value       = github_repository.this
 }
 
 output "settings" {
