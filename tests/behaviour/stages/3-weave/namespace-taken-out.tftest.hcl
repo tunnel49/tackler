@@ -13,6 +13,11 @@ variables {
 
 run "apply_with_the_namespace" {
   command = apply
+
+  # The key's module runs a program that calls Temporal and Google (its own tests: ../../temporal-key).
+  override_module {
+    target = module.key
+  }
 }
 
 run "take_the_namespace_out" {

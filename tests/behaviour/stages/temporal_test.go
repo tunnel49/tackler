@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Requirement: Loom's namespace and its Worker's account are set up at Temporal Cloud
@@ -87,6 +88,31 @@ func TestTheStageMakesNoKeyAndKeepsNone(t *testing.T) {
 	}
 }
 
+// Requirement: Tackler makes and renews each service account's key
+
+// Scenario: The plan shows the key
+func TestThePlanShowsTheKey(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The plan shows the key",
+		stage:   "3-weave",
+		file:    "key-planned.tftest.hcl",
+		planRun: "the_plan_shows_the_key",
+		check: func(t *testing.T, plan string) {
+			year := time.Now().UTC().Add(-4380 * time.Hour).Format("2006")
+			for _, want := range []string{
+				`module.key["loom/loom-build"].terraform_data.this will be created`,
+				`secret  = "projects/t49-ja2hvq/secrets/temporal-api-key"`,
+				`year    = "` + year + `"`,
+			} {
+				if !strings.Contains(plan, want) {
+					t.Errorf("the plan doesn't hold %q:\n%s", want, plan)
+				}
+			}
+		},
+	})
+}
+
 // Requirement: Stage 0 makes the secret for Tackler's Temporal key, never a version
 
 // Scenario: The Temporal key's secret is planned without a value
@@ -134,6 +160,30 @@ func TestWhoReachesTheTemporalKeysSecret(t *testing.T) {
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("the grants on temporal-admin-key are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		},
+	})
+}
+
+// Requirement: The account of 3-weave adds keys to the units' secrets and reads none
+
+// Scenario: The account of 3-weave may add secret versions and read none
+func TestTheAccountOf3WeaveMayAddSecretVersionsAndReadNone(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The account of 3-weave may add secret versions and read none",
+		stage:   "0-org-setup",
+		file:    "weave-adds-secret-versions.tftest.hcl",
+		planRun: "the_account_of_3_weave_may_add_secret_versions",
+		check: func(t *testing.T, plan string) {
+			var got []string
+			for _, g := range plannedGrants(plan) {
+				if strings.HasPrefix(g.attrs["member"], "serviceAccount:iac-weave-rw@") && g.attrs["folder"]+g.attrs["secret_id"]+g.attrs["project"]+g.attrs["org_id"] != "" {
+					got = append(got, g.attrs["role"]+" on "+g.attrs["folder"]+g.attrs["secret_id"]+g.attrs["project"]+g.attrs["org_id"])
+				}
+			}
+			if want := []string{"roles/secretmanager.secretVersionAdder on folders/333333333333"}; !slices.Equal(got, want) {
+				t.Errorf("iac-weave-rw's grants on folders, projects, secrets and the organization are %q, want %q", got, want)
 			}
 		},
 	})

@@ -17,3 +17,5 @@ stages:
     - roles/cloudkms.admin                 # a unit project's key rings, keys and their grants
     - roles/iam.workloadIdentityPoolAdmin  # a unit project's workload identity pools and providers
     - roles/secretmanager.admin            # a unit project's secrets and their grants
+  iac-weave-rw:
+    - roles/secretmanager.secretVersionAdder # the keys it makes at Temporal; reads no value
