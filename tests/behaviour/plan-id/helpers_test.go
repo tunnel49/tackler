@@ -47,7 +47,7 @@ const (
 	otherCommit = "1111222233334444555566667777888899990000"
 	repo        = "tunnel49/tackler"
 	ghToken     = "ghs_example"
-	checkID     = "555:0123456789abcdef"
+	checkID     = "main:555:0123456789abcdef"
 	usage       = "usage: plan-id check-run | plan-id open <dir>"
 )
 
@@ -286,7 +286,7 @@ func ringListing() string {
 
 // planIDBlock is how the run page shows a plan ID: the line `Plan ID:`, an empty line, and the
 // ID alone in its own fenced code block (change plan-id-copy-and-apply-link).
-var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+:[0-9a-f]{16})\n```$")
+var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([^\\s:]+:[0-9]+:[0-9a-f]{16})\n```$")
 
 // sealedPlan runs a valid `stage plan-run` with run number 555 at the commit and returns the
 // directory sealed-plan/ it left and its plan ID, as its run page shows it.

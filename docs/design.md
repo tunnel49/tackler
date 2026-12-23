@@ -588,19 +588,22 @@ binaries that made it, the files it was planned from (the git tree) and the stat
 - **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/`
   as the artifact `plan`, retention seven days, in one step with no `if:` and
   `if-no-files-found: ignore`; it needs no extra permission.
-- **The plan ID:** `<run number>:<16 hex digits>` (a colon, not a dash: chat tools join digits
-  across a dash and redact the ID as a card number; change `plan-id-colon`), the digits being the start of a SHA-256 over
+- **The plan ID:** `<branch>:<run number>:<16 hex digits>`. The branch (the name of the run's ref)
+  is there for Apply's run title, `Apply <plan ID>`, which can only show what the run was given;
+  git allows no colon in it. Colons, not dashes: chat tools join digits across a dash and redact
+  the ID as a card number (change `plan-id-colon`). The digits are the start of a SHA-256 over
   the sealed files sorted by path, one line `<path>\x00<sha256 of the content>\n` each. Paths
-  and contents are in it; modes and times are not. A plan ID is read as people type it: white
-  space around it and upper case are forgiven; anything else is refused with a one-line message
-  that says what a plan ID looks like (the value quoted and cut, so it can't start a workflow
-  command).
+  and contents are in it; modes, times and the branch are not. A plan ID is read as people type it:
+  white space around it and upper-case digits are forgiven; anything else is refused with a one-line
+  message that says what a plan ID looks like (the value quoted and cut, so it can't start a
+  workflow command).
 - **`plan-id check-run`** (`cmd/plan-id`, logic in `internal/planid`), settings `PLAN_ID`,
   `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
   own message, a run that is not found, of another repository, not of `plan.yaml`,
-  not started by a push or by hand, not finished, not successful, or of other files
+  not started by a push or by hand, of another branch than the plan ID names (so that Apply's title
+  can't name a wrong one), not finished, not successful, or of other files
   than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
   names for the run's commit (`head_commit.tree_id`) isn't the checkout's. The run may be on any branch (tackler#308): its workflow and code are in
   the tree. A `pull_request` run is refused, since its workflow comes from a merge commit with the
