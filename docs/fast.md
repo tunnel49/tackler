@@ -51,8 +51,8 @@ Tackler's own `integrity_tier` and `data_class`, which become labels.
 
 Stage `2-project-factory`'s read-write identity holds main's four unit roles on `units`
 (`projectCreator`, `projectIamAdmin`, `serviceUsageAdmin`, `folderViewer`, inherited by each
-unit folder), `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` for what a project file may
-list, and `billing.user`, not FAST's `roles/owner`, `folderAdmin` and `tagUser` on its teams
+unit folder), `cloudkms.admin`, `iam.workloadIdentityPoolAdmin` and `secretmanager.admin` for what a
+project file may list, and `billing.user`, not FAST's `roles/owner`, `folderAdmin` and `tagUser` on its teams
 folder. Being a project's creator (owner, by Google's default) is not relied on: a stage test
 checks that every resource type the stage declares has its role configured.
 
@@ -61,6 +61,10 @@ A project file may also list FAST's `kms.keyrings` (location, keys, a key's `iam
 one difference: a key's `iam` may name a GitHub environment's runs as `$github_environment:<pool>/<owner>/<repo>:<environment>`, which FAST v61.0.0 has no way to
 reference yet (a TODO in its `modules/project-factory/projects.tf`). Key ring and key names are
 opaque (above); FAST's names for them are the config keys.
+
+A project file may list `secrets` too, for which FAST v61.0.0's project factory has no key. Their
+form is that of FAST's own `secret-manager` module, of which Tackler takes `global_replica_locations`
+(without a key of our own for a location) and `iam`, with the same way to name a GitHub environment.
 
 ### A stage for GitHub and the sign-in service
 

@@ -2,7 +2,7 @@
 # (tofu/0-org-setup/access.tf; read-write identities only, as in organization/.config.yaml).
 # Stage 2-project-factory makes the units' projects with
 # main's four unit roles and the roles for what a project file may list (keys, workload identity
-# pools), held here and so inherited by every unit folder and project. Being a project's creator
+# pools, secrets), held here and so inherited by every unit folder and project. Being a project's creator
 # counts for nothing: every resource type stage 2-project-factory declares needs its role here or
 # on the billing account (tests/behaviour/stages/stage_roles_test.go). FAST gives its project
 # factory owner on its teams folder; docs/fast.md.
@@ -16,3 +16,4 @@ stages:
     - roles/resourcemanager.folderViewer
     - roles/cloudkms.admin                 # a unit project's key rings, keys and their grants
     - roles/iam.workloadIdentityPoolAdmin  # a unit project's workload identity pools and providers
+    - roles/secretmanager.admin            # a unit project's secrets and their grants
