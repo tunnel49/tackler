@@ -71,9 +71,9 @@ func Sealed(stage, p string) bool {
 
 // Seal writes dst afresh with the stage's sealed files, copied from stageDir with links
 // followed, the files given in extra (paths relative to the stage's sealed directory) and the
-// record, and returns the plan ID of what it wrote. The saved plan is required; the dependency
+// record, and returns the plan ID of what it wrote, made on branch. The saved plan is required; the dependency
 // lock and .terraform are copied when they exist.
-func Seal(dst, stageDir string, r Record, extra ...File) (ID, error) {
+func Seal(dst, stageDir, branch string, r Record, extra ...File) (ID, error) {
 	if err := os.RemoveAll(dst); err != nil {
 		return ID{}, err
 	}
@@ -112,7 +112,7 @@ func Seal(dst, stageDir string, r Record, extra ...File) (ID, error) {
 	if err != nil {
 		return ID{}, err
 	}
-	return ID{Run: r.RunID, Hash: hash}, nil
+	return ID{Branch: branch, Run: r.RunID, Hash: hash}, nil
 }
 
 // copyAll copies src to dst, following links: a file as a regular file, a directory with

@@ -65,7 +65,7 @@ func Main(r run.Runner, dir string, args, env []string, stdout, stderr io.Writer
 	repo := get("GITHUB_REPOSITORY")
 	got, err := Client{APIURL: get("GITHUB_API_URL"), Token: get("GITHUB_TOKEN")}.Run(repo, id.Run)
 	if err == nil {
-		err = CheckRun(got, id.Run, repo, tree)
+		err = CheckRun(got, id, repo, tree)
 	}
 	if err != nil {
 		return refuse(stderr, err.Error())

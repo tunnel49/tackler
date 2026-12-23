@@ -66,11 +66,11 @@ func TestSealWritesTheFilesItIsGiven(t *testing.T) {
 	r := record()
 	r.Stage = "2-github"
 	dst := filepath.Join(root, "sealed-plan")
-	without, err := planid.Seal(dst, filepath.Join(root, "tofu/2-github"), r)
+	without, err := planid.Seal(dst, filepath.Join(root, "tofu/2-github"), "feature", r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	with, err := planid.Seal(dst, filepath.Join(root, "tofu/2-github"), r, planid.File{Path: planid.LeftOutName, Content: []byte("[]\n")})
+	with, err := planid.Seal(dst, filepath.Join(root, "tofu/2-github"), "feature", r, planid.File{Path: planid.LeftOutName, Content: []byte("[]\n")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestSealCopiesOnlyTheStagesSealedFiles(t *testing.T) {
 		"tofu/0-org-setup/.terraform/providers/p/bin0":         "binary 0",
 	})
 	dst := filepath.Join(root, "sealed-plan")
-	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), record()); err != nil {
+	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), "feature", record()); err != nil {
 		t.Fatal(err)
 	}
 	got := tree(t, dst)
@@ -160,7 +160,7 @@ func TestSealNeedsOnlyTheSavedPlan(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{"tofu/2-project-factory/plan.tfplan": "plan"})
 	dst := filepath.Join(root, "sealed-plan")
-	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), record()); err != nil {
+	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), "feature", record()); err != nil {
 		t.Fatal(err)
 	}
 	got := tree(t, dst)
@@ -169,7 +169,7 @@ func TestSealNeedsOnlyTheSavedPlan(t *testing.T) {
 	}
 
 	write(t, root, map[string]string{"tofu/2-github/main.tf": "config"})
-	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-github"), record()); err == nil {
+	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-github"), "feature", record()); err == nil {
 		t.Errorf("a stage without a saved plan was sealed")
 	}
 }
@@ -191,7 +191,7 @@ func TestSealFollowsLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst := filepath.Join(root, "sealed-plan")
-	if _, err := planid.Seal(dst, stage, record()); err != nil {
+	if _, err := planid.Seal(dst, stage, "feature", record()); err != nil {
 		t.Fatal(err)
 	}
 	got := tree(t, dst)
@@ -270,7 +270,7 @@ func TestSealWritesTheRecord(t *testing.T) {
 			r.Untaint = tc.untaint
 			r.Imports = tc.imports
 			dst := filepath.Join(root, "sealed-plan")
-			if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), r); err != nil {
+			if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), "feature", r); err != nil {
 				t.Fatal(err)
 			}
 			if got := tree(t, dst)["plan-meta.json"]; got != tc.want {
@@ -290,7 +290,7 @@ func TestSealGivesTheRunAndTheHashOfWhatItWrote(t *testing.T) {
 		"sealed-plan/0-org-setup/plan.tfplan":           "stale",
 	})
 	dst := filepath.Join(root, "sealed-plan")
-	id, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), record())
+	id, err := planid.Seal(dst, filepath.Join(root, "tofu/2-project-factory"), "feature", record())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestSealGivesTheRunAndTheHashOfWhatItWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.Run != "555" || id.Hash != hash {
-		t.Errorf("id %v, want 555-%s", id, hash)
+	if id.Branch != "feature" || id.Run != "555" || id.Hash != hash {
+		t.Errorf("id %v, want feature:555:%s", id, hash)
 	}
 }
