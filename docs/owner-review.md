@@ -664,6 +664,15 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **loom's `planning` must stop managing the views next**: each of its runs makes `By type` again,
   which Tackler's next Apply would then undo.
 
+## Change repository-rulesets
+
+- **A repository's own ruleset holds only what the organization's doesn't** (tackler#248): its
+  required checks, and `deletion` and `update` for `backup/*`. The other rules `loom-main` had
+  (pull request, linear history, deletion, force pushes) go when Tackler takes it over; the
+  organization's `default-branch` ruleset, still set by hand, is then the only one holding them.
+- **The bypass list stays as loom's repo-setup set it** (operators, for pull requests only), and
+  Tackler doesn't show it: Plan's read-only access can't see it.
+
 ## Change let-branches-plan
 
 - **Any branch may sign in as the `plan` environment** (tackler#307), so a pull request's files can
