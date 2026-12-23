@@ -9,7 +9,7 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
-// rulesetConfiguration is the spec's "ruleset configuration".
+// rulesetConfiguration is the spec's "ruleset configuration" without its import block.
 const rulesetConfiguration = `terraform {
   required_providers {
     github = {
@@ -29,17 +29,15 @@ provider "github" {
 }
 
 resource "github_repository_ruleset" "main" {
-  repository       = "tackler"
-  name             = "main"
-  target           = "branch"
-  enforcement      = "active"
-  include          = ["~DEFAULT_BRANCH"]
-  deletion         = true
-  non_fast_forward = true
+  repository      = "tackler"
+  name            = "main"
+  include         = ["~DEFAULT_BRANCH"]
+  rules           = ["deletion"]
+  required_checks = { ci = 15368 }
 }
 `
 
-// rulesetImport is the ruleset configuration with an import block taking id into
+// rulesetImport is rulesetConfiguration with an import block taking id into
 // github_repository_ruleset.main.
 func rulesetImport(id string) string {
 	return rulesetConfiguration + `
@@ -50,10 +48,12 @@ import {
 `
 }
 
-// mainRuleset is the ruleset main with ID 42, exactly as the ruleset configuration describes it.
+// mainRuleset is the ruleset main with ID 42, exactly as the ruleset configuration describes it,
+// with one role on its bypass list.
 var mainRuleset = githubapi.Ruleset{
 	ID: 42, Name: "main", Target: "branch", Enforcement: "active",
-	Include: []string{"~DEFAULT_BRANCH"}, Rules: []string{"deletion", "non_fast_forward"},
+	Include: []string{"~DEFAULT_BRANCH"}, Rules: []string{"deletion"},
+	Checks: map[string]int64{"ci": 15368}, BypassRoles: []int64{5},
 }
 
 // Scenario: A ruleset is imported with no change
@@ -73,9 +73,9 @@ func TestARulesetIsImportedWithNoChange(t *testing.T) {
 	w.must("apply", "-input=false", "-var=token=write-token", "tfplan")
 
 	want := map[string]any{
-		"id": "tackler/42", "repository": "tackler", "name": "main", "target": "branch",
-		"enforcement": "active", "include": []any{"~DEFAULT_BRANCH"}, "exclude": []any{},
-		"deletion": true, "non_fast_forward": true, "required_linear_history": false, "update": false,
+		"id": "tackler/42", "repository": "tackler", "name": "main", "enforcement": "active",
+		"include": []any{"~DEFAULT_BRANCH"}, "exclude": []any{},
+		"rules": []any{"deletion"}, "required_checks": map[string]any{"ci": float64(15368)},
 	}
 	if got := w.stateValues("github_repository_ruleset.main"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the state records github_repository_ruleset.main as %v, want %v", got, want)
@@ -144,18 +144,16 @@ func TestARulesetImportIDOfTheWrongFormFails(t *testing.T) {
 	}
 }
 
-// Scenario: An import of a ruleset with a rule Tackler doesn't manage fails
-func TestAnImportOfARulesetWithARuleTacklerDoesNotManageFails(t *testing.T) {
+// Scenario: A tag ruleset is not imported
+func TestATagRulesetIsNotImported(t *testing.T) {
 	api := newAPI(t)
-	unmanaged := mainRuleset
-	unmanaged.Rules = append(slices.Clone(mainRuleset.Rules), "required_status_checks")
-	api.SetRuleset("tunnel49/tackler", unmanaged)
+	tags := mainRuleset
+	tags.Target = "tag"
+	api.SetRuleset("tunnel49/tackler", tags)
 	w := newWorkDir(t, rulesetImport("tackler/42")).at(api)
 	w.must("init", "-input=false")
 	out := strings.Join(strings.Fields(failedPlan(t, w, api)), " ")
-	for _, s := range []string{"required_status_checks", "ruleset main"} {
-		if !strings.Contains(out, s) {
-			t.Errorf("the plan's message doesn't hold %q:\n%s", s, out)
-		}
+	if !strings.Contains(out, "target is tag") {
+		t.Errorf("the plan's message doesn't name the target tag:\n%s", out)
 	}
 }
