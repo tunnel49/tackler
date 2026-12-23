@@ -214,7 +214,7 @@ func TestNewOrgPreviewShowsPlanAndAppliesNothing(t *testing.T) {
 		t.Errorf("the plan isn't of the whole stage: %s", plan.Line())
 	}
 	mentions(t, res.Result, planMarker, "0-org-setup/", "tackler-role=iac-org-state", "tackler-role=state-0-org-setup")
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	noApplyNoMove(t, res)
 	changesNothing(t, res.Result)
 	onlyReads(t, res)
@@ -558,7 +558,7 @@ func TestRunStoppedAfterApplyIsPickedUp(t *testing.T) {
 	if _, mi := firstCall(res, isMove); mi < 0 {
 		t.Errorf("the state was not moved")
 	}
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	goneLocal(t, res.home)
 }
 
@@ -628,7 +628,7 @@ func TestStateInBucketIsNeverOverwritten(t *testing.T) {
 		t.Errorf("the state in the bucket was not read with the state key alone")
 	}
 	goneLocal(t, res.home)
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 }
 
 // Scenario: A finished run changes nothing
@@ -645,7 +645,7 @@ func TestFinishedRunChangesNothing(t *testing.T) {
 			res := runNew(t, newOrg{home: done.home, preview: preview, found: fromMain, bucket: alreadyInBucket})
 			exitZero(t, res.Result)
 			mentionsFold(t, res.Result, "set up")
-			wantVariables(t, res.Result, newSeed, n)
+			wantSettings(t, res.Result, newSeed, n)
 			noTofu(t, res)
 			changesNothing(t, res.Result)
 			onlyReads(t, res)
@@ -673,14 +673,14 @@ func TestLocalStateWithoutPassphraseStops(t *testing.T) {
 	}
 }
 
-// Requirement: The new-organization run prints the repository variables.
+// Requirement: The new-organization run prints the settings to commit.
 
-// Scenario: The variables match what was created
-func TestVariablesMatchWhatWasCreated(t *testing.T) {
+// Scenario: The settings match what was created
+func TestTheSettingsMatchWhatWasCreated(t *testing.T) {
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	apply, _ := firstCall(res, isApply)
 	if pass := encryptionOf(t, apply).passphrase(); pass == "" {
 		t.Errorf("no passphrase given to the apply")

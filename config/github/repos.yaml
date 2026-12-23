@@ -1,6 +1,11 @@
 # Repositories and the settings stage 2 sets on them (module repos, github_repository_settings).
-# Setting a repository's settings never creates it; taking a repository out of this file leaves
-# it and its settings on GitHub as they are (Tackler only forgets them).
+# Only a repository with create is created; one without it must exist. Taking a repository out of
+# this file leaves it and its settings on GitHub as they are (Tackler only forgets them).
+# create: a new repository, as {visibility: public, template: loom-template}. visibility is public
+# or private; template, a template repository to copy, is used only at creation, and left out the
+# repository starts with a README. Keep create once the repository exists. Its labels
+# (labels.yaml) and its project link (projects.yaml) go in a later pull request, once it exists
+# (tackler#335).
 # delete_branch_on_merge: GitHub deletes a PR's head branch once the PR merges (tackler#125).
 # pull_request_creation_policy: who may open pull requests: all, or collaborators_only (people and
 # Apps with write access). Left out, the repository keeps what it has (tackler#282).

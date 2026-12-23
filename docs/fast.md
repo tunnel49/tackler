@@ -136,6 +136,15 @@ authoritative, a whole policy per principal; Tackler only adds members (spec `ob
 so FAST's key would promise something Tackler doesn't do. The approver's GitHub ID,
 `approver_github_id` in `cicd.yaml`, has no FAST counterpart.
 
+### The bootstrap's values in one file
+
+`bootstrap.env` on the branch `environment` is Tackler's own, not part of FAST's dataset. FAST's stage 0
+generates the workflow files with these values in them, which ties the code to one organization. Three
+of Tackler's workflows need what the bootstrap run
+made (the sign-in provider, the seed project, the key ring) before any command runs. So these are in
+one file, in the form GitHub's `GITHUB_ENV` takes, on a branch that holds only settings and has `main`'s
+protection.
+
 ### No drift check for now
 
 This page pins the FAST release compared with. When FAST releases again, compare by hand and

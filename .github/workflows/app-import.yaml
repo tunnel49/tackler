@@ -64,16 +64,28 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends python3-cryptography
 
+      # The project, key ring and sign-in provider the bootstrap run made (docs/bootstrap.md), from
+      # the branch that holds only this organization's settings. Handed to the later steps as
+      # environment variables.
+      - name: Get the organization's settings (branch environment)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/environment
+          path: environment
+          persist-credentials: false
+
+      - name: Read the organization's settings
+        run: cat environment/bootstrap.env >> "$GITHUB_ENV"
+
       - name: Sign in to Google Cloud (environment app-import)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          project_id: ${{ vars.GCP_SEED_PROJECT }}
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          project_id: ${{ env.SEED_PROJECT }}
 
       # The code is read from the run's event file, never from a shell line.
       - name: Import the App's key into Cloud KMS
         env:
-          KEYRING: ${{ vars.GCP_KMS_KEYRING }}
           CLOUDSDK_PYTHON: /usr/bin/python3 # the interpreter that has pyca/cryptography
           CLOUDSDK_PYTHON_SITEPACKAGES: "1"
         run: go run ./cmd/app-import

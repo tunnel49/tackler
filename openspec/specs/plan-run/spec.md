@@ -317,15 +317,6 @@ without its key.
 - **THEN** it stops with a message `unknown stage 2-github`
 - **AND** stages `0-org-setup` and `2-project-factory` were planned, and stage `2-github`'s read-only access, key and state are not used
 
-### Requirement: The Plan workflow names the key ring, not the keys
-`.github/workflows/plan.yaml` SHALL give `stage plan-run` the key ring from repository variable
-`GCP_KMS_KEYRING` and SHALL read no state key variable.
-
-#### Scenario: The workflow passes the key ring only
-- **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** the step that runs `stage plan-run` sets `KEYRING` from `vars.GCP_KMS_KEYRING`
-- **AND** the file contains neither `STATE_KEY` nor `GCP_STATE_KEY`
-
 ### Requirement: Each stage reached gets the settings it declares
 The run SHALL give each stage it reaches the settings that stage declares, as `stage-plan` gives
 them ("A stage gets the settings it declares"), and SHALL tell what a stage declares only on
@@ -341,15 +332,18 @@ can't be planned does.
 - **THEN** the first time it stops with a message that names `ORG_ID`, after stages `0-org-setup` and `2-project-factory` were planned, with stage `2-github` not planned and no `sealed-plan/` afterwards
 - **AND** the second time the command exits 0 and `GITHUB_OUTPUT` holds `stage=2-project-factory`
 
-### Requirement: The Plan workflow passes the bootstrap's settings
-`.github/workflows/plan.yaml` SHALL give `stage plan-run` every setting of `stage-plan`'s table
-from the repository variable the bootstrap program prints for it, `ALERT_EMAIL` from the
-repository variable a person sets for it, and nothing for the repository's and its owner's IDs
-and the owner's login, which the runner itself sets.
+### Requirement: The Plan workflow takes its settings from the branch `environment`
+`.github/workflows/plan.yaml` SHALL take the settings the bootstrap run printed, the sign-in provider
+among them, from `bootstrap.env` on the
+branch `environment` and from nowhere else. It SHALL
+take `ALERT_EMAIL` from the repository variable a person sets for it, and SHALL set nothing for the
+repository's and its owner's IDs and the owner's login, which the runner itself sets.
 
-#### Scenario: The workflow passes the settings the bootstrap printed
+#### Scenario: Plan's settings come from the branch `environment`
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** the step that runs `stage plan-run` sets `SEED_PROJECT` from `vars.GCP_SEED_PROJECT`, `SEED_PROJECT_NUMBER` from `vars.GCP_SEED_PROJECT_NUMBER`, `STATE_BUCKET` from `vars.GCP_STATE_BUCKET`, `KEYRING` from `vars.GCP_KMS_KEYRING`, `ORG_ID` from `vars.GCP_ORG_ID`, `BILLING_ACCOUNT` from `vars.GCP_BILLING_ACCOUNT` and `ALERT_EMAIL` from `vars.GCP_ALERT_EMAIL`
+- **THEN** exactly one step of the job `plan` checks out `refs/heads/environment` into the directory `environment`, and the next one appends `environment/bootstrap.env` to `GITHUB_ENV` and does nothing else, both after the checkout of the code and before the sign-in
+- **AND** the sign-in takes its provider from `env.WIF_PROVIDER` and its project from `env.SEED_PROJECT`, and no line of the file sets one of the names in `bootstrap.env`
+- **AND** of repository variables (`vars.`) the file reads only `ALERT_EMAIL`, from `vars.GCP_ALERT_EMAIL`
 - **AND** the file sets none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`
 
 ### Requirement: Plan installs Tackler's provider from the checked-out code
@@ -510,7 +504,7 @@ and SHALL then keep what the command sealed for Apply for seven days. It SHALL r
 
 #### Scenario: The workflow signs in once, as the plan environment
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** exactly one step uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`, and it comes before the step that runs `stage plan-run`
+- **THEN** exactly one step uses `google-github-actions/auth`, pinned by commit hash, with no `service_account`, and it comes before the step that runs `stage plan-run`
 
 #### Scenario: The workflow keeps the sealed plan for seven days
 - **WHEN** `.github/workflows/plan.yaml` is read as text
@@ -538,6 +532,14 @@ SHALL say to merge the branch before starting Apply and what to do when Apply re
 - **WHEN** a valid run is made with `GITHUB_REF=refs/heads/feature` and stage `2-project-factory` has changes
 - **THEN** the section that starts with `## Stage to apply: 2-project-factory` holds the plan ID as on main, and after an empty line the next line is `To apply it, merge this branch first, then [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.`
 - **AND** it holds the line `The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, use the plan ID of main's own Setup · Plan run.`
+
+### Requirement: A branch's Plan run is titled with the branch
+A run of `.github/workflows/plan.yaml` on another branch than `main` SHALL be titled with the
+branch's name. A run on `main` SHALL keep the title GitHub gives it.
+
+#### Scenario: The title of a branch's run
+- **WHEN** `.github/workflows/plan.yaml` is read as text
+- **THEN** its `run-name:` is the ref's name on another ref than `refs/heads/main`, and empty, which gives GitHub's own title, on `refs/heads/main`
 
 ### Requirement: The plan is shown on the pull request
 A Plan run of another branch than `main` SHALL keep one comment on the branch's open pull request

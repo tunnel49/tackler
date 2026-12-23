@@ -1,0 +1,13 @@
+# tackler, which exists, and two new repositories (openspec/specs/github-repo-settings/spec.md):
+# heddle generated from loom-template, shuttle private and empty.
+tackler:
+  delete_branch_on_merge: true
+heddle:
+  create:
+    visibility: public
+    template: loom-template
+  delete_branch_on_merge: true
+shuttle:
+  create:
+    visibility: private
+  delete_branch_on_merge: true
