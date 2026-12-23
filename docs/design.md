@@ -555,7 +555,7 @@ pull requests with the job's own token.
   later ones through `GITHUB_ENV`, in Plan, Apply and App import alike. The branch is orphan, holds only
   this organization's settings and has `main`'s protection (the organization's ruleset). A change on it
   starts no Plan and isn't covered by a plan ID's git tree: Apply's own plan differs if it matters. No workflow
-  reads a repository variable ([weave/ADR-0011](https://github.com/tunnel49/weave/blob/main/docs/decisions/0011-settings-on-environment-branch.md)).
+  reads a repository variable ([weave/ADR-0011](https://github.com/tunnel49/weave/blob/main/docs/decisions/0011-settings-on-environment-branch/adr.md)).
   Each stage gets those it declares, checked on reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
   none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`:
   the runner's own reach it.
