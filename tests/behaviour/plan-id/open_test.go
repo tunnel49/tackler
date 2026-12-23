@@ -221,10 +221,10 @@ func TestASymbolicLinkIsRefused(t *testing.T) {
 // Scenario: The files of another run
 func TestTheFilesOfAnotherRun(t *testing.T) {
 	o := runOpen(t, open{planID: func(id string) string {
-		if !strings.HasPrefix(id, "555:") {
+		if !strings.HasPrefix(id, "main:555:") {
 			t.Fatalf("the sealed plan's ID %s is not of run 555", id)
 		}
-		return "556:" + strings.TrimPrefix(id, "555:")
+		return "main:556:" + strings.TrimPrefix(id, "main:555:")
 	}})
 	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "sealed plan is of run 555, not 556")
@@ -403,7 +403,7 @@ func resealedOf(t *testing.T, s seal, edit func(record map[string]any)) (dir, id
 	if err != nil {
 		t.Fatal(err)
 	}
-	return dir, "555:" + hash
+	return dir, "main:555:" + hash
 }
 
 // Scenario: A record with a malformed untaint list is refused (no untaint list)
@@ -558,7 +558,7 @@ func TestASealedPlanOfStage1IsRefused(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			id = "555:" + hash
+			id = "main:555:" + hash
 			o := runOpenOf(t, open{files: map[string]string{"tofu/" + name + "/main.tf": mainTF}}, dir, id)
 			msg := refused(t, o.Result, "", o.before)
 			mentions(t, msg, "malformed")
