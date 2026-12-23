@@ -24,7 +24,8 @@ code.
   fail is checked first.
 - **A failure of a real Plan or Apply gets a test that reproduces it**, with the fix. The fakes were
   written from the same assumptions as the code, so check what the real service answers.
-- The commands use only Go's standard library; only the provider has dependencies. New code is Go.
+- The commands use only Go's standard library; only the provider has dependencies. New code is Go;
+  for script-like pipeline work, Deno (TypeScript) is preferred.
 - The repo, its logs and import descriptions are public. No secrets in GitHub, config or state.
 
 ## What protects live objects
