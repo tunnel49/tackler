@@ -49,8 +49,9 @@ kms:
               - $github_environment:github/tunnel49/loom:finalize
 
 # The secrets of Loom's workflows (tunnel49/weave, decision 0012), each read by the one GitHub
-# environment that needs it. Tackler makes a secret empty. Its value is added by hand, in Google
-# Cloud's console under Secret Manager, New version; the admin group's two roles read no value.
+# environment that needs it. Tackler makes a secret empty. temporal-api-key's value comes from
+# Tackler too (stage 3-weave), claude-token's by hand, in Google Cloud's console under Secret Manager, New
+# version; the admin group's two roles read no value.
 secrets:
   # The key Loom's builds sign in to Temporal Cloud with.
   temporal-api-key:

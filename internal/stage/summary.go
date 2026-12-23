@@ -56,13 +56,13 @@ func summary(p planned) string {
 }
 
 // toApply is the run page's last section: the stage to apply, what the next run plans, the
-// modules stage 2 left out, and the plan ID of its seal, alone in its own code block (github.com
+// modules stage 2 left out, the keys to make first (due), and the plan ID of its seal, alone in its own code block (github.com
 // gives it a copy button), with how to apply it and while it holds (planned from the files of the git tree).
 // The link goes to Setup · Apply's workflow page, from the repository's address (GitHub can't
 // fill in a dispatch input from a URL, so the ID is pasted there). A branch's plan is applied after
 // the merge, which starts no Plan; if main then has other files, or an Apply changed the state, a
 // Plan started by hand on main has the plan ID to use.
-func toApply(p planned, left []LeftOut, id, tree string, cfg config) string {
+func toApply(p planned, left []LeftOut, due []dueKey, id, tree string, cfg config) string {
 	stage := toApplyStage(p)
 	if len(left) > 0 {
 		var names []string
@@ -74,6 +74,7 @@ func toApply(p planned, left []LeftOut, id, tree string, cfg config) string {
 	if !p.changes {
 		return stage
 	}
+	stage += makeFirst(p.stage, due)
 	first, otherwise := "", "After that, run Setup · Plan again."
 	if cfg.ref != "refs/heads/main" {
 		first, otherwise = "merge this branch first, then ", "If Apply refuses it, start Setup · Plan on main and use its plan ID."

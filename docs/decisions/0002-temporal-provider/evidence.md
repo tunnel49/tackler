@@ -28,5 +28,9 @@ newest release, and OpenTofu 1.13.11.
 - An API key lasts at most two years.
 - No way was found to sign in with a workload identity instead of a key.
 
+- The page on [API keys](https://docs.temporal.io/cloud/api-keys) says a Namespace Admin may make keys for the
+  namespace-scoped accounts they administer. The permissions reference names only account-wide admins for
+  others' keys.
+
 ## Not tested
-- Anything against a live account: that Project Admin is enough, and that a second plan shows no change.
+- Anything against a live account: that Project Admin may make a key for another account, and that a second plan shows no change.
