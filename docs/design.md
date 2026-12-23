@@ -317,6 +317,12 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   decides what the default branch takes), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
+- **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
+  repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
+  `<repository>/<name>`) with its branches and required checks; the other rules for default
+  branches are the organization's `default-branch` ruleset's, set by hand (tackler#118). Today
+  loom-e2e's `loom-main`, imported (`maintenance.tf`, `imports/`; tackler#325). One taken out is
+  deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -1192,6 +1198,16 @@ Apply is in "Stage 2".
   repository, and otherwise the read fails. Create sends `linkProjectV2ToRepository`, or nothing
   when the link exists; delete sends `unlinkProjectV2FromRepository`, or nothing when it is gone;
   any change replaces the link. Import by `<project number>/<repository>`.
+- **`github_repository_ruleset`** (change `repository-rulesets`): one branch ruleset of
+  `repository`, by `id` `<repository>/<ruleset ID>`, also its import id: `name`, `enforcement`
+  (`active` by default), `include` and `exclude`, `rules` (`deletion` and `update`; the
+  organization's ruleset covers the rest) and `required_checks`, each check's name with its App's
+  ID. Read `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
+  plan shows its removal; gone only if the repository answers. Update is one `PUT` of the ruleset
+  without its bypass list and target, which GitHub then keeps; GitHub shows the bypass list only
+  to a token that may change the ruleset, so Plan can't compare it. "Branch must be up to date"
+  is always written off and not read. Create is a `POST` with no bypass list, delete a `DELETE`
+  (nothing to do when it is gone).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings

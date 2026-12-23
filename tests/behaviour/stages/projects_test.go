@@ -254,8 +254,8 @@ func attributes(t *testing.T, d importdesc.Description, v any) {
 }
 
 // seededPlan is `tofu show -json` of stage 2 planned with refresh off against a state that holds
-// descs, seeded as Plan seeds it (stage.Seed), and its changes by address.
-func seededPlan(t *testing.T, descs map[string]importdesc.Description) ([]byte, map[string]planChange) {
+// descs, seeded as Plan seeds it (stage.Seed), and module's changes by address.
+func seededPlan(t *testing.T, module string, descs map[string]importdesc.Description) ([]byte, map[string]planChange) {
 	t.Helper()
 	s := newLiveStage(t, "2-github", githubapi.New(t), "")
 	empty := `{"version":4,"terraform_version":"1.13.0","serial":1,"lineage":"weave-project-test","outputs":{},"resources":[]}`
@@ -268,16 +268,16 @@ func seededPlan(t *testing.T, descs map[string]importdesc.Description) ([]byte, 
 		t.Fatal(err)
 	}
 	s.must("state", "push", f)
-	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-target=module.planning", "-out=plan"}, stage2Inputs...)...)
-	return []byte(s.must("show", "-json", "plan")), planningChanges(s, "plan")
+	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-target=" + module, "-out=plan"}, stage2Inputs...)...)
+	return []byte(s.must("show", "-json", "plan")), moduleChanges(s, module, "plan")
 }
 
-// planningChanges are the changes of module planning in the saved plan, by address.
-func planningChanges(s *liveStage, plan string) map[string]planChange {
+// moduleChanges are the changes of module in the saved plan, by address.
+func moduleChanges(s *liveStage, module, plan string) map[string]planChange {
 	s.t.Helper()
 	changes := map[string]planChange{}
 	for _, c := range s.changes(plan) {
-		if strings.HasPrefix(c.Address, "module.planning.") {
+		if strings.HasPrefix(c.Address, module+".") {
 			changes[c.Address] = c
 		}
 	}
@@ -288,7 +288,7 @@ func planningChanges(s *liveStage, plan string) map[string]planChange {
 // Scenario: The By type view is planned to be replaced
 func TestTheDescribedWeaveProjectPlansOnlyByTypesReplacement(t *testing.T) {
 	t.Parallel()
-	_, changes := seededPlan(t, describedWeave(t))
+	_, changes := seededPlan(t, "module.planning", describedWeave(t))
 	want := map[string][]string{
 		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveBoard: {"no-op"}, weaveByType: {"delete", "create"},
 	}
@@ -373,7 +373,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 		t.Fatal(err)
 	}
 	descs[weaveProject].Attributes["id"] = id
-	sealed, _ := seededPlan(t, descs)
+	sealed, _ := seededPlan(t, "module.planning", descs)
 
 	s := newLiveStage(t, "2-github", api, "")
 	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-github", "maintenance.tf"))
@@ -386,7 +386,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 	s.must(append([]string{"plan", "-input=false", "-target=module.planning", "-out=plan"}, stage2Inputs...)...)
 	fresh := []byte(s.must("show", "-json", "plan"))
 
-	for address, c := range planningChanges(s, "plan") {
+	for address, c := range moduleChanges(s, "module.planning", "plan") {
 		want := []string{"no-op"}
 		if address == weaveByType {
 			want = []string{"delete", "create"}
@@ -434,7 +434,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 		}
 	}
 	s.must(append([]string{"plan", "-input=false", "-target=module.planning", "-out=again"}, stage2Inputs...)...)
-	for address, c := range planningChanges(s, "again") {
+	for address, c := range moduleChanges(s, "module.planning", "again") {
 		if !slices.Equal(c.Change.Actions, []string{"no-op"}) {
 			t.Errorf("planned again, %s has %v, want no change", address, c.Change.Actions)
 		}
