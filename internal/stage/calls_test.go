@@ -29,7 +29,7 @@ var listCall = []string{"kms", "keys", "list", "--keyring=example-ring", "--loca
 	"--format=json(name,labels)"}
 
 // bucketsListing is the seed project's buckets: t49-outabc is iac-outputs.
-const bucketsListing = `[{"name": "example-state"}, {"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]`
+const bucketsListing = `[{"name": "example-state", "labels": {"tackler-role": "example-state"}}, {"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]`
 
 // ringListing is the key ring's listing: stateKey is labelled the state key of 2-project-factory.
 const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-2-project-factory"}},
@@ -330,7 +330,7 @@ func TestARunsCallsGoStageByStageAndStopAfterTheFirstChange(t *testing.T) {
 		}
 		seen = max(seen, owner)
 	}
-	if len(res.Calls) != 14 { // git's, a listing and 4 calls for stage 0, two listings and 6 for 2-project-factory
+	if len(res.Calls) != 15 { // git's, two listings and 4 calls for stage 0, two listings and 6 for 2-project-factory
 		t.Errorf("%d calls:\n%s", len(res.Calls), strings.Join(callLines(res), "\n"))
 	}
 }

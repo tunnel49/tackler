@@ -7,7 +7,9 @@ with only that stage's read-only access, and stop at the first stage with change
 stage is reported to apply and no later stage is used before the run reaches it.
 
 Conventions used in the scenarios below. "The stages" are `0-org-setup`, `2-project-factory`,
-`2-github`, in that order; stage `<n>-<name>`'s read-only access is that of its read-only
+`2-github`, in that order. Every stage's `state-place.json` names the bucket labelled `tackler-role=example-state`
+(`example-state`), the stage's name as the prefix and the accounts `tackler-<name>`, unless the
+scenario says otherwise. Stage `<n>-<name>`'s read-only access is that of its read-only
 account `tackler-<name>-ro@example-seed.iam.gserviceaccount.com`. "A valid run" is
 `stage plan-run`, started in a directory that holds `tofu/0-org-setup/`, `tofu/2-project-factory/` and
 `tofu/2-github/`, with the settings `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
@@ -89,7 +91,7 @@ ring.
 
 ### Requirement: Each stage is planned with only its own read-only access
 On reaching stage `<n>-<name>`, and not before, the run SHALL obtain that stage's read-only access
-(account `tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`) and SHALL plan the stage,
+(the `-ro` account its state place names, spec `state-move`) and SHALL plan the stage,
 reading its state included, with that access only. It SHALL NOT change the job's Google Cloud
 sign-in or write a credential file, and SHALL NOT pass the job's own credentials to OpenTofu.
 

@@ -271,12 +271,9 @@ func (r *newRun) bucketsLabelled(label string) ([]string, error) {
 }
 
 // bucketOf is the name of the bucket of st's state place, "" when stage 0 hasn't made it yet:
-// the state bucket the run names, or the one bucket with the place's label.
+// the one bucket with the place's label.
 func (r *newRun) bucketOf(st string) (string, error) {
 	label := r.places[st].Bucket
-	if label == stage.StateLabel {
-		return r.names.Bucket, nil
-	}
 	if name := r.buckets[label]; name != "" {
 		return name, nil
 	}
@@ -316,9 +313,6 @@ func (r *newRun) backend(st string) ([]string, error) {
 func (r *newRun) where(st string) string {
 	p := r.places[st]
 	bucket := r.buckets[p.Bucket]
-	if p.Bucket == stage.StateLabel {
-		bucket = r.names.Bucket
-	}
 	if bucket == "" {
 		return p.Prefix + "/ in the bucket labelled tackler-role=" + p.Bucket
 	}
@@ -362,7 +356,7 @@ func (r *newRun) finished() error {
 func (r *newRun) checkNewOrganization() error {
 	p := "--project=" + r.s.Project
 	var found []string
-	buckets, err := r.bucketsLabelled(stage.StateLabel)
+	buckets, err := r.bucketsLabelled("state")
 	if err != nil {
 		return err
 	}

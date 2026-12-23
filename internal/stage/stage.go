@@ -407,7 +407,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	if h, ok := handedOn[stage]; ok {
 		labels = append(labels, h.bucket)
 	}
-	at, from, names, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud, labels...)
+	at, from, names, err := resolvePlaces(place, cfg.seed, gcloud, labels...)
 	if err != nil {
 		return planned{}, err.Error()
 	}

@@ -195,6 +195,7 @@ func start(t *testing.T, r run) inproc.Result {
 	for k, v := range r.files {
 		files[k] = v
 	}
+	withPlaces(files, r.dirs...)
 	for _, f := range r.remove {
 		delete(files, f)
 	}
