@@ -388,9 +388,9 @@ waits for it.
   deletes it again if that fails. The key is in no plan, state or log. A plan shows a new key each year from
   2 July. A key lasts 18 months, so there is half a year to apply it, and the old one works until it expires.
 - **The project:** the namespaces are in Temporal's project `weave`, by the ID in `project_id`. It is made by
-  hand, since making one takes a role on the account. A plan without the ID fails.
-- **Tackler's own key** belongs to a service account scoped to that project with the role Project Admin, made
-  in Temporal's console, and is a version of the secret `temporal-admin-key` in the seed project, added by hand. Apply
+  hand, since making one takes a higher role on the account. A plan without the ID fails.
+- **Tackler's own key** belongs to the service account `tackler-weave`, Read-Only on the account and Project Admin
+  of that project, made in Temporal's console, and is a version of the secret `temporal-admin-key` in the seed project, added by hand. Apply
   reads the newest one, for a stage that declares the input `token_temporal`, and stops before it plans
   when there is none. A new key is pasted as a new version before the old one expires. Plan gives
   `none`, so it warns once, while a namespace is new, that it couldn't check the region.

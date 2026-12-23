@@ -27,10 +27,13 @@ newest release, and OpenTofu 1.13.11.
   the account but the list of regions, and a refusal there is a warning.
 - An API key lasts at most two years.
 - No way was found to sign in with a workload identity instead of a key.
-
 - The page on [API keys](https://docs.temporal.io/cloud/api-keys) says a Namespace Admin may make keys for the
-  namespace-scoped accounts they administer. The permissions reference names only account-wide admins for
-  others' keys.
+  namespace-scoped accounts they administer. The permissions reference lists `CreateApiKey` under every role on
+  the account, from Read-Only up, and not under the roles on a project.
 
-## Not tested
-- Anything against a live account: that Project Admin may make a key for another account, and that a second plan shows no change.
+## Seen live, 2026-12-23
+- A service account scoped to the project, Project Admin and without a role on the account, made the namespace and
+  `loom-build`, but got `403 request unauthorized` when it asked for `loom-build`'s key
+  ([Apply](https://github.com/tunnel49/tackler/actions/runs/51374983989)).
+- An account-level one with Read-Only and Project Admin made the key with the same code
+  ([Apply](https://github.com/tunnel49/tackler/actions/runs/51378665869)).
