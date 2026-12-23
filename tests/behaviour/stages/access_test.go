@@ -563,6 +563,16 @@ func TestTheGitHubStagesAccountsReachTheirManagedFoldersObjects(t *testing.T) {
 	})
 }
 
+// Scenario: The stage 3-weave's accounts reach their managed folder's objects
+func TestTheStage3WeavesAccountsReachTheirManagedFoldersObjects(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The stage 3-weave's accounts reach their managed folder's objects",
+		stage: "0-org-setup",
+		file:  "fast-iac-state-places.tftest.hcl",
+	})
+}
+
 // Scenario: Stage 0 writes iac-outputs and the project factory reads it
 func TestStage0WritesIacOutputsAndTheProjectFactoryReadsIt(t *testing.T) {
 	t.Parallel()

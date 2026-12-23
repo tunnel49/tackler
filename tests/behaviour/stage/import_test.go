@@ -475,9 +475,7 @@ func TestADescriptionOfAnObjectAlreadyInTheStateIsLeftAlone(t *testing.T) {
 	inState := append(slices.Clone(importState), stateEntry{typ: "google_cloud_run_v2_service", name: "tackler"})
 	res := importRun(t, planRun{answers: []fakecli.Rule{pull(inState)}})
 	succeeded(t, res)
-	if plan := stagePlan(t, res); res.Rel(plan.Dir) != workloads.dir() {
-		t.Errorf("stage 2-github was planned in %s, not against its own state", res.Rel(plan.Dir))
-	}
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name, weave.name)
 	if pushed := calls(res, "tofu", "state", "push"); len(pushed) > 0 {
 		t.Errorf("a state was given to OpenTofu: %s", pushed[0].Line())
 	}

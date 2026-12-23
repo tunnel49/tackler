@@ -148,6 +148,7 @@ func prepareClone(root, sum string) func(t testing.TB, dir string) {
 		copyTree(t, root, "config", dir)
 		copyTree(t, root, "tofu/2-project-factory/state-place.json", dir)
 		copyTree(t, root, "tofu/2-github/state-place.json", dir)
+		copyTree(t, root, "tofu/3-weave/state-place.json", dir)
 		action := ".github/actions/install-toolchain/action.yaml"
 		data, err := os.ReadFile(filepath.Join(root, action))
 		if err != nil {
@@ -348,6 +349,7 @@ func tofuRules(r newOrg) []fakecli.Rule {
 		// A started state of another stage holds no resource; stage 0's state holds its own.
 		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-project-factory"),
 		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-github"),
+		fakecli.Prefix(ok(""), "tofu", "state", "list").In("3-weave"),
 		fakecli.Prefix(ok("google_storage_bucket.state\ngoogle_kms_key_ring.tackler\n"), "tofu", "state", "list"),
 		fakecli.Prefix(ok("OpenTofu v1.13.11\non linux_amd64\n"), "tofu", "version"),
 		// Any other tofu call (mechanics the specs leave open) succeeds quietly.

@@ -16,9 +16,9 @@ var set = []string{"TF_ENCRYPTION", "TF_IN_AUTOMATION", "TF_INPUT"}
 var dropped = []string{"GOOGLE_", "CLOUDSDK_", "ACTIONS_ID_TOKEN_REQUEST_", "TF_CLI_ARGS",
 	"TF_VAR_token_", "GANDI_", "GITHUB_TOKEN", "GH_TOKEN", "STATE_KEY", "TF_VAR_state_keys", "TF_VAR_app_keys"}
 
-// placeholders are the module token variables: each is "none" unless the command
-// gives that input a credential (stage 2 at Apply), whatever the caller's environment held.
-var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning"}
+// placeholders are the token variables: each is "none" unless the command
+// gives that input a credential (at Apply), whatever the caller's environment held.
+var placeholders = []string{"TF_VAR_token_repos", "TF_VAR_token_labels", "TF_VAR_token_planning", "TF_VAR_" + temporalInput}
 
 // TofuEnvironment is the environment every tofu call gets: env without other credentials or a
 // caller's encryption configuration, plus the stage's access token and encryption, and creds

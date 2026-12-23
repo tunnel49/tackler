@@ -80,6 +80,13 @@ own automation accounts and state. It stays in the GitHub stage until it moves o
 (tackler#201), so `iac-github-rw` holds what deploys it (push to its image repository, act as
 `tackler-web`, two custom Cloud Run roles), grants that go with it when it leaves.
 
+### A stage per application
+
+What an application has outside Google Cloud, such as weave's Temporal Cloud, has a stage of its own,
+`3-<application>` (decision [0003](decisions/0003-stage-per-application/adr.md)), with its settings in
+`config/<application>/`. FAST has nothing for services outside Google Cloud. Its stage 3 is for
+workload infrastructure on top of the organization, one directory per kind, so the number fits.
+
 ### No CI/CD service accounts
 
 FAST v61.0.0 has `iac-org-cicd-ro`/`-rw`, which CI/CD impersonates and which in turn act as
@@ -90,7 +97,7 @@ no account in between.
 ### `iac-github-*` for the GitHub stage
 
 The GitHub and sign-in stage (above), which FAST doesn't have, gets its IaC accounts under the
-same pattern, `iac-github-ro`/`-rw`, display names "IaC service account for GitHub (…)."
+same pattern, `iac-github-ro`/`-rw`, display names "IaC service account for GitHub (…)." An application's stage gets them too: `iac-weave-ro`/`-rw`.
 
 ### Object roles on state places
 
@@ -163,5 +170,6 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 |---|---|---|
 | Stages 0 and 1 | one stage, `0-org-setup` (stage 1 folded in; its key stays until tackler#176) | one stage, `0-org-setup` |
 | Stage 2 | `2-github` | none; the name follows FAST's pattern (above) |
-| IaC service accounts | `iac-org-*`, `iac-pf-*` and `iac-github-*`, as FAST | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
+| Stage 3 | `3-weave`, one per application | one per kind of workload, none for services outside Google Cloud |
+| IaC service accounts | `iac-org-*`, `iac-pf-*`, `iac-github-*` and `iac-weave-*`, as FAST | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
 | State | stage 0 in `iac-org-state` and the later stages in a managed folder each of `iac-stage-state`, as FAST; the old state bucket, whose files delete themselves (tackler#311), stays until tackler#176 | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |

@@ -1,0 +1,10 @@
+# What weave has at Temporal Cloud (tofu/3-weave). A namespace's name can't change. Its service
+# accounts reach only that namespace, with a permission in it (read, write or admin). Their keys are
+# made by hand in Temporal's console and pasted into Secret Manager.
+namespaces:
+  # Where Loom's builds run.
+  loom:
+    region: gcp-europe-west3
+    retention_days: 90 # how long a finished build's history is kept; use and cost are counted from it
+    service_accounts:
+      loom-build: write # its key: secret temporal-api-key of project loom
