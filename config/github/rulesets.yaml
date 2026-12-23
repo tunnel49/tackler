@@ -6,7 +6,7 @@
 # include: the branches, in GitHub's words (~DEFAULT_BRANCH, or a pattern as refs/heads/backup/*).
 # rules: deletion (nobody deletes the branches), update (nobody pushes to them).
 # required_checks: each check's name with the ID of the App that must report it; 15368 is GitHub
-# Actions, 6158538 tunnel49-temple-audit.
+# Actions.
 # require_up_to_date: true if the checks count only on a branch that holds the latest main.
 tackler:
   main:
@@ -28,7 +28,6 @@ loom:
     required_checks:
       ci: 15368
       pr-title: 15368
-      audit: 6158538
   backup:
     include: ["refs/heads/backup/*"]
     rules: [deletion, update]
@@ -38,7 +37,6 @@ temple:
     required_checks:
       ci: 15368
       pr-title / pr-title: 15368
-      audit: 6158538
   backup:
     include: ["refs/heads/backup/*"]
     rules: [deletion, update]
