@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tunnel49/tackler/internal/appmodules"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/run"
 )
@@ -126,10 +127,10 @@ func appKeyProblem(keyring, role string, found []string, gcloud func(...string) 
 }
 
 // leftOut are the modules with a credential whose own App or the readonly App isn't ready, in
-// the order of Credentialed, each with why.
+// the order of appmodules.Credentialed, each with why.
 func leftOut(why map[string]string) []LeftOut {
 	var out []LeftOut
-	for _, m := range Credentialed {
+	for _, m := range appmodules.Credentialed {
 		var reasons []string
 		for _, role := range []string{m.App, "readonly"} {
 			if why[role] != "" {

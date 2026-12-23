@@ -50,6 +50,8 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring;
   that role may still be granted (tackler#94).
+- **Plan and approved Apply runs** hold `roles/secretmanager.viewer` on
+  `temporal-admin-key`: they see which versions it has, never a value (see "Keys made by hand").
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -271,8 +273,8 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `global_replica_locations`, `iam`): one `google_secret_manager_secret` of that name each, labelled
   `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
   role and member, members as for a key. No version is declared or read, so no value is in code,
-  plan or state: it is added by hand in Google Cloud's console. Loom's are `temporal-api-key`
-  (its environment `build`) and `claude-token` (`act`).
+  plan or state. Loom's are `temporal-api-key` (its environment `build`; stage `3-weave` adds the value) and
+  `claude-token` (`act`; added by hand in Google Cloud's console).
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
@@ -380,8 +382,11 @@ waits for it.
 - **Temporal Cloud:** `config/weave/temporal.yaml` lists the namespaces (`region`, `retention_days`,
   `service_accounts`). Each is one `temporalcloud_namespace` (API key sign-in, Temporal's delete
   protection, `prevent_destroy`), and each account one `temporalcloud_service_account` scoped to that
-  namespace (decision 0002). No API key is made: `loom-build`'s is made in Temporal's console and pasted
-  into Loom's secret `temporal-api-key`.
+  namespace (decision 0002).
+- **Its accounts' keys:** `tofu/3-weave/modules/key` runs `cmd/temporal-key` (`internal/temporalkey`), which checks that
+  the secret can be written, makes the key through Temporal's API, adds it to the secret `key_secret` names and
+  deletes it again if that fails. The key is in no plan, state or log. A plan shows a new key each year from
+  2 July. A key lasts 18 months, so there is half a year to apply it, and the old one works until it expires.
 - **The project:** the namespaces are in Temporal's project `weave`, by the ID in `project_id`. It is made by
   hand, since making one takes a role on the account. A plan without the ID fails.
 - **Tackler's own key** belongs to a service account scoped to that project with the role Project Admin, made
@@ -389,10 +394,27 @@ waits for it.
   reads the newest one, for a stage that declares the input `token_temporal`, and stops before it plans
   when there is none. A new key is pasted as a new version before the old one expires. Plan gives
   `none`, so it warns once, while a namespace is new, that it couldn't check the region.
-- **Access:** `iac-weave-ro`/`-rw` reach the stage's state and its key, and nothing else in Google Cloud.
+- **Access:** `iac-weave-ro`/`-rw` reach the stage's state and its key. `iac-weave-rw` may also add versions to the
+  secrets in the units' projects, and read none.
 - **Versions and state:** OpenTofu `~> 1.13`, `temporalio/temporalcloud` 1.13.0 with the OpenTofu
   registry's hashes in the committed lock, `backend "gcs"` with prefix `3-weave`, enforced encryption as
   the other stages.
+
+## Keys made by hand (spec: `hand-made-keys`)
+
+Some keys can only be made by a person, in another service's console. Each has one file,
+`config/keys/<name>.md`: which secret holds it, how many days it lasts, the stage that reads it if one does,
+and the steps to make and renew it. That file is the documentation, and the runs show it. `{seed}` in it is the seed
+project, `{versions}` the console's page where a value is added.
+
+- **Plan** lists each secret's versions with gcloud and reads no value. A key without an enabled version, or
+  within 30 days of its lifetime, is shown on the run page with its steps, and so in the pull request's comment. A plan that
+  needs a missing key keeps its plan ID, with a line to make the key first. A secret that doesn't exist yet
+  is passed over; any other refusal is shown and stops nothing.
+- **Apply** shows the steps when it stops because it can't read the key, and after a stage is applied it
+  shows the keys that are still missing.
+- **The lifetime is counted** from when the version was added: Google doesn't know when another service's key expires.
+- **A new key** needs its file, and that role on its secret for the two environments.
 
 ## Plan (spec: `stage-plan`)
 
@@ -1380,7 +1402,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   manifest's `default_permissions` with `metadata: read` aside (both link to the installation's
   settings, `https://github.com/organizations/<org>/settings/installations/<id>`), else ready.
   A row that isn't ready, but the sign-in App's, names the modules Plan leaves out for it
-  ("Plan leaves out: …"), by Plan's own rule, `stage.BlockedBy(<role>)` (the role from its
+  ("Plan leaves out: …"), by Plan's own rule, `appmodules.BlockedBy(<role>)` (the role from its
   `APP_KEYS` label `app-<role>`): every module for the read-only App, else its own module
   (change `app-blocked-modules`).
   Before those, for every App GitHub knows but the sign-in App (signing in shows its secret is
@@ -1452,7 +1474,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   `static-debian12`, read anonymously over the registry API and checked part by part against
   its digest), and leaves an OCI image layout under `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the
   manifest's digest) and `SIGNIN_IMAGE_LAYOUT` to `GITHUB_ENV`. The same commit gives the same
-  digest; the build writes to no registry.
+  digest; the build writes to no registry. Of `internal/` the program uses only `signin`,
+  `ghanswer` and `appmodules` (stage 2's module table, shared with `internal/stage`), so a change
+  to Plan or Apply keeps the digest and stage 2 has nothing to deploy.
 - **The digest is a setting:** stage 2 declares `signin_image`, from `SIGNIN_IMAGE` (see "The
   settings a stage declares"), so the sealed plan names the exact image. Apply's own build
   must give the same digest, or its new plan differs and Apply is refused: reproducibility is

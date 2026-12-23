@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/planid"
@@ -195,6 +196,10 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 	}
+	handKeys, err := readHandKeys(j.root, cfg.seed)
+	if err != nil {
+		return discard(err.Error())
+	}
 	tree, err := planid.Tree(j.r, j.root, env)
 	if err != nil {
 		return discard(err.Error())
@@ -263,7 +268,11 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard("can't write " + manualStepsFile + ": " + err.Error())
 		}
 	}
-	page.WriteString(toApply(apply, left, id.String(), tree, cfg))
+	due := dueKeys(handKeys, time.Now(), func(args ...string) (run.Result, error) {
+		return j.run(run.Command{Name: "gcloud", Args: args, Env: GcloudEnvironment(env)})
+	})
+	page.WriteString(handKeysSection(due))
+	page.WriteString(toApply(apply, left, due, id.String(), tree, cfg))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}

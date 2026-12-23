@@ -13,27 +13,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tunnel49/tackler/internal/appmodules"
 	"github.com/tunnel49/tackler/internal/apptoken"
 	"github.com/tunnel49/tackler/internal/planid"
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
-
-// Module is a stage 2 module with a GitHub credential (design.md of
-// apply-credentials-for-stage-2, Decision 4): the OpenTofu input it gets the credential
-// through, and its GitHub App's role (read through the readonly App, narrowed to the read half
-// of the App's permissions; written through its own App).
-type Module struct {
-	Module, Input string
-	App           string // the App's role
-}
-
-// Credentialed are the modules with a credential, in the order their credentials are got.
-// Any other module gets none.
-var Credentialed = []Module{
-	{Module: "labels", Input: "TF_VAR_token_labels", App: "labels"},
-	{Module: "planning", Input: "TF_VAR_token_planning", App: "planning"},
-	{Module: "repos", Input: "TF_VAR_token_repos", App: "repos"},
-}
 
 // ReadHalf is permissions with every level read.
 func ReadHalf(permissions map[string]string) map[string]string {
@@ -52,7 +36,7 @@ func WriteSet(approved []byte) ([]string, error) {
 		return nil, err
 	}
 	var out []string
-	for _, m := range Credentialed {
+	for _, m := range appmodules.Credentialed {
 		if slices.Contains(strings.Split(changed, ","), m.Module) {
 			out = append(out, m.Module)
 		}
@@ -172,7 +156,7 @@ func (c *credentials) mask(value string) { fmt.Fprintln(c.stdout, "::add-mask::"
 func (c *credentials) read(left []LeftOut) (map[string]string, error) {
 	out := map[string]string{}
 	var login *appLogin
-	for _, m := range Credentialed {
+	for _, m := range appmodules.Credentialed {
 		if isLeftOut(left, m.Module) {
 			continue
 		}
@@ -196,7 +180,7 @@ func (c *credentials) read(left []LeftOut) (map[string]string, error) {
 // token of the module's own App with its manifest's permissions.
 func (c *credentials) write(w []string, read map[string]string) (map[string]string, error) {
 	out := maps.Clone(read)
-	for _, m := range Credentialed {
+	for _, m := range appmodules.Credentialed {
 		if !slices.Contains(w, m.Module) {
 			continue
 		}
@@ -271,7 +255,7 @@ func (c *credentials) warnNotRevoked(module, kind string) {
 // read access only: every other module with a credential but those left out.
 func writeAccess(w []string, left []LeftOut) string {
 	var readOnly []string
-	for _, m := range Credentialed {
+	for _, m := range appmodules.Credentialed {
 		if !slices.Contains(w, m.Module) && !isLeftOut(left, m.Module) {
 			readOnly = append(readOnly, m.Module)
 		}
@@ -285,17 +269,4 @@ func listOrNone(names []string) string {
 		return "none"
 	}
 	return strings.Join(names, ", ")
-}
-
-// BlockedBy are the modules of Credentialed that Plan leaves out while role's App isn't ready:
-// every one for the read-only App, which every module reads through, else those whose own App
-// it is (change app-blocked-modules).
-func BlockedBy(role string) []string {
-	var out []string
-	for _, m := range Credentialed {
-		if role == "readonly" || m.App == role {
-			out = append(out, m.Module)
-		}
-	}
-	return out
 }

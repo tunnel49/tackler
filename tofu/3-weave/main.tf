@@ -1,14 +1,14 @@
 # What weave has at Temporal Cloud (config/weave/temporal.yaml): its namespaces, and the service
-# accounts scoped to each. API keys aren't made here: the provider would keep them in the state
-# (docs/decisions/0002-temporal-provider/adr.md).
+# accounts scoped to each, with their keys. The provider would keep a key in the state, so Tackler's own
+# program makes them (docs/decisions/0002-temporal-provider/adr.md).
 locals {
   temporal   = yamldecode(file("${path.module}/../../config/weave/temporal.yaml"))
   namespaces = local.temporal.namespaces
   project_id = try(local.temporal.project_id, null)
   accounts = merge([
     for namespace, n in local.namespaces : {
-      for account, permission in try(n.service_accounts, {}) : "${namespace}/${account}" => {
-        namespace = namespace, name = account, permission = permission
+      for account, a in try(n.service_accounts, {}) : "${namespace}/${account}" => {
+        namespace = namespace, name = account, permission = a.permission, key_secret = a.key_secret
       }
     }
   ]...)
@@ -47,4 +47,12 @@ resource "temporalcloud_service_account" "this" {
     namespace_id = temporalcloud_namespace.this[each.value.namespace].id
     permission   = each.value.permission
   }
+}
+
+module "key" {
+  source   = "./modules/key"
+  for_each = local.accounts
+  name     = each.value.name
+  account  = temporalcloud_service_account.this[each.key].id
+  secret   = each.value.key_secret
 }

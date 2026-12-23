@@ -4,6 +4,11 @@
 
 mock_provider "temporalcloud" {}
 
+# The key's module runs a program that calls Temporal and Google (its own tests: ../../temporal-key).
+override_module {
+  target = module.key
+}
+
 # Plan's placeholder for Tackler's key.
 variables {
   token_temporal = "none"

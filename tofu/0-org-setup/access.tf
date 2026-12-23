@@ -101,6 +101,16 @@ resource "google_secret_manager_secret_iam_member" "temporal_config" {
   member    = each.value.member
 }
 
+# Plan and approved Apply runs look whether Tackler's own Temporal key is there and how old it is
+# (config/keys/): they see the secret's versions. The role reads no value.
+resource "google_secret_manager_secret_iam_member" "see_temporal" {
+  for_each  = toset(["plan", "apply"])
+  project   = google_secret_manager_secret.temporal.project
+  secret_id = google_secret_manager_secret.temporal.secret_id
+  role      = "roles/secretmanager.viewer"
+  member    = local.environment[each.key]
+}
+
 # The sign-in service's account reads the sign-in App's secret, and lists the ring's keys and
 # their versions' states to tell whether each App's key is imported (change app-key-readiness),
 # and holds nothing else.
