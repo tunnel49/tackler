@@ -9,6 +9,9 @@
 # and description. A message needs its title. Left out, the same (tackler#289).
 # has_wiki, allow_*: the wiki, the merge methods a pull request may use (the organization's ruleset
 # narrows them for the default branch) and auto-merge. Left out, the same (tackler#301).
+# topics: all of the repository's topics, in lower case; one added by hand is taken off again. The
+# topic loom marks a repository Loom's automation works on, so tackler has none. Left out, the
+# same (tackler#313).
 tackler:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -22,6 +25,7 @@ tackler:
   allow_merge_commit: true
   allow_rebase_merge: true
   allow_auto_merge: false
+  topics: []
 loom:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -35,6 +39,7 @@ loom:
   allow_merge_commit: true
   allow_rebase_merge: true
   allow_auto_merge: false
+  topics: [loom]
 temple:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -48,3 +53,4 @@ temple:
   allow_merge_commit: true
   allow_rebase_merge: true
   allow_auto_merge: false
+  topics: [loom]

@@ -687,3 +687,9 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   encrypted with the stage's state key. Alternative: any number of days up to GitHub's limit.
 - **Plan runs on every push to every branch**, with or without a pull request. Alternative: only
   branches with an open pull request, which a `push` run can't tell without asking GitHub first.
+
+## Change repository-topics
+
+- **Topics are written with a `PUT` of the whole list** (amends `object-writes`, tackler#313):
+  GitHub has no call for one topic. The configuration holds them all, so one added by hand is
+  taken off by the next Apply that shows it. Decided 2026-12-22.

@@ -1108,7 +1108,9 @@ Apply is in "Stage 2".
   answers 404 for a repository that doesn't exist, so none is made); Read `GET`s the
   repository; Delete writes nothing. `issue_creation_policy` (optional, `all` or
   `collaborators_only`) is only in GraphQL: where it is managed, Read asks for it with a query of
-  its own, and a change is one `updateRepository` after the `PATCH`. GitHub shows merge settings only to a token with the
+  its own, and a change is one `updateRepository` after the `PATCH`. `topics` (optional, a set) is all
+  of the repository's topics: read from the repository, and changed after the `PATCH` with a `PUT` of
+  the whole list, GitHub's only call for them (change `repository-topics`). GitHub shows merge settings only to a token with the
   contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
   state's value: Plan can't see a change made by hand. An optional setting the state doesn't record
   isn't read: either none is configured, and the repository keeps its own, or Apply is about to set
@@ -1127,7 +1129,7 @@ Apply is in "Stage 2".
   only at creation; OpenTofu plans every configured value, so the change is recorded, not
   written). Delete writes nothing, and a 404 fails the read and keeps the state: a repository is
   never deleted or re-created (design.md of the change, Decision 1). Import by `<name>`. Topics
-  are left out: GitHub sets them only with a `PUT` of the whole list (spec `object-writes`).
+  are a setting (`github_repository_settings`).
 - **Import** (change `github-provider-import`): `github_label` by `<repository>/<name>` (split at
   the first `/`; a malformed id fails before any request), `github_repository_settings` by
   `<repository>`. An import reads the object as Read does and writes nothing; a label that
@@ -1205,7 +1207,8 @@ Apply is in "Stage 2".
   linked repositories and the mutations `updateIssueType`, `updateProjectV2`,
   `updateProjectV2Field`, `updateProjectV2View`, `deleteProjectV2View`,
   `linkProjectV2ToRepository` and `unlinkProjectV2FromRepository` only). After every test,
-  the fake must have got no `PUT` but a ruleset's update and no write naming more than one label.
+  the fake must have got no `PUT` but of one ruleset or one repository's topics, and no write
+  naming more than one label.
 
 ## Object writes (spec: `object-writes`)
 
@@ -1214,7 +1217,8 @@ policy or a whole object, since that drops whatever someone or something else ad
 was read. A real need for a whole-object write is a change of its own that amends the spec. Allowed
 are an organization policy, one rule per object, which has no call for a part of it, and the
 options of a GitHub Project's Status field, which have no call for one option (each that stays is
-named by its ID).
+named by its ID). To the GitHub API only two `PUT`s are allowed, for which GitHub has no call for a
+part: one ruleset by its ID, and one repository's topics, whose whole list the configuration holds.
 Four checks hold the rule:
 
 - **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under
@@ -1240,7 +1244,8 @@ Four checks hold the rule:
 - **The stand-in `gcloud`** (`internal/testsupport/fakecli`): a `gcloud` call with
   `set-iam-policy` is refused before any scripted answer (exit `RefusedExit`, 98,
   `Call.Refused`, stderr naming `object-writes`), so a verb built at run time fails in every
-  suite. The fake GitHub API serves no `PUT` route, and the provider's tests fail on any `PUT` it gets.
+  suite. The fake GitHub API serves no `PUT` route but a repository's topics, and the provider's tests
+  fail on any `PUT` it gets but that and one ruleset's.
 
 Per-item `gcloud` commands (`add-`/`remove-iam-policy-binding`) read the policy and write it back
 with its etag: they change one binding and fail on a concurrent change rather than dropping it.

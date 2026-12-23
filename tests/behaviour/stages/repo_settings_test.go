@@ -191,3 +191,13 @@ func TestEveryRepositoryTakesIssuesFromCollaboratorsOnly(t *testing.T) {
 		file:  "every-repo-issues-from-collaborators.tftest.hcl",
 	})
 }
+
+// Scenario: Only Loom's repositories have the topic loom
+func TestOnlyLoomsRepositoriesHaveTheTopicLoom(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Only Loom's repositories have the topic loom",
+		stage: "2-github",
+		file:  "loom-repos-have-the-topic.tftest.hcl",
+	})
+}
