@@ -14,6 +14,11 @@ context: |
 rules:
   proposal:
     - Name the spec requirements the change adds, modifies or removes
+    - Before choosing anything, read the list in docs/decisions/README.md and open the records whose
+      line fits the change. Write what follows from them into the proposal, specs and design in full,
+      so that the agent building the change needs no record
+    - A choice that goes against a record, or that a later change would have to make again, gets a new
+      record together with the proposal, never a task in tasks.md
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - Describe behaviour seen from outside (commands, workflows, files, API calls), not code structure
