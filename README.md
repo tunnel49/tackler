@@ -1,0 +1,6 @@
+# Tackler's settings for this organization
+
+This branch holds only settings, no code, and shares no history with `main`. Plan, Apply and App
+import read it. It has `main`'s protection: every change goes through an approved pull request.
+
+A change here starts no Plan. The next one uses it, and Apply refuses a plan that no longer matches.
