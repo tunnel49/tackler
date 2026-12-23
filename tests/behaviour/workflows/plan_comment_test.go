@@ -97,10 +97,10 @@ func TestAPlanTooLongForAComment(t *testing.T) {
 
 const planned = "0123456789abcdef0123456789abcdef01234567"
 
-// script is the shell of the one step of a plan.yaml job whose run: contains command.
-func script(t *testing.T, jobName, command string) string {
+// script is the shell of the one step of a workflow's job whose run: contains command.
+func script(t *testing.T, workflow, jobName, command string) string {
 	t.Helper()
-	text, lines := read(t, planWorkflow)
+	text, lines := read(t, workflow)
 	ss := steps(job(t, lines, jobName))
 	at := stepRunning(t, ss, command)
 	if at < 0 {
@@ -166,7 +166,7 @@ func summaryOf(t *testing.T, page string) string {
 		t.Fatal(err)
 	}
 	standIn(t, dir, "go", `cat page >> "$GITHUB_STEP_SUMMARY"`+"\n")
-	bash(t, dir, script(t, "plan", "stage plan-run"), "GITHUB_STEP_SUMMARY="+filepath.Join(dir, "summary"), "GITHUB_OUTPUT="+filepath.Join(dir, "output"))
+	bash(t, dir, script(t, planWorkflow, "plan", "stage plan-run"), "GITHUB_STEP_SUMMARY="+filepath.Join(dir, "summary"), "GITHUB_OUTPUT="+filepath.Join(dir, "output"))
 	head, rest, _ := strings.Cut(contents(t, filepath.Join(dir, "output")), "\n")
 	end, ok := strings.CutPrefix(head, "summary<<")
 	value, _, closed := strings.Cut(rest, "\n"+end+"\n")
@@ -193,7 +193,7 @@ comment) echo "$*" >> comments; for f; do :; done; cp "$f" body ;;
 *) exit 1 ;;
 esac
 `)
-	bash(t, dir, script(t, "comment", "gh pr comment"),
+	bash(t, dir, script(t, planWorkflow, "comment", "gh pr comment"),
 		"PRS="+prs, "RESULT="+result, "SUMMARY="+summary, "GITHUB_SHA="+planned, "GITHUB_REF_NAME=feat/x",
 		"GITHUB_SERVER_URL=https://github.example", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=9")
 	r := commented{list: contents(t, filepath.Join(dir, "list")), body: contents(t, filepath.Join(dir, "body"))}
