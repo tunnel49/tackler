@@ -270,7 +270,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 	}
 	due := dueKeys(handKeys, time.Now(), func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: GcloudEnvironment(env)})
-	})
+	}, stderr)
 	page.WriteString(handKeysSection(due))
 	page.WriteString(toApply(apply, left, due, id.String(), tree, cfg))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {

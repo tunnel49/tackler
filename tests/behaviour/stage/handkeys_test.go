@@ -3,6 +3,7 @@
 package behaviour_test
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -30,12 +31,27 @@ func versions(a fakecli.Answer) []fakecli.Rule {
 	return []fakecli.Rule{fakecli.Prefix(a, "gcloud", "secrets", "versions", "list", "temporal-admin-key", "--project="+seed)}
 }
 
+// versionList answers as gcloud does, for versions given as a state and a time in turn. Only JSON
+// gives the times whole: gcloud's other formats leave the time zone out.
+func versionList(stateAndTime ...string) []fakecli.Rule {
+	var list []map[string]string
+	for i := 0; i < len(stateAndTime); i += 2 {
+		list = append(list, map[string]string{"state": stateAndTime[i], "createTime": stateAndTime[i+1]})
+	}
+	out, err := json.Marshal(list)
+	if err != nil {
+		panic(err)
+	}
+	return []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: string(out) + "\n"},
+		"gcloud", "secrets", "versions", "list", "temporal-admin-key", "--project="+seed, "--format=json(state,createTime)")}
+}
+
 // noValue is a secret whose only version is disabled.
-var noValue = versions(fakecli.Answer{Stdout: "DISABLED\t2026-01-01T00:00:00.000000Z\n"})
+var noValue = versionList("DISABLED", "2026-01-01T00:00:00.000000Z")
 
 func madeDaysAgo(days int) []fakecli.Rule {
-	made := time.Now().UTC().AddDate(0, 0, -days).Format("2006-01-02T15:04:05.000000Z")
-	return versions(fakecli.Answer{Stdout: "ENABLED\t" + made + "\nENABLED\t2020-01-01T00:00:00Z\n"})
+	return versionList("ENABLED", time.Now().UTC().AddDate(0, 0, -days).Format("2006-01-02T15:04:05.000000Z"),
+		"ENABLED", "2020-01-01T00:00:00Z")
 }
 
 func wantNoValueRead(t *testing.T, res inproc.Result) {
@@ -109,11 +125,39 @@ func TestAnotherStageGoesOnWithoutTheKey(t *testing.T) {
 	}
 }
 
+// wantOnlyALine checks that the run page has one line that says why the key couldn't be looked
+// for, without gcloud's message or the steps, and that the log has the message.
+func wantOnlyALine(t *testing.T, res inproc.Result, why, message string) {
+	t.Helper()
+	textInOrder(t, res.Summary, "Whether "+keyTitle+" has to be made or renewed can't be told ("+why+")")
+	for _, no := range []string{keysSection, keyStep, message} {
+		if strings.Contains(res.Summary, no) {
+			t.Errorf("the run page holds %q:\n%s", no, res.Summary)
+		}
+	}
+	mentions(t, res.Stderr, message)
+}
+
 // Scenario: The versions can't be listed
 func TestTheVersionsCantBeListed(t *testing.T) {
-	res := startRun(t, planRun{files: described, answers: versions(fakecli.Answer{Stderr: "ERROR: (gcloud.secrets.versions.list) PERMISSION_DENIED: example-refusal\n", Exit: 1})})
+	refused := versions(fakecli.Answer{Stderr: "ERROR: (gcloud.secrets.versions.list) PERMISSION_DENIED: example-refusal\n", Exit: 1})
+	t.Run("Plan", func(t *testing.T) {
+		res := startRun(t, planRun{files: described, answers: refused})
+		succeeded(t, res)
+		wantOnlyALine(t, res, "PERMISSION_DENIED", "PERMISSION_DENIED: example-refusal")
+	})
+	t.Run("Apply", func(t *testing.T) {
+		res := startApply(t, apply{files: described, answers: refused})
+		wantApplied(t, res)
+		wantOnlyALine(t, res, "PERMISSION_DENIED", "PERMISSION_DENIED: example-refusal")
+	})
+}
+
+// Scenario: The list can't be read
+func TestTheListCantBeRead(t *testing.T) {
+	res := startRun(t, planRun{files: described, answers: versions(fakecli.Answer{Stdout: "example-text\n"})})
 	succeeded(t, res)
-	textInOrder(t, res.Summary, keysSection, keyTitle, "PERMISSION_DENIED: example-refusal")
+	wantOnlyALine(t, res, "gcloud's list can't be read", "invalid character")
 }
 
 // Scenario: Apply stops on a missing key

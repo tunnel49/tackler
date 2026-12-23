@@ -410,7 +410,7 @@ project, `{versions}` the console's page where a value is added.
 - **Plan** lists each secret's versions with gcloud and reads no value. A key without an enabled version, or
   within 30 days of its lifetime, is shown on the run page with its steps, and so in the pull request's comment. A plan that
   needs a missing key keeps its plan ID, with a line to make the key first. A secret that doesn't exist yet
-  is passed over; any other refusal is shown and stops nothing.
+  is passed over. When a run can't tell, one line says so, gcloud's message is in the log, and nothing stops.
 - **Apply** shows the steps when it stops because it can't read the key, and after a stage is applied it
   shows the keys that are still missing.
 - **The lifetime is counted** from when the version was added: Google doesn't know when another service's key expires.
