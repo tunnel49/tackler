@@ -494,6 +494,14 @@ Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and 
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
 inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
+A second job, `comment`, keeps one comment with a branch's plan on its open pull request: the run
+page's text and plan ID, or that the Plan failed. It is shell and the runner's `gh`, checks out
+nothing, and its token alone may write to pull requests. It comments only when the planned commit is
+still the pull request's newest, so an older run never replaces a newer plan. A Plan that finished
+before the pull request was opened comments nowhere; the next push does, or the job run again.
+`gh` edits the last comment `github-actions[bot]` wrote there, so no other workflow may comment on
+pull requests with the job's own token.
+
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
