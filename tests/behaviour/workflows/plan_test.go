@@ -5,6 +5,7 @@
 package workflows_test
 
 import (
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -198,12 +199,6 @@ func TestTheWorkflowSignsInOnceAsThePlanEnvironment(t *testing.T) {
 		if !pinned.MatchString(uses) {
 			t.Errorf("line %d: %s is not pinned by commit hash", s.start, uses)
 		}
-		if v, ok := s.with("workload_identity_provider"); !ok || v != "${{ vars.GCP_WIF_PROVIDER }}" {
-			t.Errorf("line %d: workload_identity_provider is %q (set %v), want ${{ vars.GCP_WIF_PROVIDER }}", s.start, v, ok)
-		}
-		if v, ok := s.with("project_id"); !ok || v != "${{ vars.GCP_SEED_PROJECT }}" {
-			t.Errorf("line %d: project_id is %q (set %v), want ${{ vars.GCP_SEED_PROJECT }} (the sign-in names a project, so it doesn't warn)", s.start, v, ok)
-		}
 		for _, l := range s.lines {
 			if l.key == "service_account" {
 				t.Errorf("line %d: the sign-in names a service account", l.n)
@@ -284,58 +279,59 @@ func TestTheWorkflowRestoresNoCache(t *testing.T) {
 	}
 }
 
-// --- Requirement: The Plan workflow names the key ring, not the keys
-// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/plan-run/spec.md) ---
-
-// keyRingOnly checks "<workflow>'s workflow passes the key ring only": the step that runs
-// command sets KEYRING from vars.GCP_KMS_KEYRING, and the file names no state key.
-func keyRingOnly(t *testing.T, workflow, command string) {
-	t.Helper()
-	text, lines := read(t, workflow)
-	ss := steps(lines)
-	at := stepRunning(t, ss, command)
-	if at >= 0 {
-		if v, ok := ss[at].block("env", "KEYRING"); !ok || expr(v) != "${{ vars.GCP_KMS_KEYRING }}" {
-			t.Errorf("the step that runs %s sets KEYRING to %q (set %v), want ${{ vars.GCP_KMS_KEYRING }}", command, v, ok)
-		}
-	}
-	for _, s := range []string{"STATE_KEY", "GCP_STATE_KEY"} {
-		for i, l := range strings.Split(text, "\n") {
-			if strings.Contains(l, s) {
-				t.Errorf("%s line %d contains %s: %q", workflow, i+1, s, l)
-			}
-		}
-	}
-}
-
-// Scenario: The workflow passes the key ring only
-func TestTheWorkflowPassesTheKeyRingOnly(t *testing.T) {
-	keyRingOnly(t, planWorkflow, "stage plan-run")
-}
-
-// --- Requirement: The Plan workflow passes the bootstrap's settings
+// --- Requirement: The Plan workflow takes its settings from the checked-out code
 // (openspec/specs/plan-run/spec.md) ---
 
-// Scenario: The workflow passes the settings the bootstrap printed
-func TestTheWorkflowPassesTheSettingsTheBootstrapPrinted(t *testing.T) {
-	_, lines := read(t, planWorkflow)
-	ss := steps(lines)
-	if at := planRunStep(t, ss); at >= 0 {
-		for setting, want := range map[string]string{
-			"SEED_PROJECT":        "${{ vars.GCP_SEED_PROJECT }}",
-			"SEED_PROJECT_NUMBER": "${{ vars.GCP_SEED_PROJECT_NUMBER }}",
-			"STATE_BUCKET":        "${{ vars.GCP_STATE_BUCKET }}",
-			"KEYRING":             "${{ vars.GCP_KMS_KEYRING }}",
-			"ORG_ID":              "${{ vars.GCP_ORG_ID }}",
-			"BILLING_ACCOUNT":     "${{ vars.GCP_BILLING_ACCOUNT }}",
-			"ALERT_EMAIL":         "${{ vars.GCP_ALERT_EMAIL }}",
-		} {
-			if v, ok := ss[at].block("env", setting); !ok || expr(v) != want {
-				t.Errorf("the step that runs stage plan-run sets %s to %q (set %v), want %s", setting, v, ok, want)
-			}
+// readSettings is the step that hands the later steps the settings the bootstrap run printed.
+const readSettings = `cat config/gcp/bootstrap.env >> "$GITHUB_ENV"`
+
+// settingsFromTheCheckout checks that a workflow's job takes the bootstrap's settings from the
+// checked-out file only: read once, after the checkout and before the sign-in, which uses them;
+// set nowhere else; and no repository variable read but those in vars, each on the step that
+// runs command.
+func settingsFromTheCheckout(t *testing.T, workflow, jobName, command string, vars map[string]string) {
+	t.Helper()
+	text, lines := read(t, workflow)
+	ss := steps(job(t, lines, jobName))
+	reads, signIn := stepRunning(t, ss, readSettings), stepUsing(t, ss, "google-github-actions/auth@")
+	at := stepRunning(t, ss, command)
+	if reads < 0 || signIn < 0 || at < 0 {
+		t.FailNow()
+	}
+	if run, _ := ss[reads].field("run"); run != readSettings {
+		t.Errorf("line %d: the step that reads the settings runs %q, want only %q", ss[reads].start, run, readSettings)
+	}
+	if checkout := stepUsing(t, ss, "actions/checkout@"); !(checkout < reads && reads < signIn && signIn < at) {
+		t.Errorf("order: checkout %d, settings %d, sign-in %d, %s %d", checkout, reads, signIn, command, at)
+	}
+	for name, want := range map[string]string{"workload_identity_provider": "${{ env.WIF_PROVIDER }}", "project_id": "${{ env.SEED_PROJECT }}"} {
+		if v, _ := ss[signIn].with(name); expr(v) != want {
+			t.Errorf("the sign-in's %s is %q, want %s", name, v, want)
 		}
 	}
+	for _, l := range lines {
+		switch l.key {
+		case "WIF_PROVIDER", "SEED_PROJECT", "SEED_PROJECT_NUMBER", "STATE_BUCKET", "KEYRING", "ORG_ID", "BILLING_ACCOUNT":
+			t.Errorf("line %d sets %s, which only config/gcp/bootstrap.env may", l.n, l.key)
+		}
+	}
+	if got := fromVars(ss[at]); !maps.Equal(got, vars) {
+		t.Errorf("the step that runs %s sets %v from repository variables, want %v", command, got, vars)
+	}
+	if n := strings.Count(text, "vars."); n != len(vars) {
+		t.Errorf("%s reads %d repository variables, want %d", workflow, n, len(vars))
+	}
+}
+
+// alertEmail is the one setting that stays a repository variable: an address, kept out of the
+// repository.
+var alertEmail = map[string]string{"ALERT_EMAIL": "${{ vars.GCP_ALERT_EMAIL }}"}
+
+// Scenario: Plan's settings come from the checked-out code
+func TestPlansSettingsComeFromTheCheckedOutCode(t *testing.T) {
+	settingsFromTheCheckout(t, planWorkflow, "plan", "stage plan-run", alertEmail)
 	// The runner sets these itself; neither an env: key nor a line written to $GITHUB_ENV may.
+	_, lines := read(t, planWorkflow)
 	for _, l := range lines {
 		for _, name := range []string{"GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID", "GITHUB_REPOSITORY_OWNER"} {
 			if l.key == name || strings.Contains(l.text, name+"=") {

@@ -254,8 +254,8 @@ func (r *newRun) run() error {
 		return err
 	}
 	fmt.Fprintln(r.stdout, "\nState moved into "+r.where(stage0)+".")
-	r.printVariables()
-	fmt.Fprintln(r.stdout, "\nNext: set the variables above, then run Setup · Plan for stage 0 (docs/bootstrap.md).")
+	r.printSettings()
+	fmt.Fprintln(r.stdout, "\nNext: commit the settings above, then run Setup · Plan for stage 0 (docs/bootstrap.md).")
 	return nil
 }
 
@@ -347,7 +347,7 @@ func (r *newRun) finished() error {
 		return err
 	}
 	fmt.Fprintln(r.stdout, "Already set up: "+strings.TrimSpace(string(done))+" ("+r.path("done")+"). Nothing to do.")
-	r.printVariables()
+	r.printSettings()
 	return nil
 }
 
@@ -578,7 +578,7 @@ func (r *newRun) preview(local, inBucket bool) error {
 		fmt.Fprintln(r.stdout, "  "+r.where(st)+", encrypted with the key "+
 			StateKeyPath(r.s.Project, r.names, st)+" (labelled tackler-role=state-"+st+").")
 	}
-	r.printVariables()
+	r.printSettings()
 	fmt.Fprintln(r.stdout, "\nRun it again without PLAN=1 to apply.")
 	return nil
 }
@@ -680,22 +680,25 @@ func (r *newRun) printNames() {
 	fmt.Fprintf(r.stdout, "  %-24s %s\n\n", "state bucket", n.Bucket)
 }
 
-// Variables are the repository variables to set, in order (Decision 10).
+// SettingsFile is the committed file Plan, Apply and App import read their settings from.
+const SettingsFile = "config/gcp/bootstrap.env"
+
+// Variables are the settings in SettingsFile, in order (Decision 10).
 func Variables(s Settings, number string, n Names) [][2]string {
 	return [][2]string{
-		{"GCP_WIF_PROVIDER", "projects/" + number + "/locations/global/workloadIdentityPools/github/providers/tackler"},
-		{"GCP_SEED_PROJECT", s.Project},
-		{"GCP_STATE_BUCKET", n.Bucket},
-		{"GCP_KMS_KEYRING", KeyRingPath(s.Project, n.KeyRing)},
-		{"GCP_SEED_PROJECT_NUMBER", number},
-		{"GCP_ORG_ID", s.Org},
-		{"GCP_BILLING_ACCOUNT", s.Billing},
+		{"WIF_PROVIDER", "projects/" + number + "/locations/global/workloadIdentityPools/github/providers/tackler"},
+		{"SEED_PROJECT", s.Project},
+		{"SEED_PROJECT_NUMBER", number},
+		{"STATE_BUCKET", n.Bucket},
+		{"KEYRING", KeyRingPath(s.Project, n.KeyRing)},
+		{"ORG_ID", s.Org},
+		{"BILLING_ACCOUNT", s.Billing},
 	}
 }
 
-func (r *newRun) printVariables() {
-	fmt.Fprintln(r.stdout, "\nRepository variables. In GitHub: "+r.s.Repo+" → Settings → Secrets and variables → Actions → Variables, once for each line (none is secret):")
+func (r *newRun) printSettings() {
+	fmt.Fprintln(r.stdout, "\nSettings (none is secret). Commit exactly these lines to "+r.s.Repo+" as "+SettingsFile+":")
 	for _, v := range Variables(r.s.Settings, r.number, r.names) {
-		fmt.Fprintf(r.stdout, "  %s %s\n", v[0], v[1])
+		fmt.Fprintf(r.stdout, "%s=%s\n", v[0], v[1])
 	}
 }

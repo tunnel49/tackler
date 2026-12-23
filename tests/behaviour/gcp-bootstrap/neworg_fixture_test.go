@@ -870,41 +870,19 @@ func readsLocalState(c fakecli.Call) bool {
 	return false
 }
 
-// wantVariables checks that the output gives each repository variable its value, on a line.
-func wantVariables(t *testing.T, res inproc.Result, project string, n names) {
+// wantSettings checks that the output holds the settings file, its lines one after the other.
+func wantSettings(t *testing.T, res inproc.Result, project string, n names) {
 	t.Helper()
-	want := [][2]string{
-		{"GCP_WIF_PROVIDER", "projects/" + newNumber + "/locations/global/workloadIdentityPools/github/providers/tackler"},
-		{"GCP_SEED_PROJECT", project},
-		{"GCP_SEED_PROJECT_NUMBER", newNumber},
-		{"GCP_STATE_BUCKET", n.bucket},
-		{"GCP_KMS_KEYRING", "projects/" + project + "/locations/" + location + "/keyRings/" + n.ring},
-		{"GCP_ORG_ID", orgID},
-		{"GCP_BILLING_ACCOUNT", billing},
+	want := "\nWIF_PROVIDER=projects/" + newNumber + "/locations/global/workloadIdentityPools/github/providers/tackler\n" +
+		"SEED_PROJECT=" + project + "\n" +
+		"SEED_PROJECT_NUMBER=" + newNumber + "\n" +
+		"STATE_BUCKET=" + n.bucket + "\n" +
+		"KEYRING=projects/" + project + "/locations/" + location + "/keyRings/" + n.ring + "\n" +
+		"ORG_ID=" + orgID + "\n" +
+		"BILLING_ACCOUNT=" + billing + "\n"
+	if !strings.Contains(res.Stdout, want) {
+		t.Errorf("the output doesn't hold the settings file:%s\nstdout:\n%s", want, res.Stdout)
 	}
-	for _, w := range want {
-		if !variableLine(output(res), w[0], w[1]) {
-			t.Errorf("output doesn't give %s as %s\nstdout:\n%s", w[0], w[1], res.Stdout)
-		}
-	}
-}
-
-// variableLine reports whether a line of out holds the name and then the value, as words.
-func variableLine(out, name, value string) bool {
-	for _, l := range strings.Split(out, "\n") {
-		words := strings.Fields(strings.NewReplacer("=", " ", ": ", " ").Replace(l))
-		for i, w := range words {
-			if strings.TrimSuffix(w, ":") != name {
-				continue
-			}
-			for _, g := range words[i+1:] {
-				if g == value {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }
 
 // sha is the hex SHA-256 of data.

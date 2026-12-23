@@ -161,8 +161,8 @@ func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
 	}})
 	exitNonZero(t, failed.Result)
 	mentions(t, failed.Result, "2-github")
-	if out := output(failed.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
-		t.Errorf("the run gave the repository variables, as if the organization were set up, though reading back the state of 2-github failed:\n%s", out)
+	if out := output(failed.Result); strings.Contains(out, "STATE_BUCKET=") {
+		t.Errorf("the run gave the settings, as if the organization were set up, though reading back the state of 2-github failed:\n%s", out)
 	}
 }
 
@@ -175,7 +175,7 @@ func TestNewOrgRunChecksEachStartedStateHoldsNoResource(t *testing.T) {
 	}})
 	exitZero(t, empty.Result)
 	n := planNames(t, empty)
-	wantVariables(t, empty.Result, newSeed, n)
+	wantSettings(t, empty.Result, newSeed, n)
 
 	// Read back, the state of 2-project-factory lists a resource: the run stops naming 2-project-factory and
 	// doesn't say the organization is set up.
@@ -185,8 +185,8 @@ func TestNewOrgRunChecksEachStartedStateHoldsNoResource(t *testing.T) {
 	}})
 	exitNonZero(t, held.Result)
 	mentions(t, held.Result, "2-project-factory")
-	if out := output(held.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
-		t.Errorf("the run gave the repository variables, as if the organization were set up, though the state of 2-project-factory holds a resource:\n%s", out)
+	if out := output(held.Result); strings.Contains(out, "STATE_BUCKET=") {
+		t.Errorf("the run gave the settings, as if the organization were set up, though the state of 2-project-factory holds a resource:\n%s", out)
 	}
 	onlyReads(t, held)
 }
@@ -305,7 +305,7 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	for _, c := range calls {
 		planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, "2-github"))
 	}
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	goneLocal(t, res.home)
 }
 
@@ -380,16 +380,16 @@ func TestStageStateThatCantBeLookedUpIsNotCreated(t *testing.T) {
 			t.Errorf("a tofu call with the backend of 2-project-factory, whose state couldn't be looked up: %s", c.Line())
 		}
 	}
-	if out := output(res.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
-		t.Errorf("the run gave the repository variables, as if the organization were set up, though looking up the state of 2-project-factory failed:\n%s", out)
+	if out := output(res.Result); strings.Contains(out, "STATE_BUCKET=") {
+		t.Errorf("the run gave the settings, as if the organization were set up, though looking up the state of 2-project-factory failed:\n%s", out)
 	}
 }
 
 // Scenario: A failed creation is picked up
 func TestFailedStageStateCreationIsPickedUp(t *testing.T) {
 	n, stopped := stopStartingWorkloads(t)
-	if out := output(stopped.Result); strings.Contains(out, "GCP_STATE_BUCKET") {
-		t.Errorf("the run gave the repository variables, as if the organization were set up, though creating the state of 2-github failed:\n%s", out)
+	if out := output(stopped.Result); strings.Contains(out, "STATE_BUCKET=") {
+		t.Errorf("the run gave the settings, as if the organization were set up, though creating the state of 2-github failed:\n%s", out)
 	}
 
 	// The run made again finds what the first one left: the state of 2-project-factory if it started it
@@ -426,7 +426,7 @@ func TestFailedStageStateCreationIsPickedUp(t *testing.T) {
 	} else if _, w := stateCalls(res, stateBucket("2-project-factory"), "2-project-factory"); !w {
 		t.Errorf("the state of 2-project-factory was started by neither run")
 	}
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	goneLocal(t, res.home)
 }
 

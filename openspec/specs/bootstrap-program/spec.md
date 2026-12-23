@@ -87,12 +87,12 @@ chosen at random by its first preview or run on a seed project and kept for ever
 ### Requirement: The new-organization preview shows the run and changes nothing
 With `PLAN=1`, the new-organization run SHALL print the names, the plan of the whole of
 stage 0, the place (a bucket not made yet by its label) and key the state will move to, the stages whose state a run would
-start, and the repository variables. It SHALL apply nothing, move no state, start no stage's
+start, and the settings to commit. It SHALL apply nothing, move no state, start no stage's
 state, make no changing `gcloud` call and leave no local state.
 
 #### Scenario: The preview shows the plan and applies nothing
 - **WHEN** the new-organization run starts with `PLAN=1` against a new organization
-- **THEN** it prints the plan of the whole of stage 0, limited to no address, the place `0-org-setup/` in the bucket labelled `tackler-role=iac-org-state` and the key labelled `tackler-role=state-0-org-setup` the state will move to, and the repository variables
+- **THEN** it prints the plan of the whole of stage 0, limited to no address, the place `0-org-setup/` in the bucket labelled `tackler-role=iac-org-state` and the key labelled `tackler-role=state-0-org-setup` the state will move to, and the settings to commit
 - **AND** it exits 0, runs no `tofu apply` and no state migration, makes no `gcloud` call that changes anything, and leaves no local state
 
 #### Scenario: The preview names the states a run would start
@@ -144,7 +144,7 @@ continue from where it stopped. It SHALL never overwrite a state already in the 
 
 #### Scenario: A run stopped after the apply is picked up
 - **WHEN** the new-organization run runs again after a run that applied stage 0 and stopped before the state moved
-- **THEN** it does not refuse the objects that run created, plans and applies the whole of stage 0 from the kept local state, moves the state into the bucket and prints the repository variables
+- **THEN** it does not refuse the objects that run created, plans and applies the whole of stage 0 from the kept local state, moves the state into the bucket and prints the settings to commit
 
 #### Scenario: The preview of a stopped run shows what is left
 - **WHEN** the new-organization run starts with `PLAN=1` after a run that applied stage 0 and stopped before the state moved
@@ -152,26 +152,30 @@ continue from where it stopped. It SHALL never overwrite a state already in the 
 
 #### Scenario: A state already in the bucket is never overwritten
 - **WHEN** the new-organization run runs again after a run that moved the state into the bucket but stopped before removing the local state
-- **THEN** it applies nothing and moves no state, reads the state in the bucket with the state key alone, removes the local state and passphrase and prints the repository variables
+- **THEN** it applies nothing and moves no state, reads the state in the bucket with the state key alone, removes the local state and passphrase and prints the settings to commit
 
 #### Scenario: A finished run changes nothing
 - **WHEN** the new-organization run runs again, with `PLAN=1` or without, after a run that finished
-- **THEN** it says the organization is set up, prints the repository variables, exits 0 and makes no `tofu` call and no changing `gcloud` call
+- **THEN** it says the organization is set up, prints the settings to commit, exits 0 and makes no `tofu` call and no changing `gcloud` call
 
 #### Scenario: A local state without its passphrase stops it
 - **WHEN** the new-organization run runs again where the kept local state exists but its passphrase does not
 - **THEN** it exits non-zero naming the missing passphrase, and makes no `tofu` call and changes nothing
 
-### Requirement: The new-organization run prints the repository variables
-At the end of a run that finished, and of a preview, the new-organization run SHALL print each
-repository variable to set, with its value: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`,
-`GCP_SEED_PROJECT_NUMBER`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`, `GCP_ORG_ID` and
-`GCP_BILLING_ACCOUNT`. It SHALL print no secret.
+### Requirement: The new-organization run prints the settings to commit
+At the end of a run that finished, and of a preview, the new-organization run SHALL print the whole
+content of `config/gcp/bootstrap.env`, one `<NAME>=<value>` per line: `WIF_PROVIDER`, `SEED_PROJECT`, `SEED_PROJECT_NUMBER`, `STATE_BUCKET`, `KEYRING`, `ORG_ID` and `BILLING_ACCOUNT`, in that order. It SHALL print no
+secret.
 
-#### Scenario: The variables match what was created
+#### Scenario: The settings match what was created
 - **WHEN** the new-organization run finishes on a new organization whose seed project `t49-abc123` has the number `123456789012`
-- **THEN** it prints `GCP_WIF_PROVIDER` as `projects/123456789012/locations/global/workloadIdentityPools/github/providers/tackler`, `GCP_SEED_PROJECT` as `t49-abc123`, `GCP_SEED_PROJECT_NUMBER` as `123456789012`, `GCP_STATE_BUCKET` as the bucket's name, `GCP_KMS_KEYRING` as `projects/t49-abc123/locations/europe-north1/keyRings/<ring>`, `GCP_ORG_ID` as `ORG` and `GCP_BILLING_ACCOUNT` as `BILLING`
+- **THEN** it prints, one line after the other, `WIF_PROVIDER=projects/123456789012/locations/global/workloadIdentityPools/github/providers/tackler`, `SEED_PROJECT=t49-abc123`, `SEED_PROJECT_NUMBER=123456789012`, `STATE_BUCKET=` and the bucket's name, `KEYRING=projects/t49-abc123/locations/europe-north1/keyRings/<ring>`, `ORG_ID=` and `ORG`, and `BILLING_ACCOUNT=` and `BILLING`
 - **AND** its output holds neither the passphrase nor an access token
+
+#### Scenario: The committed settings are the ones the run prints
+- **WHEN** the repository's `config/gcp/bootstrap.env` is read
+- **THEN** it sets exactly the names the run prints, in the same order, and nothing else
+- **AND** its `WIF_PROVIDER` is in the project with its `SEED_PROJECT_NUMBER`, and its `KEYRING` in its `SEED_PROJECT`
 
 ### Requirement: The new-organization run starts the other stages' states
 Before it says the organization is set up, the new-organization run SHALL make sure stages

@@ -108,9 +108,11 @@ func TestTheAppImportChecksTheOperatorFirst(t *testing.T) {
 	}(), "\n"), "./cmd/app-import"); n != 1 {
 		t.Errorf("the import runs %d times, want once", n)
 	}
-	if v, _ := ss[signIn].with("workload_identity_provider"); expr(v) != "${{ vars.GCP_WIF_PROVIDER }}" {
-		t.Errorf("sign-in provider %q", v)
-	}
+}
+
+// Scenario: The import's settings come from the checked-out code
+func TestTheImportsSettingsComeFromTheCheckedOutCode(t *testing.T) {
+	settingsFromTheCheckout(t, appImportWorkflow, "import", "./cmd/app-import", nil)
 }
 
 // Scenario: Imports started one after another all run

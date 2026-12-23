@@ -509,14 +509,14 @@ before the pull request was opened comments nowhere; the next push does, or the 
 `gh` edits the last comment `github-actions[bot]` wrote there, so no other workflow may comment on
 pull requests with the job's own token.
 
-- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
-  `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
+- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
   applied), all checked first; then the checkout's git tree is read, before any stage is used. No state key setting. The workflow also
-  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL` (repository variables
-  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_ALERT_EMAIL`, the last set
-  by a person, not printed by the bootstrap; `SEED_PROJECT`, `STATE_BUCKET`
-  from `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`); each stage gets those it declares, checked on
+  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT` and `ALERT_EMAIL`. All but the last come
+  from `config/gcp/bootstrap.env`, which holds what the bootstrap run printed: one step before the
+  sign-in hands it to the later ones through `GITHUB_ENV`, in Plan, Apply and App import alike, so a
+  plan ID's git tree covers it. `ALERT_EMAIL` is repository variable `GCP_ALERT_EMAIL`, set by a
+  person, since the repository is public; each stage gets those it declares, checked on
   reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
   none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`:
   the runner's own reach it.
@@ -677,9 +677,8 @@ The job `apply` `needs: cancel-plans` and then runs:
    **`plan-id open`** on it (see "Seal and plan ID").
 4. **The Google sign-in**, once, with the workload identity provider only.
 5. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
-   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
-   Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
-   `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
+   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same settings as
+   Plan (`config/gcp/bootstrap.env` and `ALERT_EMAIL`); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
@@ -1080,10 +1079,10 @@ read.
   (6). `PLAN=1` does the same reads, plans from the local state (none when the state is already in
   the bucket, since the run plans nothing then) and says what is left.
 - **Output:** names, tofu's own output, the destination (place and key labelled
-  `tackler-role=state-0-org-setup`), then the repository variables one per line, `  <NAME>
-  <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
-  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
-  No secret is printed. Plan and Apply also read `GCP_ALERT_EMAIL`, which a person sets.
+  `tackler-role=state-0-org-setup`), then the lines of `config/gcp/bootstrap.env` to commit, `<NAME>=<value>`:
+  `WIF_PROVIDER`, `SEED_PROJECT`, `SEED_PROJECT_NUMBER`, `STATE_BUCKET`, `KEYRING`, `ORG_ID`,
+  `BILLING_ACCOUNT`. No secret is printed. Plan and Apply also read the repository variable
+  `GCP_ALERT_EMAIL`, which a person sets.
 
 ## GitHub provider (spec: `github-provider`)
 

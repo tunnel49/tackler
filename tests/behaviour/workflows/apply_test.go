@@ -294,12 +294,13 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 	check := stepRunning(t, ss, "plan-id check-run")
 	download := stepUsing(t, ss, "actions/download-artifact")
 	open := stepRunning(t, ss, "plan-id open")
+	settings := stepRunning(t, ss, readSettings)
 	auth := stepUsing(t, ss, "google-github-actions/auth")
 	apply := stepRunning(t, ss, "stage apply")
-	order := []int{0, 1, operator, requeue, check, download, open, auth, apply}
+	order := []int{0, 1, operator, requeue, check, download, open, settings, auth, apply}
 	for i := 1; i < len(order); i++ {
 		if order[i] >= 0 && order[i-1] >= 0 && order[i] <= order[i-1] {
-			t.Errorf("the steps are not in order: checkout, toolchain, require-operator, requeue-plans, plan-id check-run, download-artifact, plan-id open, auth, stage apply (step indexes %v)", order)
+			t.Errorf("the steps are not in order: checkout, toolchain, require-operator, requeue-plans, plan-id check-run, download-artifact, plan-id open, the settings, auth, stage apply (step indexes %v)", order)
 			break
 		}
 	}
@@ -346,12 +347,6 @@ func TestApplysStepsRunInOrder(t *testing.T) {
 		uses, _ := s.field("uses")
 		if !pinnedAuth.MatchString(uses) {
 			t.Errorf("line %d: %s is not pinned by commit hash", s.start, uses)
-		}
-		if v, ok := s.with("workload_identity_provider"); !ok || expr(v) != "${{ vars.GCP_WIF_PROVIDER }}" {
-			t.Errorf("line %d: workload_identity_provider is %q (set %v), want ${{ vars.GCP_WIF_PROVIDER }}", s.start, v, ok)
-		}
-		if v, ok := s.with("project_id"); !ok || v != "${{ vars.GCP_SEED_PROJECT }}" {
-			t.Errorf("line %d: project_id is %q (set %v), want ${{ vars.GCP_SEED_PROJECT }} (the sign-in names a project, so it doesn't warn)", s.start, v, ok)
 		}
 		for _, l := range s.lines {
 			if l.key == "service_account" {
@@ -496,49 +491,21 @@ func fromVars(s step) map[string]string {
 	return out
 }
 
-// Scenario: Apply gets the same inputs as Plan
-func TestApplyGetsTheSameInputsAsPlan(t *testing.T) {
-	_, apply := read(t, applyWorkflow)
-	_, plan := read(t, planWorkflow)
-	as, ps := steps(apply), steps(plan)
-	a := stepRunning(t, as, "stage apply")
-	p := stepRunning(t, ps, "stage plan-run")
-	if a < 0 || p < 0 {
-		t.FailNow()
-	}
-	got, want := fromVars(as[a]), fromVars(ps[p])
-	if len(want) == 0 {
-		t.Fatalf("the step that runs stage plan-run sets nothing from repository variables")
-	}
-	// From change plan-finds-keys-by-label, Plan sets KEYRING too (Decision 7); either way
-	// Apply's comes from vars.GCP_KMS_KEYRING.
-	if v, ok := want["KEYRING"]; ok && v != "${{ vars.GCP_KMS_KEYRING }}" {
-		t.Errorf("Plan sets KEYRING from %q, want ${{ vars.GCP_KMS_KEYRING }}", v)
-	}
-	want["KEYRING"] = "${{ vars.GCP_KMS_KEYRING }}"
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("Apply's %s is %q, want %q as in Plan", k, got[k], v)
-		}
-	}
-	for k, v := range got {
-		if _, ok := want[k]; !ok {
-			t.Errorf("Apply sets %s from %q, which Plan does not set", k, v)
-		}
-	}
-	for _, l := range as[a].lines {
-		if strings.Contains(l.text, "github.token") {
-			t.Errorf("line %d: the step that runs stage apply gets github.token: %q", l.n, l.text)
-		}
-	}
-}
+// --- Requirement: The Apply workflow takes its settings from the checked-out code
+// (openspec/specs/stage-apply/spec.md) ---
 
-// --- Requirement: The Apply workflow names the key ring, not the keys
-// (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-apply/spec.md) ---
-
-// Scenario: Apply's workflow passes the key ring only
-func TestApplysWorkflowPassesTheKeyRingOnly(t *testing.T) {
-	keyRingOnly(t, applyWorkflow, "stage apply")
+// Scenario: Apply's settings come from the checked-out code
+func TestApplysSettingsComeFromTheCheckedOutCode(t *testing.T) {
+	settingsFromTheCheckout(t, applyWorkflow, "apply", "stage apply", alertEmail)
+	_, lines := read(t, applyWorkflow)
+	ss := steps(lines)
+	if a := stepRunning(t, ss, "stage apply"); a >= 0 {
+		for _, l := range ss[a].lines {
+			if strings.Contains(l.text, "github.token") {
+				t.Errorf("line %d: the step that runs stage apply gets github.token: %q", l.n, l.text)
+			}
+		}
+	}
 }
 
 // --- Requirement: Apply installs Tackler's provider from the checked-out code

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/bootstrap"
 	"github.com/tunnel49/tackler/internal/stage"
 	"github.com/tunnel49/tackler/internal/testsupport/fakecli"
 )
@@ -214,7 +215,7 @@ func TestNewOrgPreviewShowsPlanAndAppliesNothing(t *testing.T) {
 		t.Errorf("the plan isn't of the whole stage: %s", plan.Line())
 	}
 	mentions(t, res.Result, planMarker, "0-org-setup/", "tackler-role=iac-org-state", "tackler-role=state-0-org-setup")
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	noApplyNoMove(t, res)
 	changesNothing(t, res.Result)
 	onlyReads(t, res)
@@ -558,7 +559,7 @@ func TestRunStoppedAfterApplyIsPickedUp(t *testing.T) {
 	if _, mi := firstCall(res, isMove); mi < 0 {
 		t.Errorf("the state was not moved")
 	}
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	goneLocal(t, res.home)
 }
 
@@ -628,7 +629,7 @@ func TestStateInBucketIsNeverOverwritten(t *testing.T) {
 		t.Errorf("the state in the bucket was not read with the state key alone")
 	}
 	goneLocal(t, res.home)
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 }
 
 // Scenario: A finished run changes nothing
@@ -645,7 +646,7 @@ func TestFinishedRunChangesNothing(t *testing.T) {
 			res := runNew(t, newOrg{home: done.home, preview: preview, found: fromMain, bucket: alreadyInBucket})
 			exitZero(t, res.Result)
 			mentionsFold(t, res.Result, "set up")
-			wantVariables(t, res.Result, newSeed, n)
+			wantSettings(t, res.Result, newSeed, n)
 			noTofu(t, res)
 			changesNothing(t, res.Result)
 			onlyReads(t, res)
@@ -673,14 +674,14 @@ func TestLocalStateWithoutPassphraseStops(t *testing.T) {
 	}
 }
 
-// Requirement: The new-organization run prints the repository variables.
+// Requirement: The new-organization run prints the settings to commit.
 
-// Scenario: The variables match what was created
-func TestVariablesMatchWhatWasCreated(t *testing.T) {
+// Scenario: The settings match what was created
+func TestTheSettingsMatchWhatWasCreated(t *testing.T) {
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
-	wantVariables(t, res.Result, newSeed, n)
+	wantSettings(t, res.Result, newSeed, n)
 	apply, _ := firstCall(res, isApply)
 	if pass := encryptionOf(t, apply).passphrase(); pass == "" {
 		t.Errorf("no passphrase given to the apply")
@@ -689,6 +690,34 @@ func TestVariablesMatchWhatWasCreated(t *testing.T) {
 	}
 	if strings.Contains(output(res.Result), accessToken) {
 		t.Errorf("the output holds the access token")
+	}
+}
+
+// Scenario: The committed settings are the ones the run prints
+func TestTheCommittedSettingsAreTheOnesTheRunPrints(t *testing.T) {
+	data, err := os.ReadFile("../../../config/gcp/bootstrap.env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	committed := map[string]string{}
+	var names []string
+	for _, l := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+		name, value, _ := strings.Cut(l, "=")
+		names, committed[name] = append(names, name), value
+	}
+	var printed []string
+	for _, v := range bootstrap.Variables(bootstrap.Settings{}, "", bootstrap.Names{}) {
+		printed = append(printed, v[0])
+	}
+	if !slices.Equal(names, printed) {
+		t.Fatalf("config/gcp/bootstrap.env sets %v, want %v", names, printed)
+	}
+	// The values that are made from others.
+	if got, want := committed["WIF_PROVIDER"], "projects/"+committed["SEED_PROJECT_NUMBER"]+"/locations/global/workloadIdentityPools/github/providers/tackler"; got != want {
+		t.Errorf("WIF_PROVIDER is %q, want %q", got, want)
+	}
+	if got, want := committed["KEYRING"], "projects/"+committed["SEED_PROJECT"]+"/locations/"; !strings.HasPrefix(got, want) {
+		t.Errorf("KEYRING is %q, want one in the seed project (%s…)", got, want)
 	}
 }
 

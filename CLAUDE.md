@@ -37,7 +37,7 @@ old implementation, which still owns the live state until the cut-over.
 config/              what to manage, as data: github/ (repos.yaml (exists), labels.yaml (exists),
                      projects.yaml (exists), rulesets.yaml (exists),
                      apps/<module>.json),
-                     gcp/ (org-setup/: stage 0's configuration as FAST's dataset files:
+                     gcp/ (bootstrap.env: what the bootstrap run printed; org-setup/: stage 0's configuration as FAST's dataset files:
                      cicd.yaml (approver_github_id), organization/.config.yaml (contacts,
                      groups, stages), organization/org-policies/<service>.yaml (the
                      organization policies), projects/core/iac-0.yaml (the seed project's
@@ -247,7 +247,7 @@ differences and the plan: tackler#153.
   `~/.tackler-bootstrap/<PROJECT>/`, applies the whole of stage 0 (`ALERT_EMAIL` among its settings, never printed), moves the
   state to stage 0's place (`state-place.json`; its bucket found by label) under stage 0's key,
   starts the empty states of `2-project-factory` and `2-github` at theirs (only if missing, never touched afterwards, each with its own stage's key),
-  prints the repository variables; a stopped run is
+  prints the lines of `config/gcp/bootstrap.env` to commit, which Plan, Apply and App import read; a stopped run is
   picked up by running it again), logic in `internal/bootstrap`;
   `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the setup page's string
   `<App name>:<one-time code>` → the App's private key as a new version of its Cloud KMS key, or for the sign-in App
