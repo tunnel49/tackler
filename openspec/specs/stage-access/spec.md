@@ -17,7 +17,7 @@ key, no secret.
 
 #### Scenario: The plan environment acts as each read-only identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the `plan` environment of the test repository may act as `iac-org-ro`, `iac-pf-ro` and `iac-github-ro`
+- **THEN** the `plan` environment of the test repository may act as `iac-org-ro`, `iac-pf-ro`, `iac-github-ro` and `iac-weave-ro`
 
 #### Scenario: The plan environment lists the keys and nothing more
 - **WHEN** stage 0 is planned with the test inputs
@@ -26,7 +26,7 @@ key, no secret.
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant other than those three, the key ring's `tacklerKeyLister` grant and the seed project's `tacklerBucketLister` grant names the `plan` environment
+- **THEN** no planned grant other than those four, the key ring's `tacklerKeyLister` grant and the seed project's `tacklerBucketLister` grant names the `plan` environment
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
@@ -38,7 +38,7 @@ environment.
 
 #### Scenario: Approved Apply runs act as every read-write identity
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** approved runs of the `apply` environment may act as `iac-org-rw`, `iac-pf-rw` and `iac-github-rw`, and as no read-only identity
+- **THEN** approved runs of the `apply` environment may act as `iac-org-rw`, `iac-pf-rw`, `iac-github-rw` and `iac-weave-rw`, and as no read-only identity
 
 #### Scenario: Approved Apply runs sign with every App's key and read both Gandi tokens
 - **WHEN** stage 0 is planned with the test inputs
@@ -106,17 +106,17 @@ identity.
 ### Requirement: FAST's IaC accounts hold only their key, state places and stages' roles
 Each of FAST's IaC accounts SHALL encrypt and decrypt with its stage's state key only
 (`iac-org-*` stage `0-org-setup`'s, `iac-pf-*` `2-project-factory`'s, `iac-github-*`
-`2-github`'s). Beyond its state places, a read-only IaC account SHALL hold no grant, and a
+`2-github`'s, `iac-weave-*` `3-weave`'s). Beyond its state places, a read-only IaC account SHALL hold no grant, and a
 read-write one only its stages' configured roles and the grants named in the scenarios below.
 
 #### Scenario: A FAST account uses its stage's key and no other
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-org-setup`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, and each of `iac-github-ro` and `iac-github-rw` with `2-github`'s
+- **THEN** each of `iac-org-ro` and `iac-org-rw` may encrypt and decrypt with stage `0-org-setup`'s state key, each of `iac-pf-ro` and `iac-pf-rw` with `2-project-factory`'s, each of `iac-github-ro` and `iac-github-rw` with `2-github`'s, and each of `iac-weave-ro` and `iac-weave-rw` with `3-weave`'s
 - **AND** no planned grant names any of them on another key
 
 #### Scenario: A FAST account holds nothing else
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
-- **THEN** no planned grant names any of the six accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, its grants on FAST's state buckets or a managed folder in them, for `iac-org-rw`, `iac-pf-rw` and `iac-github-rw` the grants of their stages' configured roles, and for `iac-org-rw` its update of the seed and logs projects and its read of the logs project's roles, and for `iac-github-rw` its deploy grants for the sign-in service (its push to the repository `tackler`, its use of `tackler-web`, `tacklerRunDeployer` and `tacklerRunLister`)
+- **THEN** no planned grant names any of the eight accounts other than its state key grant, the grant that lets the `plan` environment or approved Apply runs act as it, its grants on FAST's state buckets or a managed folder in them, for `iac-org-rw`, `iac-pf-rw` and `iac-github-rw` the grants of their stages' configured roles, and for `iac-org-rw` its update of the seed and logs projects and its read of the logs project's roles, and for `iac-github-rw` its deploy grants for the sign-in service (its push to the repository `tackler`, its use of `tackler-web`, `tacklerRunDeployer` and `tacklerRunLister`)
 - **AND** no grant on the old state bucket names any of them
 
 ### Requirement: Plan and Apply runs list the seed project's buckets
@@ -143,7 +143,7 @@ For every resource type in `tofu/2-project-factory/`, the roles `config/gcp/org-
 ### Requirement: FAST's IaC accounts reach only their state's objects and iac-outputs
 A stage's read-write IaC account SHALL hold `roles/storage.objectUser` on its stage's state
 place and its read-only account `roles/storage.objectViewer`: `iac-org-state` for stage 0, the
-managed folders `2-project-factory/` and `2-github/` in `iac-stage-state` for the others. Stage
+managed folders `2-project-factory/`, `2-github/` and `3-weave/` in `iac-stage-state` for the others. Stage
 0's IaC accounts SHALL hold the same on `iac-outputs`, which the project factory's accounts
 SHALL read. No other identity SHALL hold a grant there.
 
@@ -159,6 +159,10 @@ SHALL read. No other identity SHALL hold a grant there.
 #### Scenario: The GitHub stage's accounts reach their managed folder's objects
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** on the managed folder `2-github/` of `iac-stage-state`, `iac-github-rw` holds `roles/storage.objectUser` and `iac-github-ro` `roles/storage.objectViewer`, and no one else holds a grant
+
+#### Scenario: The stage 3-weave's accounts reach their managed folder's objects
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** on the managed folder `3-weave/` of `iac-stage-state`, `iac-weave-rw` holds `roles/storage.objectUser` and `iac-weave-ro` `roles/storage.objectViewer`, and no one else holds a grant
 
 #### Scenario: Stage 0 writes iac-outputs and the project factory reads it
 - **WHEN** stage 0 is planned with the test inputs
@@ -274,3 +278,12 @@ on anything else than a branch (a tag, a pull request's merge ref) SHALL be refu
 #### Scenario: A branch's run is accepted in the plan environment only
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** the identity provider accepts a token of the test repository, with the test repository and owner IDs, on another ref than `refs/heads/main` only when its environment is `plan` and its ref starts with `refs/heads/`
+
+### Requirement: Only approved Apply runs read Tackler's Temporal key
+Approved runs of the `apply` environment SHALL be the only ones that can read `temporal-admin-key`.
+The organization's admin group SHALL be able to see it and add versions to it, and SHALL get no role on
+it that reads a value.
+
+#### Scenario: Who reaches the Temporal key's secret
+- **WHEN** stage 0 is planned with the test inputs and the repository's configuration
+- **THEN** exactly three grants are planned on `temporal-admin-key`: `roles/secretmanager.secretAccessor` to approved `apply` runs, and `roles/secretmanager.viewer` and `roles/secretmanager.secretVersionAdder` to `gcp-organization-admins@tunnel49.net`

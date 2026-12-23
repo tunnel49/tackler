@@ -21,10 +21,10 @@ func TestPickNamesOpaqueAndDifferent(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := n.All()
-	if len(all) != 10 || len(n.StateKeys) != 4 || len(n.AppKeys) != 4 {
+	if len(all) != 11 || len(n.StateKeys) != 5 || len(n.AppKeys) != 4 {
 		t.Fatalf("%+v", n)
 	}
-	for _, s := range []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"} {
+	for _, s := range []string{"0-org-setup", "1-resman", "2-project-factory", "2-github", "3-weave"} {
 		if !opaque.MatchString(n.StateKeys[s]) {
 			t.Errorf("state key %s = %q", s, n.StateKeys[s])
 		}

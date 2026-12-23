@@ -27,6 +27,7 @@ on:
           - 0-org-setup
           - 2-project-factory
           - 2-github
+          - 3-weave
         default: none
         required: false
       untaint:

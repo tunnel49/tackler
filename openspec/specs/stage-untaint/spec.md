@@ -294,7 +294,7 @@ through `env:`, never in a shell line.
 
 #### Scenario: Plan's untaint inputs
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-org-setup`, `2-project-factory` and `2-github` with default `none`, and the addresses, a `string` with an empty default
+- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-org-setup`, `2-project-factory`, `2-github` and `3-weave` with default `none`, and the addresses, a `string` with an empty default
 
 #### Scenario: The untaint inputs never reach a shell line
 - **WHEN** `.github/workflows/plan.yaml` is read as text

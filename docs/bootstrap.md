@@ -21,7 +21,7 @@ that already has Tackler's objects, it stops before changing anything.
    deleted one: its ID stays taken for 30 days) or a `tackler-…` service account. Such an
    organization comes in through adoption, not this run.
 3. Picks the names, once per seed project, and keeps them for every later preview and run: the
-   key ring, the three state keys and the four App keys `t49-<6>`, the bucket
+   key ring, the five state keys and the four App keys `t49-<6>`, the bucket
    `t49-tackler-state-<6>` (6 random lowercase letters or digits, all different).
 4. Downloads the OpenTofu release the pipeline pins (`TOFU_VERSION` and `TOFU_SHA256` in
    `.github/actions/install-toolchain/action.yaml`, read from your clone) and checks its SHA-256
@@ -33,7 +33,7 @@ that already has Tackler's objects, it stops before changing anything.
    `0-org-setup/` in the bucket stage 0 labels `tackler-role=iac-org-state`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-org-setup`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
-7. Starts the states of `2-project-factory` and `2-github`: for each one that isn't there yet,
+7. Starts the states of `2-project-factory`, `2-github` and `3-weave`: for each one that isn't there yet,
    writes an empty state at the place the stage names (its `state-place.json`)
    with OpenTofu, encrypted with that stage's own
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key

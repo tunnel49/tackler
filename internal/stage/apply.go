@@ -141,6 +141,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, err.Error())
 		}
 	}
+	if declared[temporalInput] {
+		key, err := temporalKey(seed, gcloud, stdout)
+		if err != nil {
+			return stop(stderr, "nothing was applied to stage "+stage+": "+err.Error())
+		}
+		readCreds = map[string]string{"TF_VAR_" + temporalInput: key}
+	}
 	// The sealed move: the state is copied, unchanged, then the stage's backend is the new place
 	// (design.md Decision 3 of stage-state-move).
 	if moving {
@@ -296,6 +303,25 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return 0
+}
+
+// temporalInput is the input a stage declares to get Tackler's key for Temporal Cloud, and
+// temporalSecret the secret in the seed project that holds it (openspec/specs/stage-apply, "Apply
+// gives Tackler's Temporal key to the stage that asks for it").
+const (
+	temporalInput  = "token_temporal"
+	temporalSecret = "temporal-admin-key"
+)
+
+// temporalKey reads Tackler's key for Temporal Cloud with the job's own sign-in, and masks it.
+func temporalKey(seed string, gcloud func(...string) (run.Result, error), stdout io.Writer) (string, error) {
+	res, err := gcloud("secrets", "versions", "access", "latest", "--secret="+temporalSecret, "--project="+seed)
+	key := strings.TrimSpace(res.Stdout)
+	if f := res.Failed(err); f != nil || key == "" {
+		return "", fmt.Errorf("can't read Tackler's key for Temporal Cloud from the secret %s in project %s: %w", temporalSecret, seed, orEmpty(f, "its newest version is empty"))
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+key)
+	return key, nil
 }
 
 // StartWait and startTries: a later stage's account and key may be minutes old when stage 0's

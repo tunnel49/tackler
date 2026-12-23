@@ -256,6 +256,7 @@ var (
 	bootstrap = roStages[0]
 	factory   = roStages[1]
 	workloads = roStages[2]
+	weave     = roStages[3]
 )
 
 // --- Requirement: Run the Plan with `stage plan-run` ---
@@ -344,7 +345,7 @@ func TestPlanningStopsAtTheFirstStageWithChanges(t *testing.T) {
 func TestAllStagesArePlannedWhenNoneHasChanges(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name, weave.name)
 }
 
 // Scenario: Each stage is planned with its own key
@@ -502,7 +503,7 @@ func TestTheJobsOwnCredentialsDontReachOpenTofu(t *testing.T) {
 	}
 	res := startRun(t, planRun{env: signIn})
 	succeeded(t, res)
-	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
+	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name, weave.name)
 	for _, c := range calls(res, "tofu") {
 		for _, secret := range []string{"job-creds.json", "token.example", "example-request-token"} {
 			if where := reachesTofu(c, secret); where != "" {
@@ -726,7 +727,7 @@ func TestTheRunPageOfARunThatStopsAtTheProjectFactoryStage(t *testing.T) {
 	succeeded(t, res)
 	inOrder(t, res.Summary, "## Stage 0-org-setup", "## Stage 2-project-factory", "## Stage to apply: 2-project-factory")
 	apply := sectionFrom(res.Summary, "## Stage to apply: 2-project-factory")
-	line := "Not planned: 2-github. The next Plan run plans them, after 2-project-factory is applied."
+	line := "Not planned: 2-github, 3-weave. The next Plan run plans them, after 2-project-factory is applied."
 	if !hasLine(apply, line) {
 		t.Errorf("the section on the stage to apply has no line %q:\n%s", line, apply)
 	}
@@ -746,7 +747,7 @@ func TestTheRunPageOfARunThatStopsAtStage0(t *testing.T) {
 	if !strings.HasPrefix(last, "## Stage to apply: 0-org-setup\n") && last != "## Stage to apply: 0-org-setup" {
 		t.Errorf("the last section does not start with `## Stage to apply: 0-org-setup`:\n%s", res.Summary)
 	}
-	line := "Not planned: 2-project-factory, 2-github. The next Plan run plans them, after 0-org-setup is applied."
+	line := "Not planned: 2-project-factory, 2-github, 3-weave. The next Plan run plans them, after 0-org-setup is applied."
 	if !hasLine(last, line) {
 		t.Errorf("the last section has no line %q:\n%s", line, last)
 	}
@@ -764,8 +765,23 @@ func TestTheRunPageWhenStage2IsToApply(t *testing.T) {
 	if line := "Modules that need write access at Apply: labels, repos"; !hasLine(last, line) {
 		t.Errorf("the last section has no line %q:\n%s", line, last)
 	}
-	if hasLineStarting(last, "Not planned") {
-		t.Errorf("the last section has a line starting with `Not planned`:\n%s", last)
+	if line := "Not planned: 3-weave. The next Plan run plans them, after 2-github is applied."; !hasLine(last, line) {
+		t.Errorf("the last section has no line %q:\n%s", line, last)
+	}
+}
+
+// Scenario: The run page when the last stage is to apply
+func TestTheRunPageWhenTheLastStageIsToApply(t *testing.T) {
+	res := startRun(t, planRun{changes: weave.name})
+	succeeded(t, res)
+	last := lastSection(res.Summary)
+	if !strings.HasPrefix(last, "## Stage to apply: 3-weave\n") {
+		t.Errorf("the last section does not start with `## Stage to apply: 3-weave`:\n%s", res.Summary)
+	}
+	for _, start := range []string{"Not planned", "Modules that need write access"} {
+		if hasLineStarting(last, start) {
+			t.Errorf("the last section has a line starting with `%s`:\n%s", start, last)
+		}
 	}
 }
 
@@ -790,7 +806,7 @@ func TestTheRunPageWhenStage2IsToApplyWithChangesOutsideAnyModule(t *testing.T) 
 func TestTheRunPageWhenNothingChanged(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 0-org-setup", "## Stage 2-project-factory", "## Stage 2-github", "## Nothing to apply")
+	inOrder(t, res.Summary, "## Stage 0-org-setup", "## Stage 2-project-factory", "## Stage 2-github", "## Stage 3-weave", "## Nothing to apply")
 	if sec := sectionFrom(res.Summary, "## Nothing to apply"); !hasLine(sec, "No stage has changes.") {
 		t.Errorf("the section `## Nothing to apply` has no line `No stage has changes.`:\n%s", res.Summary)
 	}
