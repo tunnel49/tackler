@@ -334,15 +334,15 @@ func TestTheSeedProjectIsTakenIntoStage0(t *testing.T) {
 	}
 }
 
-// Requirement: The alert address is never printed.
+// Requirement: The alert address is printed only among the settings.
 
-// Scenario: The alert address stays out of the output and the arguments
-func TestAlertAddressStaysOutOfOutputAndArguments(t *testing.T) {
+// Scenario: The alert address is only in the settings
+func TestAlertAddressIsOnlyInTheSettings(t *testing.T) {
 	for _, preview := range []bool{false, true} {
 		res := runNew(t, newOrg{preview: preview})
 		exitZero(t, res.Result)
-		if strings.Contains(output(res.Result), alertEmail) {
-			t.Errorf("preview %v: the output holds the alert address", preview)
+		if n := strings.Count(output(res.Result), alertEmail); n != 1 || !strings.Contains(res.Stdout, "\nALERT_EMAIL="+alertEmail+"\n") {
+			t.Errorf("preview %v: the output holds the alert address %d times, want once, as the setting ALERT_EMAIL", preview, n)
 		}
 		for _, c := range res.Calls {
 			if strings.Contains(c.Line(), alertEmail) {
