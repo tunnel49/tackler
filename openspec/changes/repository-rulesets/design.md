@@ -10,8 +10,9 @@ checks, with the same or stricter values and no bypass.
 
 1. **The id is `<repository>/<ruleset ID>`**, GitHub's number: a name can change, and two
    rulesets can share one.
-2. **The pull request rule isn't modelled.** Its parameters are the organization ruleset's
-   business. A rule type the resource can't write is still read into `rules` by its type, and no
+2. **Only the rules a repository's own ruleset needs can be configured**: `deletion` and `update`
+   (`backup`) and the required checks. Pull requests, linear history and force pushes are the
+   organization ruleset's business. A rule type the resource can't write is still read into `rules` by its type, and no
    configuration may name it, so the plan shows its removal (`- "pull_request"`) before it
    happens. Alternatives: refuse such a ruleset (then `loom-main` can't be taken over), or model
    every parameter (much code for a rule no repository's own ruleset needs).

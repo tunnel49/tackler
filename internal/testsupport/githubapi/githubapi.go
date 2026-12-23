@@ -350,7 +350,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveRepositories(w, r, sent) {
 		return
 	}
-	if s.serveRulesets(w, r) {
+	if s.serveRulesets(w, r, sent) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {

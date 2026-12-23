@@ -1,22 +1,68 @@
 package githubapi
 
 import (
+	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
 // Ruleset is one repository ruleset as GitHub keeps it, reduced to what the fake serves: its
-// rules by type only, without parameters.
+// rules by type only, but for the required checks.
 type Ruleset struct {
 	ID          int64
 	Name        string
-	Target      string // branch or tag
+	Target      string // branch, tag or push
 	Enforcement string // active, evaluate or disabled
 	Include     []string
 	Exclude     []string
-	Rules       []string // rule types, such as deletion or pull_request
+	Rules       []string         // rule types, such as deletion or pull_request, without required_status_checks
+	Checks      map[string]int64 // required checks: the check's name to its App's ID, 0 for any App
+	BypassRoles []int64          // repository roles on the bypass list, never shown in an answer
 }
+
+// rulesetBody is a ruleset as GitHub's API spells it.
+type rulesetBody struct {
+	ID          int64              `json:"id,omitempty"`
+	Name        *string            `json:"name,omitempty"`
+	Target      *string            `json:"target,omitempty"`
+	SourceType  string             `json:"source_type,omitempty"`
+	Enforcement *string            `json:"enforcement,omitempty"`
+	Bypass      *[]rulesetBypass   `json:"bypass_actors,omitempty"`
+	Conditions  *rulesetConditions `json:"conditions,omitempty"`
+	Rules       *[]rulesetRule     `json:"rules,omitempty"`
+}
+
+type rulesetBypass struct {
+	ActorID int64 `json:"actor_id"`
+}
+
+type rulesetConditions struct {
+	RefName struct {
+		Include []string `json:"include"`
+		Exclude []string `json:"exclude"`
+	} `json:"ref_name"`
+}
+
+type rulesetRule struct {
+	Type       string         `json:"type"`
+	Parameters *rulesetChecks `json:"parameters,omitempty"`
+}
+
+// rulesetChecks are the parameters of a required_status_checks rule.
+type rulesetChecks struct {
+	Strict *bool          `json:"strict_required_status_checks_policy"`
+	Checks []rulesetCheck `json:"required_status_checks"`
+}
+
+type rulesetCheck struct {
+	Context       string `json:"context"`
+	IntegrationID int64  `json:"integration_id,omitempty"`
+}
+
+const checksRule = "required_status_checks"
 
 var rulesetPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/rulesets/([0-9]+)$`)
 
@@ -36,58 +82,107 @@ func (s *Server) SetRuleset(repo string, rs Ruleset) {
 func (s *Server) Ruleset(repo string, id int64) (Ruleset, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r := s.repoLocked(repo)
-	rs, ok := r.rulesets[id]
+	rs, ok := s.repoLocked(repo).rulesets[id]
 	return rs, ok
 }
 
-// serveRulesets answers GET of one ruleset by its ID, and reports whether path was a
-// ruleset's.
-func (s *Server) serveRulesets(w http.ResponseWriter, r *http.Request) bool {
+// serveRulesets answers GET and PUT of one ruleset by its ID, and reports whether path was a
+// ruleset's. As on GitHub, a PUT keeps every field its body leaves out and replaces the rules
+// and the bypass list whole where the body holds them.
+func (s *Server) serveRulesets(w http.ResponseWriter, r *http.Request, sent []byte) bool {
 	m := rulesetPath.FindStringSubmatch(r.URL.Path)
 	if m == nil {
 		return false
 	}
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
+	if r.Method != http.MethodGet && r.Method != http.MethodPut {
+		w.Header().Set("Allow", "GET, PUT")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return true
 	}
 	id, _ := strconv.ParseInt(m[2], 10, 64)
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	repo, ok := s.visibleLocked(m[1])
 	var rs Ruleset
 	if ok {
 		rs, ok = repo.rulesets[id]
 	}
-	s.mu.Unlock()
 	if !ok {
 		notFound(w)
 		return true
 	}
-	writeJSON(w, http.StatusOK, rulesetJSON(rs))
+	if r.Method == http.MethodPut {
+		var body rulesetBody
+		if err := json.Unmarshal(sent, &body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return true
+		}
+		if problem := rs.take(body); problem != "" {
+			unprocessable(w, problem)
+			return true
+		}
+		repo.rulesets[id] = rs
+	}
+	writeJSON(w, http.StatusOK, rs.body())
 	return true
 }
 
-func rulesetJSON(rs Ruleset) map[string]any {
-	rules := []map[string]any{}
+// take changes rs to what body holds, or says why GitHub refuses it.
+func (rs *Ruleset) take(body rulesetBody) string {
+	if body.Name != nil {
+		rs.Name = *body.Name
+	}
+	if body.Target != nil {
+		rs.Target = *body.Target
+	}
+	if body.Enforcement != nil {
+		rs.Enforcement = *body.Enforcement
+	}
+	if body.Bypass != nil {
+		rs.BypassRoles = nil
+		for _, b := range *body.Bypass {
+			rs.BypassRoles = append(rs.BypassRoles, b.ActorID)
+		}
+	}
+	if body.Conditions != nil {
+		rs.Include, rs.Exclude = body.Conditions.RefName.Include, body.Conditions.RefName.Exclude
+	}
+	if body.Rules == nil {
+		return ""
+	}
+	rs.Rules, rs.Checks = nil, nil
+	for _, rule := range *body.Rules {
+		if rule.Type != checksRule {
+			rs.Rules = append(rs.Rules, rule.Type)
+			continue
+		}
+		if rule.Parameters == nil || rule.Parameters.Strict == nil {
+			return "Invalid rule 'required_status_checks': strict_required_status_checks_policy is required"
+		}
+		rs.Checks = map[string]int64{}
+		for _, c := range rule.Parameters.Checks {
+			rs.Checks[c.Context] = c.IntegrationID
+		}
+	}
+	return ""
+}
+
+// body is rs as GitHub answers it to a token that may not change it: without the bypass list.
+func (rs Ruleset) body() rulesetBody {
+	rules := []rulesetRule{}
 	for _, t := range rs.Rules {
-		rules = append(rules, map[string]any{"type": t})
+		rules = append(rules, rulesetRule{Type: t})
 	}
-	include, exclude := rs.Include, rs.Exclude
-	if include == nil {
-		include = []string{}
+	if len(rs.Checks) > 0 {
+		checks := &rulesetChecks{Strict: new(bool)}
+		for _, name := range slices.Sorted(maps.Keys(rs.Checks)) {
+			checks.Checks = append(checks.Checks, rulesetCheck{Context: name, IntegrationID: rs.Checks[name]})
+		}
+		rules = append(rules, rulesetRule{Type: checksRule, Parameters: checks})
 	}
-	if exclude == nil {
-		exclude = []string{}
-	}
-	return map[string]any{
-		"id":          rs.ID,
-		"name":        rs.Name,
-		"target":      rs.Target,
-		"source_type": "Repository",
-		"enforcement": rs.Enforcement,
-		"conditions":  map[string]any{"ref_name": map[string]any{"include": include, "exclude": exclude}},
-		"rules":       rules,
-	}
+	conditions := &rulesetConditions{}
+	conditions.RefName.Include = append([]string{}, rs.Include...)
+	conditions.RefName.Exclude = append([]string{}, rs.Exclude...)
+	return rulesetBody{ID: rs.ID, Name: &rs.Name, Target: &rs.Target, SourceType: "Repository",
+		Enforcement: &rs.Enforcement, Conditions: conditions, Rules: &rules}
 }

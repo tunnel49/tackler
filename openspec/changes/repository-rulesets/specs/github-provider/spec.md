@@ -21,14 +21,10 @@ An import of a `github_repository_ruleset` by the id `<repository>/<ruleset ID>`
 GitHub's number for the ruleset, SHALL take the ruleset into the state as GitHub has it and SHALL
 write nothing by itself. A plan that reads the live objects SHALL propose no change while the
 ruleset matches.
-("A ruleset configuration": the label configuration's provider with only
-`github_repository_ruleset.main`: repository `tackler`, name `main`, include
-`["~DEFAULT_BRANCH"]`, rules `["deletion"]` and required checks `ci` from the App `15368`, with an
-`import` block taking `tackler/42` into it. In every scenario about rulesets `tunnel49/tackler`
-holds the ruleset `main` with ID `42` in the fake GitHub API, exactly so and with a bypass list
-of one role, unless the scenario says otherwise.)
 
 #### Scenario: A ruleset is imported with no change
+- **GIVEN** "a ruleset configuration": a label configuration's provider with only `github_repository_ruleset.main` (repository `tackler`, name `main`, include `["~DEFAULT_BRANCH"]`, rules `["deletion"]`, required checks `ci` from the App `15368`) and an `import` block taking `tackler/42` into it
+- **AND**, here and in every scenario about rulesets unless it says otherwise, a fake GitHub API whose `tunnel49/tackler` holds the ruleset `42` exactly so, with one role on its bypass list
 - **WHEN** a ruleset configuration is planned and the plan applied, then planned again reading the live objects
 - **THEN** the first plan proposes to import `github_repository_ruleset.main` and no other change, and the second proposes no change
 - **AND** the state holds `github_repository_ruleset.main` with the `id` `tackler/42`, and no write was made
@@ -77,13 +73,12 @@ message.
 - **THEN** the apply fails with a message that names the ruleset `main` and `tunnel49/tackler` and holds `Resource not accessible by integration`
 
 ### Requirement: A ruleset's configuration holds only rules Tackler can write
-The `rules` of a `github_repository_ruleset` SHALL be only `deletion`, `non_fast_forward`,
-`required_linear_history` and `update`; any other SHALL fail the plan before any request, naming
-it.
+The `rules` of a `github_repository_ruleset` SHALL be only `deletion` and `update`; any other
+SHALL fail the plan before any request, naming it.
 
 #### Scenario: A rule Tackler can't write is refused in the configuration
 - **WHEN** a ruleset configuration whose `rules` also hold `pull_request` is planned
-- **THEN** the plan fails with a message that names `pull_request` and the four rules
+- **THEN** the plan fails with a message that names `pull_request`, `deletion` and `update`
 - **AND** the fake GitHub API received no request
 
 ### Requirement: A repository the token can't see keeps its rulesets in the state

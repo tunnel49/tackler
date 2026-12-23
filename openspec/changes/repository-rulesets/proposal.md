@@ -9,9 +9,9 @@ its required checks. Issue: tackler#248.
 ## What Changes
 
 - New resource `github_repository_ruleset`: one branch ruleset of an existing repository, with
-  its name, enforcement, include and exclude patterns, its on/off rules (`deletion`,
-  `non_fast_forward`, `required_linear_history`, `update`) and its required checks, each pinned
-  to the App that reports it.
+  its name, enforcement, include and exclude patterns, its rules `deletion` and
+  `update` (what the `backup` rulesets hold) and its required checks, each pinned to the App that
+  reports it.
 - It is imported by `<repository>/<ruleset ID>`, and set to what is configured with one write to
   that ruleset. Its bypass list is left as it is.
 - Any other rule the ruleset holds is shown in the plan by name, as a rule to be removed.
