@@ -212,14 +212,18 @@ var topicsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/topics$`)
 // viewsPath is where a POST makes one view of a project, naming its one group-by field in a list.
 var viewsPath = regexp.MustCompile(`^/orgs/[^/]+/projectsV2/[0-9]+/views$`)
 
+// rulesetsPath is where a POST makes one ruleset of a repository, its rules in a list.
+var rulesetsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/rulesets$`)
+
 // wholeObjectWrites are the requests that replace a whole object: every PUT, and every write
 // that names more than one label, as one to an issue's whole set of labels or one whose JSON
 // body holds a list. A PUT of one ruleset by its ID or of one repository's topics is GitHub's
-// only update of either, and isn't one; nor is a POST that makes one project view, which replaces nothing.
+// only update of either, and isn't one; nor is a POST that makes one project view or one ruleset,
+// which replaces nothing.
 func wholeObjectWrites(requests []githubapi.Request) []githubapi.Request {
 	var out []githubapi.Request
 	for _, r := range writes(requests) {
-		if r.Method == http.MethodPut && (rulesetPath.MatchString(r.Path) || topicsPath.MatchString(r.Path)) || r.Method == http.MethodPost && viewsPath.MatchString(r.Path) {
+		if r.Method == http.MethodPut && (rulesetPath.MatchString(r.Path) || topicsPath.MatchString(r.Path)) || r.Method == http.MethodPost && (viewsPath.MatchString(r.Path) || rulesetsPath.MatchString(r.Path)) {
 			continue
 		}
 		if r.Method == http.MethodPut || issueLabelsPath.MatchString(r.Path) || holdsList(r.Body) {
