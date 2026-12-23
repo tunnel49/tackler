@@ -60,8 +60,8 @@ func Sealed(stage, p string) bool {
 
 // Seal writes dst afresh with the stage's saved plan, copied from stageDir, the files given in
 // extra (paths relative to the stage's sealed directory) and the record, and returns the plan ID
-// of what it wrote.
-func Seal(dst, stageDir string, r Record, extra ...File) (ID, error) {
+// of what it wrote, made on branch.
+func Seal(dst, stageDir, branch string, r Record, extra ...File) (ID, error) {
 	if err := os.RemoveAll(dst); err != nil {
 		return ID{}, err
 	}
@@ -94,7 +94,7 @@ func Seal(dst, stageDir string, r Record, extra ...File) (ID, error) {
 	if err != nil {
 		return ID{}, err
 	}
-	return ID{Run: r.RunID, Hash: hash}, nil
+	return ID{Branch: branch, Run: r.RunID, Hash: hash}, nil
 }
 
 func copyFile(src, dst string) error {

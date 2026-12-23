@@ -6,24 +6,27 @@ import (
 	"strings"
 )
 
-// ID is a plan ID: the Plan run's number and the seal's 16 hex digits.
+// ID is a plan ID: the branch the Plan run was of, the run's number and the seal's 16 hex digits.
+// The branch is there to be read, in the title of the Apply run given the plan ID.
 type ID struct {
-	Run, Hash string
+	Branch, Run, Hash string
 }
 
-func (id ID) String() string { return id.Run + ":" + id.Hash }
+func (id ID) String() string { return id.Branch + ":" + id.Run + ":" + id.Hash }
 
-var idForm = regexp.MustCompile(`^([1-9][0-9]{0,19}):([0-9a-f]{16})$`)
+// idForm splits a plan ID one way only: git allows no colon, white space or control character in
+// a branch's name.
+var idForm = regexp.MustCompile(`^([^\s:[:cntrl:]]+):([1-9][0-9]{0,19}):([0-9a-fA-F]{16})$`)
 
-// ParseID reads a plan ID as people type it: white space around it and upper case are forgiven.
+// ParseID reads a plan ID as people type it: white space around it and upper case digits are forgiven.
 // Anything else is refused with a one-line message, its value quoted and cut to 80 characters
 // so that it can't start a workflow command.
 func ParseID(s string) (ID, error) {
-	m := idForm.FindStringSubmatch(strings.ToLower(strings.TrimSpace(s)))
+	m := idForm.FindStringSubmatch(strings.TrimSpace(s))
 	if m == nil {
-		return ID{}, fmt.Errorf("%s is not a plan ID: a plan ID is <run number>:<16 hex digits>, as the Plan run's page shows it", quote(s))
+		return ID{}, fmt.Errorf("%s is not a plan ID: a plan ID is <branch>:<run number>:<16 hex digits>, as the Plan run's page shows it", quote(s))
 	}
-	return ID{Run: m[1], Hash: m[2]}, nil
+	return ID{Branch: m[1], Run: m[2], Hash: strings.ToLower(m[3])}, nil
 }
 
 // quote is s Go-quoted, cut to 80 characters.
