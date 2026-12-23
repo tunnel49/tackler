@@ -15,8 +15,8 @@
 # has_wiki, allow_*: the wiki, the merge methods a pull request may use (the organization's ruleset
 # narrows them for the default branch) and auto-merge. Left out, the same (tackler#301).
 # topics: all of the repository's topics, in lower case; one added by hand is taken off again. The
-# topic loom marks a repository Loom's automation works on, so tackler has none. Left out, the
-# same (tackler#313).
+# topic loom marks a repository Loom's automation works on, so tackler and weave have none.
+# Left out, the same (tackler#313).
 tackler:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -59,3 +59,18 @@ temple:
   allow_rebase_merge: true
   allow_auto_merge: false
   topics: [loom]
+weave:
+  create: {visibility: public}
+  delete_branch_on_merge: true
+  pull_request_creation_policy: collaborators_only
+  issue_creation_policy: collaborators_only
+  squash_merge_commit_title: PR_TITLE
+  squash_merge_commit_message: PR_BODY
+  merge_commit_title: PR_TITLE
+  merge_commit_message: PR_BODY
+  has_wiki: false
+  allow_squash_merge: true
+  allow_merge_commit: true
+  allow_rebase_merge: true
+  allow_auto_merge: false
+  topics: []
