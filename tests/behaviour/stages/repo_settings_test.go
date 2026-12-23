@@ -118,6 +118,8 @@ func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{})
 	api.SetRepoSettings("tunnel49/loom", githubapi.RepoSettings{DeleteBranchOnMerge: true})
+	api.SetRepo("tunnel49/loom-e2e") // its and temple's rulesets are in the module too
+	api.SetRepo("tunnel49/temple")
 	s := newLiveStage(t, "2-github", api, "")
 	testInputs := append([]string{"-input=false", "-auto-approve", "-target=module.repos"}, stage2Inputs...)
 

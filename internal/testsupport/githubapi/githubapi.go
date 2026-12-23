@@ -80,6 +80,8 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
+	// lastRuleset numbers the rulesets the fake creates (rulesets.go).
+	lastRuleset int64
 	// writeFailCode and writeFailBody answer every request but a GET or a GraphQL query (FailWrites).
 	writeFailCode int
 	writeFailBody string
@@ -348,6 +350,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveRepositories(w, r, sent) {
+		return
+	}
+	if s.serveRulesets(w, r, sent) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {

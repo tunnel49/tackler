@@ -3,7 +3,8 @@
 # including whether to seal a stage for Apply; this file only signs in once, as environment
 # plan, runs it, and keeps what it sealed for seven days. It names the key ring: the command finds
 # each stage's key on it by label. No inputs but the two optional untaint inputs when started by
-# hand, no conditions, no App token, no secret; the job's own token only for the steps issue.
+# hand, no conditions, no App token, no secret; the job's own token only for the steps issue. A
+# second job, comment, shows a branch's plan on its pull request.
 # On every branch, so a pull request's plan can be applied after its merge: Apply takes it when main
 # has the same files. On push, not pull_request, whose files and workflow come from a merge commit
 # the run's record doesn't name. No cache is restored: an earlier push to the branch could have
@@ -54,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: plan
+    outputs:
+      summary: ${{ steps.plan.outputs.summary }}
     env:
       # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
       GIT_CONFIG_COUNT: "1"
@@ -84,7 +87,10 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           project_id: ${{ vars.GCP_SEED_PROJECT }}
 
+      # Then hands the run page's text to the job comment, or, when it is longer than a comment may
+      # be, only the part with the plan ID.
       - name: Plan the stages, stopping at the first with changes
+        id: plan
         env:
           SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
           SEED_PROJECT_NUMBER: ${{ vars.GCP_SEED_PROJECT_NUMBER }}
@@ -96,7 +102,19 @@ jobs:
           # Empty on a push; checked by the command, never put in a shell line.
           UNTAINT_STAGE: ${{ inputs.untaint-stage }}
           UNTAINT: ${{ inputs.untaint }}
-        run: go run ./cmd/stage plan-run
+        run: |
+          go run ./cmd/stage plan-run
+          end="end-$RANDOM$RANDOM$RANDOM"
+          {
+            echo "summary<<$end"
+            if [ "$(wc -c < "$GITHUB_STEP_SUMMARY")" -le 60000 ]; then
+              cat "$GITHUB_STEP_SUMMARY"
+            else
+              printf 'The plan is too long for a comment: see the run page.\n\n'
+              sed -n '/^## Stage to apply/,$p' "$GITHUB_STEP_SUMMARY"
+            fi
+            printf '\n%s\n' "$end"
+          } >> "$GITHUB_OUTPUT"
 
       # Keeps what stage plan-run sealed for Apply. When there is nothing to apply, the command
       # sealed nothing and this keeps nothing: no condition here.
@@ -117,3 +135,34 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: go run ./cmd/manual-issue
+
+  # Keeps one comment with the plan on the branch's open pull request, if the planned commit is
+  # still its newest. A job of its own: only its token may write to pull requests, and it runs
+  # nothing that was planned. A Plan that finished before the pull request was opened has nowhere to
+  # comment: the next push does, or this job run again.
+  comment:
+    needs: plan
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Show the plan on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.plan.result }}
+          SUMMARY: ${{ needs.plan.outputs.summary }}
+        run: |
+          prs=$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number,headRefOid --jq ".[] | select(.headRefOid == \"$GITHUB_SHA\") | .number")
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ "$RESULT" = success ]; then
+            printf '[Setup · Plan](%s) of %s\n\n%s\n' "$run" "$GITHUB_SHA" "$SUMMARY" > comment.md
+          else
+            printf '[Setup · Plan](%s) of %s failed: there is no plan to apply. The run says why.\n' "$run" "$GITHUB_SHA" > comment.md
+          fi
+          [ -n "$prs" ] || echo "No open pull request has $GITHUB_SHA as its newest commit: no comment."
+          for pr in $prs; do
+            gh pr comment "$pr" --edit-last --create-if-none --body-file comment.md
+          done

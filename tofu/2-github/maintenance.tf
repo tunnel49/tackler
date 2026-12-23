@@ -41,3 +41,38 @@ import {
   to = module.planning.github_project_view.this["weave/by-type"]
   id = "2/14"
 }
+
+# 2026-12-23: loom-e2e's live ruleset loom-main, set up by loom's repo-setup, is taken into stage 2
+# (tackler#325); the rules the organization's ruleset holds too are removed from it
+import {
+  to = module.repos.github_repository_ruleset.this["loom-e2e/loom-main"]
+  id = "loom-e2e/29102460"
+}
+
+# 2026-12-23: loom's live ruleset loom-main, set up by loom's repo-setup, is taken into stage 2
+# (tackler#332); the rules the organization's ruleset holds too are removed from it
+import {
+  to = module.repos.github_repository_ruleset.this["loom/loom-main"]
+  id = "loom/29102370"
+}
+
+# 2026-12-23: loom's live ruleset backup, set up by loom's repo-setup, is taken into stage 2
+# (tackler#332), unchanged
+import {
+  to = module.repos.github_repository_ruleset.this["loom/backup"]
+  id = "loom/29148555"
+}
+
+# 2026-12-23: temple's live ruleset loom-main, set up by loom's repo-setup, is taken into stage 2
+# (tackler#332); the rules the organization's ruleset holds too are removed from it
+import {
+  to = module.repos.github_repository_ruleset.this["temple/loom-main"]
+  id = "temple/29215024"
+}
+
+# 2026-12-23: temple's live ruleset backup, set up by loom's repo-setup, is taken into stage 2
+# (tackler#332), unchanged
+import {
+  to = module.repos.github_repository_ruleset.this["temple/backup"]
+  id = "temple/29215025"
+}
