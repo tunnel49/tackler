@@ -5,7 +5,7 @@
 in Cloud Shell. It is the run allowed to change Google Cloud outside any stage's state. It sets
 up a new organization (below), one that has only the seed project, billing and your access: it
 applies the whole of stage 0's own code once, as Fabric FAST's first run does, moves stage 0's
-state into the new state bucket and prints the repository variables, so that Plan and Apply take
+state into the new state bucket and prints the settings to commit, so that Plan and Apply take
 stage 0 over.
 
 It takes no argument: any prints the usage and stops before any call. Run on an organization
@@ -39,7 +39,7 @@ that already has Tackler's objects, it stops before changing anything.
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
    alone; it must hold no resource. A state already there is left as it is, and the program
    never runs OpenTofu against it. From then on Plan and Apply manage each state.
-8. Prints the repository variables to set.
+8. Prints the settings to commit.
 
 It creates nothing itself: every object comes from stage 0's code, the stages' states from
 OpenTofu, and its own `gcloud` calls only read. It needs your access: organization admin and owner of the seed project (as on main), and the
@@ -90,7 +90,7 @@ naming each. `PROJECT` must be `t49-<6>`, which stage 0 checks.
 `PLAN=1` previews: it prints the names, the plan of the whole of stage 0, where the
 state will go (place and key; stage 0 picks FAST's buckets' names, so a new organization's
 preview names them by label), the stages' states it would start (only the missing ones) and the
-repository variables, and changes nothing in Google
+settings to commit, and changes nothing in Google
 Cloud (it does write its work directory, below: the names, the downloaded release, a copy of the
 code). Read the plan. Then run it:
 
@@ -99,34 +99,39 @@ go run ./cmd/gcp-bootstrap
 ```
 
 It prints the same, OpenTofu's apply output, `State moved into gs://<bucket>/0-org-setup/.` and
-the variables.
+the settings.
 
-### Setting the printed variables
+### Committing the printed settings
 
-In GitHub: `tunnel49/tackler` → Settings → Secrets and variables → Actions → Variables, one for
-each printed line (none is secret):
+Plan, Apply and App import read the printed lines from `bootstrap.env` on the branch `environment` (none
+is secret). That branch holds only this organization's settings and shares no history with `main`:
 
-| Variable | What it is | Reaches the stage as |
+- **It exists:** replace the whole file in a pull request to `environment`; GitHub's own editor will do.
+- **A new repository:** make it in the clone, with `git switch --orphan environment`, a `bootstrap.env`
+  with exactly the printed lines, `git add bootstrap.env`, `git commit` and `git push origin environment`.
+  Then protect it as `main` (a ruleset on `environment`).
+
+| Setting | What it is | Reaches the stage as |
 |---|---|---|
-| `GCP_WIF_PROVIDER` | The workload identity provider Plan and Apply sign in with | (the sign-in) |
-| `GCP_SEED_PROJECT` | The seed project's ID | `SEED_PROJECT` → `seed_project` |
-| `GCP_STATE_BUCKET` | The state bucket | `STATE_BUCKET` → `state_bucket` |
-| `GCP_KMS_KEYRING` | The key ring, `projects/<p>/locations/<l>/keyRings/<r>` | `KEYRING` → `kms_key_ring` |
-| `GCP_SEED_PROJECT_NUMBER` | The seed project's number | `SEED_PROJECT_NUMBER` → `seed_project_number` |
-| `GCP_ORG_ID` | The organization's ID | `ORG_ID` → `org_id` |
-| `GCP_BILLING_ACCOUNT` | The billing account | `BILLING_ACCOUNT` → `billing_account` |
+| `WIF_PROVIDER` | The workload identity provider the workflows sign in with | (the sign-in) |
+| `SEED_PROJECT` | The seed project's ID | `seed_project` |
+| `SEED_PROJECT_NUMBER` | The seed project's number | `seed_project_number` |
+| `STATE_BUCKET` | The state bucket | `state_bucket` |
+| `KEYRING` | The key ring, `projects/<p>/locations/<l>/keyRings/<r>` | `kms_key_ring` |
+| `ORG_ID` | The organization's ID | `org_id` |
+| `BILLING_ACCOUNT` | The billing account | `billing_account` |
 
-Also set one the program doesn't print, since it is not in Google Cloud:
+First set the one setting that is not in the repository, in GitHub: `tunnel49/tackler` → Settings →
+Secrets and variables → Actions → Variables:
 
 | Variable | What it is | Reaches the stage as |
 |---|---|---|
 | `GCP_ALERT_EMAIL` | The address Google's security, billing and outage mail goes to (essential contacts). An outside address, not a group: Cloud Identity Free has no mailboxes, and a group member would get the group's roles. Kept out of the repository; no plan text shows it | `ALERT_EMAIL` → `alert_email` |
 
-All eight are read by Plan and Apply; a stage gets the settings it declares, and a declared one
-left unset stops the run with a message naming it (stage 0's Plan stops naming `ALERT_EMAIL`
-until it is set). The repository's and
-owner's IDs are not variables: the runner's own reach stage 0. Then run **Setup · Plan** for
-stage 0.
+A stage gets the settings it declares, and a declared one left unset stops the run with a message
+naming it (stage 0's Plan stops naming `ALERT_EMAIL` until it is set). The repository's and owner's IDs
+are not settings: the runner's own reach stage 0. A change on `environment` starts no Plan: run
+**Setup · Plan** by hand.
 
 The first Plan shows no change for stage 0: the run applied all of it, the organization
 baseline (`config/gcp/org-setup/`) included: folder `foundation`, the admin groups' roles, the
@@ -189,7 +194,7 @@ from what the work directory and the bucket hold.
   it naming the stage.
 - `PLAN=1` on a stopped run shows what is left.
 - A local state without its passphrase stops it: don't delete one without the other.
-- Run again after it finished, it says the organization is already set up, prints the variables
+- Run again after it finished, it says the organization is already set up, prints the settings
   and changes nothing.
 - A random bucket name taken by someone else (very unlikely) fails the apply at the bucket.
   Delete the work directory by hand only if `terraform.tfstate` holds nothing.

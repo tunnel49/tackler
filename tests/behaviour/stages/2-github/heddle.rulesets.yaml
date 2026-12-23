@@ -1,0 +1,6 @@
+# A ruleset of the new repository heddle (openspec/specs/github-repo-settings/spec.md).
+heddle:
+  loom-main:
+    include: ["~DEFAULT_BRANCH"]
+    required_checks:
+      ci: 15368

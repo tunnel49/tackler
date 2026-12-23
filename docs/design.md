@@ -317,6 +317,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   decides what the default branch takes), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
+- **New repositories:** a repository listed there with `create` (visibility, optional template) is
+  also a `github_repository`, made before its settings and rulesets in the same apply
+  (tackler#335); today none is. Its labels and project link go in a later pull request: their
+  modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
   `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
@@ -509,14 +513,16 @@ before the pull request was opened comments nowhere; the next push does, or the 
 `gh` edits the last comment `github-actions[bot]` wrote there, so no other workflow may comment on
 pull requests with the job's own token.
 
-- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
-  `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
+- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
   applied), all checked first; then the checkout's git tree is read, before any stage is used. No state key setting. The workflow also
-  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL` (repository variables
-  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_ALERT_EMAIL`, the last set
-  by a person, not printed by the bootstrap; `SEED_PROJECT`, `STATE_BUCKET`
-  from `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`); each stage gets those it declares, checked on
+  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT` and `ALERT_EMAIL`. All but the last come
+  from `bootstrap.env` on the branch `environment`, which holds what the bootstrap run printed: before
+  the sign-in one step checks that branch out into `environment/` and the next hands the file to the
+  later ones through `GITHUB_ENV`, in Plan, Apply and App import alike. The branch is orphan, holds only
+  this organization's settings and has `main`'s protection (the organization's ruleset). A change on it
+  starts no Plan and isn't covered by a plan ID's git tree: Apply's own plan differs if it matters. `ALERT_EMAIL` is repository variable `GCP_ALERT_EMAIL`, set by a
+  person, since the repository is public; each stage gets those it declares, checked on
   reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
   none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`:
   the runner's own reach it.
@@ -681,9 +687,8 @@ The job `apply` `needs: cancel-plans` and then runs:
    **`plan-id open`** on it (see "Seal and plan ID").
 4. **The Google sign-in**, once, with the workload identity provider only.
 5. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
-   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
-   Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
-   `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
+   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same settings as
+   Plan (`bootstrap.env` and `ALERT_EMAIL`); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
@@ -1084,15 +1089,15 @@ read.
   (6). `PLAN=1` does the same reads, plans from the local state (none when the state is already in
   the bucket, since the run plans nothing then) and says what is left.
 - **Output:** names, tofu's own output, the destination (place and key labelled
-  `tackler-role=state-0-org-setup`), then the repository variables one per line, `  <NAME>
-  <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
-  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
-  No secret is printed. Plan and Apply also read `GCP_ALERT_EMAIL`, which a person sets.
+  `tackler-role=state-0-org-setup`), then the lines of `bootstrap.env` to commit on the branch `environment`, `<NAME>=<value>`:
+  `WIF_PROVIDER`, `SEED_PROJECT`, `SEED_PROJECT_NUMBER`, `STATE_BUCKET`, `KEYRING`, `ORG_ID`,
+  `BILLING_ACCOUNT`. No secret is printed. Plan and Apply also read the repository variable
+  `GCP_ALERT_EMAIL`, which a person sets.
 
 ## GitHub provider (spec: `github-provider`)
 
-Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages:
-providers run with wide access, so only code Tackler owns gets it. `cmd/terraform-provider-github`
+Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages. Why not
+the published one: [decision 0001](decisions/0001-own-github-provider.md). `cmd/terraform-provider-github`
 is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
 (the only Go code with dependencies). Stage 2's labels and repos modules use it; the build for Plan and
 Apply is in "Stage 2".
@@ -1441,7 +1446,9 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   taken out and braces counted; it returns each problem as `<file>:<line>: <why>`. The stage
   text check (`tests/behaviour/stages/maintenance_test.go`) runs it on the repository, so every
   normal ci run checks the rules; the maintenance track runs it on the checkout.
-- **ci's two tracks:** job `ci` (the required check) always runs. After checkout (the whole
+- **ci's two tracks:** job `ci` always runs, for every pull request and every push to `main`
+  (which also saves the Go cache every pull request starts from), and fails when it finds no
+  tests. After checkout (the whole
   history, `fetch-depth: 0`) and the toolchain, the step `track` runs `go run ./cmd/ci-track`
   with `BASE_SHA` and `HEAD_SHA` from the pull request's event in its `env:`. For anything but
   `pull_request` it lists the changed files with `git diff --raw -z --find-renames
