@@ -420,8 +420,12 @@ func TestApplyIsToldTheStageByTheOpenedPlan(t *testing.T) {
 	}
 }
 
+// planGroup is Plan's concurrency group: main's runs share Apply's, and a run on another branch has
+// one of its own, so it waits for nothing and holds nothing up.
+const planGroup = "${{ github.ref == 'refs/heads/main' && 'tackler-state' || format('plan-{0}', github.run_id) }}"
+
 // concurrencyOf checks the workflow's concurrency group, cancel-in-progress and queue.
-func concurrencyOf(t *testing.T, workflow string, lines []line) {
+func concurrencyOf(t *testing.T, workflow string, lines []line, want string) {
 	t.Helper()
 	found := 0
 	for i, l := range lines {
@@ -440,8 +444,8 @@ func concurrencyOf(t *testing.T, workflow string, lines []line) {
 				queue = c.value
 			}
 		}
-		if group != "tackler-state" || cancel != "false" || queue != "max" {
-			t.Errorf("%s line %d: concurrency group %q, cancel-in-progress %q, queue %q; want tackler-state, false and max", workflow, l.n, group, cancel, queue)
+		if group != want || cancel != "false" || queue != "max" {
+			t.Errorf("%s line %d: concurrency group %q, cancel-in-progress %q, queue %q; want %s, false and max", workflow, l.n, group, cancel, queue, want)
 		}
 	}
 	if found != 1 {
@@ -453,12 +457,12 @@ func concurrencyOf(t *testing.T, workflow string, lines []line) {
 func TestPlanAndApplyNeverRunAtTheSameTime(t *testing.T) {
 	_, apply := read(t, applyWorkflow)
 	_, plan := read(t, planWorkflow)
-	concurrencyOf(t, planWorkflow, plan)
+	concurrencyOf(t, planWorkflow, plan, planGroup)
 	if at := topLevel(plan, "concurrency"); at < 0 {
 		t.Errorf("%s has no concurrency group at the workflow's level", planWorkflow)
 	}
 	// Apply's one group is the job apply's own, so the job cancel-plans runs while a Plan does.
-	concurrencyOf(t, applyWorkflow, apply)
+	concurrencyOf(t, applyWorkflow, apply, "tackler-state")
 	if at := topLevel(apply, "concurrency"); at >= 0 {
 		t.Errorf("%s line %d: a concurrency group at the workflow's level, want it in the job apply", applyWorkflow, apply[at].n)
 	}
