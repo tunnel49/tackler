@@ -5,7 +5,6 @@
 package workflows_test
 
 import (
-	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -286,9 +285,8 @@ const readSettings = `cat environment/bootstrap.env >> "$GITHUB_ENV"`
 
 // settingsFromTheBranch checks that a workflow's job takes the bootstrap's settings from the
 // branch environment only: read once, after the checkouts and before the sign-in, which uses them;
-// set nowhere else; and no repository variable read but those in vars, each on the step that
-// runs command.
-func settingsFromTheBranch(t *testing.T, workflow, jobName, command string, vars map[string]string) {
+// set nowhere else; and no repository variable read.
+func settingsFromTheBranch(t *testing.T, workflow, jobName, command string) {
 	t.Helper()
 	text, lines := read(t, workflow)
 	ss := steps(job(t, lines, jobName))
@@ -319,25 +317,18 @@ func settingsFromTheBranch(t *testing.T, workflow, jobName, command string, vars
 	}
 	for _, l := range lines {
 		switch l.key {
-		case "WIF_PROVIDER", "SEED_PROJECT", "SEED_PROJECT_NUMBER", "STATE_BUCKET", "KEYRING", "ORG_ID", "BILLING_ACCOUNT":
+		case "WIF_PROVIDER", "SEED_PROJECT", "SEED_PROJECT_NUMBER", "STATE_BUCKET", "KEYRING", "ORG_ID", "BILLING_ACCOUNT", "ALERT_EMAIL":
 			t.Errorf("line %d sets %s, which only bootstrap.env may", l.n, l.key)
 		}
 	}
-	if got := fromVars(ss[at]); !maps.Equal(got, vars) {
-		t.Errorf("the step that runs %s sets %v from repository variables, want %v", command, got, vars)
-	}
-	if n := strings.Count(text, "vars."); n != len(vars) {
-		t.Errorf("%s reads %d repository variables, want %d", workflow, n, len(vars))
+	if strings.Contains(text, "vars.") {
+		t.Errorf("%s reads a repository variable", workflow)
 	}
 }
 
-// alertEmail is the one setting that stays a repository variable: an address, kept out of the
-// repository.
-var alertEmail = map[string]string{"ALERT_EMAIL": "${{ vars.GCP_ALERT_EMAIL }}"}
-
 // Scenario: Plan's settings come from the branch `environment`
 func TestPlansSettingsComeFromTheEnvironmentBranch(t *testing.T) {
-	settingsFromTheBranch(t, planWorkflow, "plan", "stage plan-run", alertEmail)
+	settingsFromTheBranch(t, planWorkflow, "plan", "stage plan-run")
 	// The runner sets these itself; neither an env: key nor a line written to $GITHUB_ENV may.
 	_, lines := read(t, planWorkflow)
 	for _, l := range lines {

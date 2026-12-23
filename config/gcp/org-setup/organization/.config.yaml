@@ -5,9 +5,8 @@
 
 # Essential contacts: who gets Google's security, billing and outage mail
 # (tofu/0-org-setup/organization.tf). `alerts`, the only key allowed, stands for the address in
-# the repository variable GCP_ALERT_EMAIL (setting ALERT_EMAIL), which keeps a personal address
-# out of the repository. An outside address, not a group: Cloud Identity Free has no mailboxes,
-# and a group member would get the group's roles.
+# the setting ALERT_EMAIL (bootstrap.env on the branch environment). An outside address, not a
+# group: Cloud Identity Free has no mailboxes, and a group member would get the group's roles.
 contacts:
   alerts: [SECURITY, BILLING, TECHNICAL, LEGAL, SUSPENSION, PRODUCT_UPDATES]
 

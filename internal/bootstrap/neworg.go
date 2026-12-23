@@ -22,7 +22,7 @@ const TofuReleases = "https://github.com/opentofu/opentofu/releases/download"
 
 // NewOrgSettings are the new-organization run's settings (change bootstrap-runs-stage-0,
 // design.md Decision 2): Settings, plus the repository's and owner's GitHub IDs and the
-// essential contacts' address (change bootstrap-whole-stage), which is never printed.
+// essential contacts' address (change bootstrap-whole-stage), printed only among the settings to commit.
 type NewOrgSettings struct {
 	Settings
 	RepoID, OwnerID, AlertEmail string
@@ -43,7 +43,7 @@ func NewOrgSettingsFrom(environ []string) (NewOrgSettings, error) {
 		{s.Project, "PROJECT (the seed project ID)"},
 		{s.Org, "ORG (the organization ID)"},
 		{s.Billing, "BILLING (the billing account ID)"},
-		{s.AlertEmail, "ALERT_EMAIL (the essential contacts' address, as the repository variable GCP_ALERT_EMAIL)"},
+		{s.AlertEmail, "ALERT_EMAIL (the essential contacts' address)"},
 	} {
 		if c.value == "" {
 			bad = append(bad, c.name)
@@ -682,7 +682,7 @@ func (r *newRun) printNames() {
 
 // Variables are the settings in bootstrap.env on the branch environment, which Plan, Apply and App
 // import read, in order (Decision 10).
-func Variables(s Settings, number string, n Names) [][2]string {
+func Variables(s NewOrgSettings, number string, n Names) [][2]string {
 	return [][2]string{
 		{"WIF_PROVIDER", "projects/" + number + "/locations/global/workloadIdentityPools/github/providers/tackler"},
 		{"SEED_PROJECT", s.Project},
@@ -691,12 +691,13 @@ func Variables(s Settings, number string, n Names) [][2]string {
 		{"KEYRING", KeyRingPath(s.Project, n.KeyRing)},
 		{"ORG_ID", s.Org},
 		{"BILLING_ACCOUNT", s.Billing},
+		{"ALERT_EMAIL", s.AlertEmail},
 	}
 }
 
 func (r *newRun) printSettings() {
 	fmt.Fprintln(r.stdout, "\nSettings (none is secret). Commit exactly these lines as bootstrap.env on the branch environment of "+r.s.Repo+":")
-	for _, v := range Variables(r.s.Settings, r.number, r.names) {
+	for _, v := range Variables(r.s, r.number, r.names) {
 		fmt.Fprintf(r.stdout, "%s=%s\n", v[0], v[1])
 	}
 }
