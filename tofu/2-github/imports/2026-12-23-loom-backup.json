@@ -1,0 +1,16 @@
+{
+  "to": "module.repos.github_repository_ruleset.this[\"loom/backup\"]",
+  "id": "loom/29148555",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "loom/29148555",
+    "repository": "loom",
+    "name": "backup",
+    "enforcement": "active",
+    "include": ["refs/heads/backup/*"],
+    "exclude": [],
+    "rules": ["deletion", "update"],
+    "required_checks": {}
+  }
+}

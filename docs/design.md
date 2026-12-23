@@ -323,10 +323,11 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
-  `<repository>/<name>`) with its branches and required checks; the other rules for default
-  branches are the organization's `default-branch` ruleset's, set by hand (tackler#118). Today
-  loom-e2e's `loom-main`, imported (`maintenance.tf`, `imports/`; tackler#325). One taken out is
-  deleted.
+  `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
+  other rules for default branches are the organization's `default-branch` ruleset's, set by hand
+  (tackler#118). Today `loom-main` of loom-e2e, loom and temple, and loom's and temple's `backup`
+  (nobody updates or deletes a `backup/*` branch), all imported (`maintenance.tf`, `imports/`;
+  tackler#325, tackler#332). One taken out is deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -504,6 +505,14 @@ Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and 
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
 inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
+A second job, `comment`, keeps one comment with a branch's plan on its open pull request: the run
+page's text and plan ID, or that the Plan failed. It is shell and the runner's `gh`, checks out
+nothing, and its token alone may write to pull requests. It comments only when the planned commit is
+still the pull request's newest, so an older run never replaces a newer plan. A Plan that finished
+before the pull request was opened comments nowhere; the next push does, or the job run again.
+`gh` edits the last comment `github-actions[bot]` wrote there, so no other workflow may comment on
+pull requests with the job's own token.
+
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
@@ -567,7 +576,8 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
   `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
   `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
-  doesn't name. Plan restores no GitHub Actions cache: an earlier push to the branch could have
+  doesn't name. The run is titled with the branch's name (`run-name`), since the last commit is often
+  a merge of `main`. Plan restores no GitHub Actions cache: an earlier push to the branch could have
   filled it, and Apply runs the provider binaries of the seal.
 - **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
   as the artifact `plan`, retention seven days, in one step with no `if:` and
@@ -1082,8 +1092,8 @@ read.
 
 ## GitHub provider (spec: `github-provider`)
 
-Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages:
-providers run with wide access, so only code Tackler owns gets it. `cmd/terraform-provider-github`
+Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages. Why not
+the published one: [decision 0001](decisions/0001-own-github-provider.md). `cmd/terraform-provider-github`
 is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
 (the only Go code with dependencies). Stage 2's labels and repos modules use it; the build for Plan and
 Apply is in "Stage 2".
@@ -1432,7 +1442,9 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   taken out and braces counted; it returns each problem as `<file>:<line>: <why>`. The stage
   text check (`tests/behaviour/stages/maintenance_test.go`) runs it on the repository, so every
   normal ci run checks the rules; the maintenance track runs it on the checkout.
-- **ci's two tracks:** job `ci` (the required check) always runs. After checkout (the whole
+- **ci's two tracks:** job `ci` always runs, for every pull request and every push to `main`
+  (which also saves the Go cache every pull request starts from), and fails when it finds no
+  tests. After checkout (the whole
   history, `fetch-depth: 0`) and the toolchain, the step `track` runs `go run ./cmd/ci-track`
   with `BASE_SHA` and `HEAD_SHA` from the pull request's event in its `env:`. For anything but
   `pull_request` it lists the changed files with `git diff --raw -z --find-renames

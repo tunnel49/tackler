@@ -5,14 +5,17 @@
 package workflows_test
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 const ciWorkflow = "ci.yaml"
 
-// Scenario: ci runs for every pull request
-func TestCiRunsForEveryPullRequest(t *testing.T) {
+// Scenario: ci runs for every pull request and on main
+func TestCiRunsForEveryPullRequestAndOnMain(t *testing.T) {
 	_, lines := read(t, ciWorkflow)
 	on := topLevel(lines, "on")
 	if on < 0 {
@@ -43,8 +46,8 @@ func TestCiRunsForEveryPullRequest(t *testing.T) {
 				}
 				value = "[" + strings.Join(items, ",") + "]"
 			}
-			if value != "[spec-first]" {
-				t.Errorf("line %d: push branches are %s, want [spec-first]", l.n, value)
+			if value != "[main]" {
+				t.Errorf("line %d: push branches are %s, want [main]", l.n, value)
 			}
 		}
 	}
@@ -102,6 +105,22 @@ func TestTheHeavyStepsRunOnlyOnTheNormalTrack(t *testing.T) {
 		cond, _ := ss[i].field("if")
 		if got := strings.TrimSuffix(strings.TrimPrefix(expr(cond), "${{ "), " }}"); got != want {
 			t.Errorf("the step running %q (line %d) has if: %q, want %q", heavy, ss[i].start, cond, want)
+		}
+	}
+}
+
+// Scenario: ci fails when it finds no tests
+func TestCiFailsWhenItFindsNoTests(t *testing.T) {
+	for _, tests := range []string{"go vet ./...", "go test ./tests/..."} {
+		dir := t.TempDir() // a checkout with no Go package and no tests/
+		if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/empty\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// As GitHub runs a step (shell bash).
+		cmd := exec.Command("bash", "-eo", "pipefail", "-c", script(t, ciWorkflow, "ci", tests))
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Errorf("the step running %q succeeds with nothing to test:\n%s", tests, out)
 		}
 	}
 }
