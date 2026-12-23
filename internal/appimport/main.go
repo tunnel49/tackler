@@ -67,7 +67,7 @@ func Main(r run.Runner, dir string, env []string, stdout, stderr io.Writer) int 
 	}
 	ring := keyringForm.FindStringSubmatch(get("KEYRING"))
 	if ring == nil {
-		return stop(stderr, "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring> (repository variable GCP_KMS_KEYRING)")
+		return stop(stderr, "KEYRING must be projects/<project>/locations/<location>/keyRings/<ring> (bootstrap.env on the branch environment)")
 	}
 	owner, api := get("GITHUB_REPOSITORY_OWNER"), strings.TrimSuffix(get("GITHUB_API_URL"), "/")
 	if owner == "" || api == "" {
