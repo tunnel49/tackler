@@ -18,10 +18,12 @@ const planWorkflow = "plan.yaml"
 func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 	_, lines := read(t, planWorkflow)
 	inputsAt := -1
-	for i, l := range lines {
+	for _, l := range job(t, lines, "plan") {
 		if l.key == "if" {
 			t.Errorf("line %d: key %s:", l.n, l.key)
 		}
+	}
+	for i, l := range lines {
 		if l.key == "inputs" {
 			if inputsAt >= 0 {
 				t.Errorf("line %d: a second inputs: key", l.n)
@@ -100,8 +102,13 @@ func TestTheWorkflowHoldsNoGitHubOrGandiCredential(t *testing.T) {
 		}
 	}
 	found := 0
+	for _, l := range job(t, lines, "plan") {
+		if l.key == "permissions" {
+			t.Errorf("line %d: the job plan has permissions of its own", l.n)
+		}
+	}
 	for i, l := range lines {
-		if l.key != "permissions" {
+		if l.key != "permissions" || l.indent != 0 {
 			continue
 		}
 		found++
@@ -464,8 +471,9 @@ func buildsTheImageBeforeSigningIn(t *testing.T, workflow, jobName string, setti
 
 // Scenario: The workflow keeps the steps issue
 func TestTheWorkflowKeepsTheStepsIssue(t *testing.T) {
-	text, lines := read(t, planWorkflow)
-	ss := steps(lines)
+	_, lines := read(t, planWorkflow)
+	plan := job(t, lines, "plan")
+	ss := steps(plan)
 	at := stepRunning(t, ss, "manual-issue")
 	upload := stepUsing(t, ss, "actions/upload-artifact")
 	if at < 0 || upload < 0 {
@@ -478,12 +486,24 @@ func TestTheWorkflowKeepsTheStepsIssue(t *testing.T) {
 		t.Errorf("the step that runs manual-issue sets GITHUB_TOKEN to %q (set %v), want ${{ github.token }}", v, ok)
 	}
 	n := 0
-	for _, l := range strings.Split(text, "\n") {
-		if strings.Contains(strings.ReplaceAll(l, " ", ""), "github.token") {
+	for _, l := range plan {
+		if strings.Contains(strings.ReplaceAll(l.text, " ", ""), "github.token") {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Errorf("%d lines contain github.token, want only the manual-issue step's", n)
+		t.Errorf("%d lines of the job plan contain github.token, want only the manual-issue step's", n)
+	}
+}
+
+// Scenario: The title of a branch's run
+func TestTheTitleOfABranchsRun(t *testing.T) {
+	_, lines := read(t, planWorkflow)
+	i := topLevel(lines, "run-name")
+	if i < 0 {
+		t.Fatal("no run-name: GitHub titles a branch's run with its last commit")
+	}
+	if want := "${{ github.ref != 'refs/heads/main' && github.ref_name || '' }}"; lines[i].value != want {
+		t.Errorf("line %d: run-name is %q, want %q", lines[i].n, lines[i].value, want)
 	}
 }

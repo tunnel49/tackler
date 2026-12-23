@@ -1,0 +1,16 @@
+{
+  "to": "module.repos.github_repository_ruleset.this[\"temple/backup\"]",
+  "id": "temple/29215025",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "temple/29215025",
+    "repository": "temple",
+    "name": "backup",
+    "enforcement": "active",
+    "include": ["refs/heads/backup/*"],
+    "exclude": [],
+    "rules": ["deletion", "update"],
+    "required_checks": {}
+  }
+}
