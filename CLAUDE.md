@@ -157,7 +157,7 @@ differences and the plan: tackler#153.
   (`signin_image`, stage 2)), a declared one missing stops it before any call, and a
   caller's `TF_VAR_` for them never reaches OpenTofu; a stage that declares `outputs_bucket`
   gets iac-outputs' name, found by its label (`foundInputs`); and
-  `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml`, which reads every
+  `stage plan-run`, the whole Plan run, run by `.github/workflows/plan.yaml` on a push to any branch, which reads every
   stage's descriptions as text before its first call, seals the stage to apply (the record's
   `imports`: address, ID, description path and its SHA-256, sorted by address) and shows its plan ID in a code block with a link to Apply (`GITHUB_SERVER_URL`,
   `GITHUB_REPOSITORY`) (stage 2 leaves out, with `-exclude`, each module whose App or the read-only
@@ -227,8 +227,8 @@ differences and the plan: tackler#153.
   job's own `GITHUB_TOKEN`, `issues: write`: from `manual-steps.json`, which `stage plan-run`
   leaves only when it planned stage 2 (the modules left out and why, `[]` when none), opens,
   updates or closes the one issue "Tackler: steps to take by hand" opened by
-  `github-actions[bot]`, labelled `tackler:manual` once the label exists; no file: the issue is
-  left alone; spec `manual-steps-issue`), logic in `internal/manualissue`; `cmd/cancel-plans` (run by Apply's first job,
+  `github-actions[bot]`, labelled `tackler:manual` once the label exists; no file, or another
+  branch than `main`: the issue is left alone; spec `manual-steps-issue`), logic in `internal/manualissue`; `cmd/cancel-plans` (run by Apply's first job,
   `cancel-plans`, with `actions: write`, before the job `apply` takes the concurrency group
   `tackler-state` at job level: cancels every Setup · Plan run of `main` that hasn't finished, a 409 is
   passed over, any other refusal stops it), logic in `internal/plancancel`; `cmd/requeue-plans`

@@ -22,7 +22,7 @@ const usage = "usage: manual-issue"
 const StepsFile = "manual-steps.json"
 
 // settings are the settings the command needs, in the order a stop names them.
-var settings = []string{"GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_RUN_ID", "GITHUB_STEP_SUMMARY"}
+var settings = []string{"GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_RUN_ID", "GITHUB_REF", "GITHUB_STEP_SUMMARY"}
 
 // Main runs the command manual-issue in dir with its arguments and environment and returns
 // the exit code.
@@ -52,6 +52,10 @@ func Main(dir string, args, env []string, stdout, stderr io.Writer) int {
 	steps, err := parseSteps(data)
 	if err != nil {
 		return stop(stderr, err.Error())
+	}
+	if get("GITHUB_REF") != "refs/heads/main" {
+		fmt.Fprintln(stdout, "The Plan run is of another branch, and the steps issue describes main: it is left as it is.")
+		return 0
 	}
 	run := strings.TrimSuffix(get("GITHUB_SERVER_URL"), "/") + "/" + get("GITHUB_REPOSITORY") + "/actions/runs/" + get("GITHUB_RUN_ID")
 	c := newClient(get("GITHUB_API_URL"), get("GITHUB_REPOSITORY"), get("GITHUB_TOKEN"))

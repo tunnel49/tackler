@@ -306,6 +306,7 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 		// The repository's address (change plan-id-copy-and-apply-link).
 		"GITHUB_SERVER_URL": "https://github.com",
 		"GITHUB_REPOSITORY": "tunnel49/tackler",
+		"GITHUB_REF":        "refs/heads/main",
 	}
 	if len(s.untaint) > 0 {
 		env["UNTAINT_STAGE"] = s.stage

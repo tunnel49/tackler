@@ -82,6 +82,7 @@ func runIssue(t *testing.T, api *githubapi.Server, r issueRun) result {
 		"GITHUB_TOKEN":        ghToken,
 		"GITHUB_SERVER_URL":   "https://github.com",
 		"GITHUB_RUN_ID":       "555",
+		"GITHUB_REF":          "refs/heads/main",
 		"GITHUB_STEP_SUMMARY": summary,
 	}
 	for k, v := range r.env {
@@ -157,11 +158,29 @@ func noRequest(t *testing.T, api *githubapi.Server) {
 	}
 }
 
+// Requirement: Only main's Plan runs touch the issue
+
+// Scenario: A branch's run leaves the issue alone
+func TestABranchsRunLeavesTheIssueAlone(t *testing.T) {
+	for _, content := range []string{planning, "[]"} {
+		t.Run(content, func(t *testing.T) {
+			api := newAPI(t, issueRun{})
+			api.SetIssue(repo, ours(7, "older"))
+			res := runIssue(t, api, issueRun{steps: steps(content), env: map[string]string{"GITHUB_REF": "refs/heads/feature"}})
+			succeeded(t, res)
+			noRequest(t, api)
+			if !strings.Contains(res.Stdout, "left as it is") {
+				t.Errorf("stdout doesn't say the issue is left as it is:\n%s", res.Stdout)
+			}
+		})
+	}
+}
+
 // Requirement: Bad settings stop before any request
 
 // Scenario: A setting is missing
 func TestASettingIsMissing(t *testing.T) {
-	for _, name := range []string{"GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_RUN_ID", "GITHUB_STEP_SUMMARY"} {
+	for _, name := range []string{"GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_RUN_ID", "GITHUB_REF", "GITHUB_STEP_SUMMARY"} {
 		t.Run(name, func(t *testing.T) {
 			api := newAPI(t, issueRun{})
 			res := runIssue(t, api, issueRun{unset: []string{name}})
