@@ -1,6 +1,11 @@
 # Repositories and the settings stage 2 sets on them (module repos, github_repository_settings).
-# Setting a repository's settings never creates it; taking a repository out of this file leaves
-# it and its settings on GitHub as they are (Tackler only forgets them).
+# Only a repository with create is created; one without it must exist. Taking a repository out of
+# this file leaves it and its settings on GitHub as they are (Tackler only forgets them).
+# create: a new repository, as {visibility: public, template: loom-template}. visibility is public
+# or private; template, a template repository to copy, is used only at creation, and left out the
+# repository starts with a README. Keep create once the repository exists. Its labels
+# (labels.yaml) and its project link (projects.yaml) go in a later pull request, once it exists
+# (tackler#335).
 # delete_branch_on_merge: GitHub deletes a PR's head branch once the PR merges (tackler#125).
 # pull_request_creation_policy: who may open pull requests: all, or collaborators_only (people and
 # Apps with write access). Left out, the repository keeps what it has (tackler#282).
@@ -10,8 +15,8 @@
 # has_wiki, allow_*: the wiki, the merge methods a pull request may use (the organization's ruleset
 # narrows them for the default branch) and auto-merge. Left out, the same (tackler#301).
 # topics: all of the repository's topics, in lower case; one added by hand is taken off again. The
-# topic loom marks a repository Loom's automation works on, so tackler has none. Left out, the
-# same (tackler#313).
+# topic loom marks a repository Loom's automation works on, so tackler and weave have none.
+# Left out, the same (tackler#313).
 tackler:
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
@@ -54,3 +59,18 @@ temple:
   allow_rebase_merge: true
   allow_auto_merge: false
   topics: [loom]
+weave:
+  create: {visibility: public}
+  delete_branch_on_merge: true
+  pull_request_creation_policy: collaborators_only
+  issue_creation_policy: collaborators_only
+  squash_merge_commit_title: PR_TITLE
+  squash_merge_commit_message: PR_BODY
+  merge_commit_title: PR_TITLE
+  merge_commit_message: PR_BODY
+  has_wiki: false
+  allow_squash_merge: true
+  allow_merge_commit: true
+  allow_rebase_merge: true
+  allow_auto_merge: false
+  topics: []

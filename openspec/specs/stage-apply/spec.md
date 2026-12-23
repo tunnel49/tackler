@@ -11,8 +11,8 @@ approved plan changes and only after the plans agree, and it revokes every GitHu
 
 Conventions used in the scenarios below. "A valid apply" is `stage apply 2-project-factory`, started in a
 directory that holds `tofu/2-project-factory/` with a `main.tf` and the files `plan-id open` (spec
-`plan-id`) lays there for an opened sealed plan: the saved plan `plan.tfplan`, the dependency
-lock `.terraform.lock.hcl` and a provider binary under `.terraform/providers/`; with the settings
+`plan-id`) lays there for an opened sealed plan (the saved plan `plan.tfplan`), and the stage's
+committed dependency lock `.terraform.lock.hcl`; with the settings
 `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
 `KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
 `PLANNED_GENERATION=1700000000000002`, and `GITHUB_STEP_SUMMARY` naming a writable file. In a
@@ -129,21 +129,25 @@ or when its version can't be read.
 - **THEN** it stops with a message that contains `can't read the state of stage 2-project-factory`
 - **AND** it calls no `tofu`
 
-### Requirement: Apply plans again against the live objects with the sealed providers
+### Requirement: Apply plans again against the live objects with providers it fetches itself
 The command SHALL make its own plan of the stage, reading the live objects, from the checked-out
-code in `tofu/<stage>/` with the dependency lock and provider binaries the sealed plan placed
-there, without initialising the stage again, and SHALL save it as `tofu/<stage>/fresh.tfplan`.
-No setting SHALL turn reading the live objects off.
+code in `tofu/<stage>/`, and SHALL save it as `tofu/<stage>/fresh.tfplan`. It SHALL first
+initialise the stage with only the providers the committed dependency lock names, before any
+other use of OpenTofu. No setting SHALL turn reading the live objects off.
 
 #### Scenario: The new plan reads the live objects
 - **WHEN** a valid apply is made with `TF_CLI_ARGS=-refresh=false` and `TF_CLI_ARGS_plan=-refresh-only` in its environment
 - **THEN** the new plan is made with refresh on: its `tofu plan` call has neither `-refresh=false` nor `-refresh-only`
 - **AND** no `tofu` call sees a variable whose name starts with `TF_CLI_ARGS`
 
-#### Scenario: The sealed providers are used
+#### Scenario: Apply fetches the providers the committed lock names
 - **WHEN** a valid apply is made
-- **THEN** every `tofu` call runs in `tofu/2-project-factory/` and none of them initialises the stage (`init`)
-- **AND** afterwards `tofu/2-project-factory/.terraform.lock.hcl` and every file under `tofu/2-project-factory/.terraform/` are unchanged
+- **THEN** the first `tofu` call initialises the stage (`init`) at its state's place, refusing to change the dependency lock, and no other `tofu` call does
+- **AND** every `tofu` call runs in `tofu/2-project-factory/`, and afterwards `tofu/2-project-factory/.terraform.lock.hcl` is unchanged
+
+#### Scenario: A provider the committed lock doesn't name stops Apply
+- **WHEN** a valid apply is made but initialising the stage fails with `Error: Provider dependency changes detected`
+- **THEN** it stops with a message that contains that error and `nothing was applied to stage 2-project-factory`, and makes no other `tofu` call
 
 #### Scenario: The new plan fails
 - **WHEN** a valid apply is made but OpenTofu's plan exits with a code other than 0 and 2
@@ -314,7 +318,7 @@ check the plan ID, fetch and open the sealed plan, and only then sign in to Goog
 
 #### Scenario: Apply's steps run in order
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `requeue-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; one that uses `google-github-actions/auth`, pinned by commit hash, with `workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}` and no `service_account`; and one whose `run:` contains `stage apply`
+- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `requeue-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; the two that get the settings from the branch `environment`; one that uses `google-github-actions/auth`, pinned by commit hash, with no `service_account`; and one whose `run:` contains `stage apply`
 - **AND** no `run:` in the workflow contains `tofu `
 
 #### Scenario: The plan ID never reaches a shell line
@@ -330,11 +334,6 @@ check the plan ID, fetch and open the sealed plan, and only then sign in to Goog
 - **WHEN** `.github/workflows/apply.yaml` and `.github/workflows/plan.yaml` are read as text
 - **THEN** Plan's workflow has, for a run on `main`, concurrency group `tackler-state`, and for a run on another branch a group that holds the run's own number and so no other run, with `cancel-in-progress: false` and `queue: max`, and Apply's job `apply` has concurrency group `tackler-state` with `cancel-in-progress: false`, `queue: max` and `environment: apply`
 - **AND** Apply has no other concurrency group, at the workflow's level or in another job
-
-#### Scenario: Apply gets the same inputs as Plan
-- **WHEN** `.github/workflows/apply.yaml` and `.github/workflows/plan.yaml` are read as text
-- **THEN** the step that runs `stage apply` sets from repository variables (`vars.`) exactly the settings that the step that runs `stage plan-run` sets from them, each from the same variable, and `KEYRING` from `vars.GCP_KMS_KEYRING`
-- **AND** it gets nothing from `github.token`
 
 ### Requirement: Stage 2's settings are checked before anything is called
 For stage `2-github` the command SHALL also check, before any external call and in the same
@@ -575,14 +574,17 @@ missing or doubled key, or a listing that fails, SHALL stop it before the read-w
 - **WHEN** `stage apply 0-org-setup` is made as a valid apply but for stage `0-org-setup`, with `PLANNED_GENERATION=1700000000000001` and that state generation
 - **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-github" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
 
-### Requirement: The Apply workflow names the key ring, not the keys
-`.github/workflows/apply.yaml` SHALL give `stage apply` the key ring from repository variable
-`GCP_KMS_KEYRING` and SHALL read no state key variable.
+### Requirement: The Apply workflow takes its settings from the branch `environment`
+`.github/workflows/apply.yaml` SHALL take its settings as `.github/workflows/plan.yaml` does (spec
+`plan-run`): `ALERT_EMAIL` from its repository variable, and the ones the bootstrap run made from `bootstrap.env` on the
+branch `environment` only.
 
-#### Scenario: Apply's workflow passes the key ring only
+#### Scenario: Apply's settings come from the branch `environment`
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** the step that runs `stage apply` sets `KEYRING` from `vars.GCP_KMS_KEYRING`
-- **AND** the file contains neither `STATE_KEY` nor `GCP_STATE_KEY`
+- **THEN** exactly one step of the job `apply` checks out `refs/heads/environment` into the directory `environment`, and the next one appends `environment/bootstrap.env` to `GITHUB_ENV` and does nothing else, both after the checkout of the code and before the sign-in
+- **AND** the sign-in takes its provider from `env.WIF_PROVIDER` and its project from `env.SEED_PROJECT`, and no line of the file sets one of the names in `bootstrap.env`
+- **AND** of repository variables (`vars.`) the file reads only `ALERT_EMAIL`, from `vars.GCP_ALERT_EMAIL`
+- **AND** the step that runs `stage apply` gets nothing from `github.token`
 
 ### Requirement: Apply gives the stage the settings Plan gives it
 Every `tofu` call of `stage apply` that plans SHALL get the settings the stage declares, as

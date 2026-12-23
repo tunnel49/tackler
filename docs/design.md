@@ -309,14 +309,20 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   over.
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
   `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
-  `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom and
-  temple, all with the first on, so GitHub deletes a PR's branch once it merges (tackler#125), and
+  `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom,
+  temple and weave, all with the first on, so GitHub deletes a PR's branch once it merges
+  (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki, every merge method allowed and no auto-merge (tackler#301; the organization's ruleset
   decides what the default branch takes), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
+- **New repositories:** a repository listed there with `create` (visibility, optional template) is
+  also a `github_repository`, made before its settings and rulesets in the same apply
+  (tackler#335); today weave is, public with a README only (tackler#344). Its labels and project
+  link go in a later pull request: their
+  modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
   `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
@@ -355,7 +361,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   builds the same bytes, as Apply's rebuild must) into a packed mirror (a zip) under
   `RUNNER_TEMP`, and appends `TF_CLI_CONFIG_FILE` to `GITHUB_ENV`: a CLI configuration that
   installs `tunnel49.local/*/*` from there only. Packed, so `tofu init` puts the provider in
-  `.terraform/` as a regular file, which the sealed plan carries to Apply.
+  `.terraform/` as a regular file. Apply builds and installs its own the same way.
 
 ## Plan (spec: `stage-plan`)
 
@@ -509,14 +515,16 @@ before the pull request was opened comments nowhere; the next push does, or the 
 `gh` edits the last comment `github-actions[bot]` wrote there, so no other workflow may comment on
 pull requests with the job's own token.
 
-- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
-  `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
+- **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
   `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
   applied), all checked first; then the checkout's git tree is read, before any stage is used. No state key setting. The workflow also
-  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL` (repository variables
-  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_ALERT_EMAIL`, the last set
-  by a person, not printed by the bootstrap; `SEED_PROJECT`, `STATE_BUCKET`
-  from `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`); each stage gets those it declares, checked on
+  passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT` and `ALERT_EMAIL`. All but the last come
+  from `bootstrap.env` on the branch `environment`, which holds what the bootstrap run printed: before
+  the sign-in one step checks that branch out into `environment/` and the next hands the file to the
+  later ones through `GITHUB_ENV`, in Plan, Apply and App import alike. The branch is orphan, holds only
+  this organization's settings and has `main`'s protection (the organization's ruleset). A change on it
+  starts no Plan and isn't covered by a plan ID's git tree: Apply's own plan differs if it matters. `ALERT_EMAIL` is repository variable `GCP_ALERT_EMAIL`, set by a
+  person, since the repository is public; each stage gets those it declares, checked on
   reaching it, so a later stage's missing setting stops the run only when it is reached. It sets
   none of `GITHUB_REPOSITORY_ID`, `GITHUB_REPOSITORY_OWNER_ID` and `GITHUB_REPOSITORY_OWNER`:
   the runner's own reach it.
@@ -559,8 +567,8 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
   `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
   `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
-  as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
-  `.terraform.lock.hcl` and every file under `.terraform/` (links followed), and for
+  as JSON with two-space indent) and, under `<stage>/`, a copy of that stage's `plan.tfplan`
+  (no provider and no dependency lock: Apply fetches its own), and for
   `2-github`, when it left modules out, `left-out.json` (each module left out with the reason
   its run page gave; Decision 3 of `missing-app-blocks-only-its-modules`), written straight into
   the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-github/`. Nothing
@@ -572,9 +580,11 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
   `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
   `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
-  doesn't name. Plan restores no GitHub Actions cache: an earlier push to the branch could have
-  filled it, and Apply runs the provider binaries of the seal.
-- **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
+  doesn't name. The run is titled with the branch's name (`run-name`), since the last commit is often
+  a merge of `main`. Plan restores no GitHub Actions cache: an earlier push to the branch could have
+  filled it. `tofu init` runs with `-lockfile=readonly`, so a provider the committed lock doesn't
+  name stops Plan, as it would stop Apply.
+- **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/`
   as the artifact `plan`, retention seven days, in one step with no `if:` and
   `if-no-files-found: ignore`; it needs no extra permission.
 - **The plan ID:** `<run number>:<16 hex digits>` (a colon, not a dash: chat tools join digits
@@ -677,9 +687,8 @@ The job `apply` `needs: cancel-plans` and then runs:
    **`plan-id open`** on it (see "Seal and plan ID").
 4. **The Google sign-in**, once, with the workload identity provider only.
 5. **`stage apply "$STAGE"`**, told the stage, `PLANNED_GENERATION`, `UNTAINT` and `IMPORTS` by
-   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same repository variables as
-   Plan (`KEYRING` from `vars.GCP_KMS_KEYRING`, `SEED_PROJECT_NUMBER`, `ORG_ID`,
-   `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
+   `plan-id open`'s outputs through `env:` (not its output `modules`), with the same settings as
+   Plan (`bootstrap.env` and `ALERT_EMAIL`); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
 On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
@@ -741,10 +750,14 @@ takes no expression.
 - **The state version:** the state object's generation must equal `PLANNED_GENERATION`; a
   missing object ("has no state"), an unreadable one, or another generation ("has changed since
   it was planned … run Setup · Plan again") stops before OpenTofu runs.
+- **Apply's own providers:** `tofu init -lockfile=readonly` in the checkout, with the stage's
+  read-write token, before anything else uses OpenTofu: it installs the versions and hashes the
+  committed lock names and stops on any other provider. Tackler's own, which has no hash there,
+  comes from the build of the checkout (`cmd/build-provider`). A stage whose state is to move is
+  initialised where its state is, with that place's token, then again at the new place.
 - **The new plan:** `tofu show -json plan.tfplan` (the approved plan), then `tofu plan
   -detailed-exitcode -out=fresh.tfplan` with refresh and lock on (no `-refresh*`, `-lock*` or
-  `-target`), against the live objects, with the sealed `.terraform/` and lock as `plan-id
-  open` placed them: no `tofu init`, so no provider is fetched again. Its text is never shown
+  `-target`), against the live objects. Its text is never shown
   (it would print the values that differ); its stderr is. Exit 0 counts as a plan that changes
   nothing; on 2 it is read with `tofu show -json fresh.tfplan`.
 - **Apply adopts only the sealed imports:** when the approved plan imports anything, or the new
@@ -1080,22 +1093,22 @@ read.
   (6). `PLAN=1` does the same reads, plans from the local state (none when the state is already in
   the bucket, since the run plans nothing then) and says what is left.
 - **Output:** names, tofu's own output, the destination (place and key labelled
-  `tackler-role=state-0-org-setup`), then the repository variables one per line, `  <NAME>
-  <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
-  `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
-  No secret is printed. Plan and Apply also read `GCP_ALERT_EMAIL`, which a person sets.
+  `tackler-role=state-0-org-setup`), then the lines of `bootstrap.env` to commit on the branch `environment`, `<NAME>=<value>`:
+  `WIF_PROVIDER`, `SEED_PROJECT`, `SEED_PROJECT_NUMBER`, `STATE_BUCKET`, `KEYRING`, `ORG_ID`,
+  `BILLING_ACCOUNT`. No secret is printed. Plan and Apply also read the repository variable
+  `GCP_ALERT_EMAIL`, which a person sets.
 
 ## GitHub provider (spec: `github-provider`)
 
-Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages:
-providers run with wide access, so only code Tackler owns gets it. `cmd/terraform-provider-github`
+Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages. Why not
+the published one: [decision 0001](decisions/0001-own-github-provider.md). `cmd/terraform-provider-github`
 is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
 (the only Go code with dependencies). Stage 2's labels and repos modules use it; the build for Plan and
 Apply is in "Stage 2".
 
 - **Source and installation:** `tunnel49.local/tackler/github`, a hostname no registry answers.
   OpenTofu installs it from a filesystem mirror through `tofu init` like any provider (so it is
-  in the lock and `.terraform/providers/`, which `plan-run` seals), not with `dev_overrides`.
+  in the lock and `.terraform/providers/`), not with `dev_overrides`.
 - **Configuration:** `owner` and `token` (given through an ephemeral variable, so a saved plan
   and the state never hold it; Apply gives its own). Requests go to `GITHUB_API_URL` (default
   `https://api.github.com`), the address Actions sets and `stage apply` makes App tokens at;
@@ -1437,7 +1450,9 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   taken out and braces counted; it returns each problem as `<file>:<line>: <why>`. The stage
   text check (`tests/behaviour/stages/maintenance_test.go`) runs it on the repository, so every
   normal ci run checks the rules; the maintenance track runs it on the checkout.
-- **ci's two tracks:** job `ci` (the required check) always runs. After checkout (the whole
+- **ci's two tracks:** job `ci` always runs, for every pull request and every push to `main`
+  (which also saves the Go cache every pull request starts from), and fails when it finds no
+  tests. After checkout (the whole
   history, `fetch-depth: 0`) and the toolchain, the step `track` runs `go run ./cmd/ci-track`
   with `BASE_SHA` and `HEAD_SHA` from the pull request's event in its `env:`. For anything but
   `pull_request` it lists the changed files with `git diff --raw -z --find-renames

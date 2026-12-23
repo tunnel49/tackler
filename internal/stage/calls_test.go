@@ -48,7 +48,7 @@ var (
 	// iac-outputs since project-factory-reads-iac-outputs): 2-project-factory only.
 	handedOnCall = []string{"storage", "objects", "describe", "gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json",
 		"--format=value(generation)", "--impersonate-service-account=" + factoryRO}
-	initCall = []string{"init", "-input=false", "-no-color", "-lock=false",
+	initCall = []string{"init", "-input=false", "-no-color", "-lock=false", "-lockfile=readonly",
 		"-backend-config=bucket=example-state", "-backend-config=prefix=2-project-factory"}
 	planCall = []string{"plan", "-input=false", "-no-color", "-lock=false", "-refresh=false",
 		"-detailed-exitcode", "-out=plan.tfplan"}

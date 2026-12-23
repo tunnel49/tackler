@@ -48,15 +48,14 @@ var otherRWAccounts = []string{
 	"tackler-github-rw@example-seed.iam.gserviceaccount.com",
 }
 
-// sealedFiles are what `plan-id open` lays over tofu/<stage>/ (the saved plan, the dependency
-// lock and a provider binary), with the stage's code.
+// sealedFiles are the stage's checked-out code and dependency lock with what `plan-id open`
+// lays over them (the saved plan).
 func sealedFiles(stageName string) map[string]string {
 	dir := "tofu/" + stageName + "/"
 	return map[string]string{
 		dir + "main.tf":     applyMainTF,
 		dir + "plan.tfplan": "approved plan of " + stageName,
 		dir + lockFile:      "lock of " + stageName,
-		dir + provider:      "provider binary of " + stageName,
 	}
 }
 
@@ -133,6 +132,7 @@ func applyRules(a apply) []fakecli.Rule {
 	rules := []fakecli.Rule{
 		fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(rwAccount)...),
 		fakecli.Prefix(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe"),
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init").In(stageDir),
 		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stageDir),
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-project-factory"}}, "tofu", "plan").In(stageDir),
@@ -569,7 +569,7 @@ func TestTheStatesVersionCantBeRead(t *testing.T) {
 	}
 }
 
-// --- Requirement: Apply plans again against the live objects with the sealed providers ---
+// --- Requirement: Apply plans again against the live objects with providers it fetches itself ---
 
 // Scenario: The new plan reads the live objects
 func TestTheNewPlanReadsTheLiveObjects(t *testing.T) {
@@ -595,25 +595,27 @@ func TestTheNewPlanReadsTheLiveObjects(t *testing.T) {
 	}
 }
 
-// Scenario: The sealed providers are used
-func TestTheSealedProvidersAreUsed(t *testing.T) {
+// Scenario: Apply fetches the providers the committed lock names
+func TestApplyFetchesTheProvidersTheCommittedLockNames(t *testing.T) {
 	res := startApply(t, apply{})
+	inits := calls(res, "tofu", "init")
+	if len(inits) != 1 {
+		t.Fatalf("want one tofu init, calls:\n%s", callList(res))
+	}
+	for _, a := range []string{"-lockfile=readonly", "-backend-config=bucket=" + bucket, "-backend-config=prefix=" + stage} {
+		if !names(inits[0], a) {
+			t.Errorf("%s lacks %s", inits[0].Line(), a)
+		}
+	}
+	if first := tofuCalls(t, res)[0]; !first.Is("tofu", "init") {
+		t.Errorf("%s runs before the stage is initialised", first.Line())
+	}
 	for _, c := range tofuCalls(t, res) {
 		if res.Rel(c.Dir) != stageDir {
 			t.Errorf("%s runs in %s, want %s", c.Line(), res.Rel(c.Dir), stageDir)
 		}
-		for _, a := range c.Args {
-			if a == "init" {
-				t.Errorf("%s initialises the stage", c.Line())
-			}
-		}
 	}
 	sealed := sealedFiles(stage)
-	if got, want := readFiles(t, res.Path(stageDir+"/.terraform")), map[string]string{
-		strings.TrimPrefix(provider, ".terraform/"): sealed[stageDir+"/"+provider],
-	}; !sameMap(got, want) {
-		t.Errorf("tofu/2-project-factory/.terraform/ holds %q afterwards, want it unchanged (%q)", got, want)
-	}
 	got := readFiles(t, res.Path(stageDir))[lockFile]
 	if got != sealed[stageDir+"/"+lockFile] {
 		t.Errorf("the dependency lock is %q afterwards, want it unchanged", got)
@@ -630,6 +632,18 @@ func sameMap(a, b map[string]string) bool {
 		}
 	}
 	return true
+}
+
+// Scenario: A provider the committed lock doesn't name stops Apply
+func TestAProviderTheCommittedLockDoesntNameStopsApply(t *testing.T) {
+	res := startApply(t, apply{answers: []fakecli.Rule{
+		fakecli.Prefix(fakecli.Answer{Stderr: "Error: Provider dependency changes detected\n", Exit: 1}, "tofu", "init"),
+	}})
+	msg := applyStopped(t, res)
+	mentions(t, msg, "nothing was applied to stage 2-project-factory", "Error: Provider dependency changes detected")
+	if len(tofuCalls(t, res)) != 1 {
+		t.Errorf("OpenTofu ran after its failed init:\n%s", callList(res))
+	}
 }
 
 // Scenario: The new plan fails
@@ -1365,7 +1379,8 @@ func startStage0ApplyWith(t *testing.T, env, files map[string]string, rules []fa
 		args:  []string{"apply", "0-org-setup"},
 		env:   env,
 		files: all,
-		answers: append(rules,
+		// Stage 0's own init first: rules answer for a later stage's.
+		answers: append(append([]fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init").In(stage0Dir)}, rules...),
 			fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(account)...),
 			fakecli.Prefix(fakecli.Answer{Stdout: stage0Gen + "\n"}, "gcloud", "storage", "objects", "describe"),
 			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stage0Dir),
