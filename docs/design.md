@@ -508,7 +508,7 @@ in that order, each exactly as `stage plan` does, and stops at the first stage w
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
-by hand or on a push to any branch, environment `plan`, on `main` in concurrency group
+by hand or on a push to any branch but `main`, environment `plan`, on `main` in concurrency group
 `tackler-state`) only builds
 Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
@@ -582,10 +582,11 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   of an earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
-- **A plan made on a branch** (tackler#205): Plan runs on every push, so a pull request shows its
+- **A plan made on a branch** (tackler#205): Plan runs on every push to a branch other than `main`, so a pull request shows its
   plan beside ci, and Apply takes that plan ID once `main` has the same files. When the branch was
-  behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
-  `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
+  behind `main`, or an Apply changed the stage's state since, Apply refuses it: start Setup · Plan
+  by hand on `main` and use its plan ID. The merge starts no Plan (tackler#350): it would repeat the
+  branch's and hold up the Apply. The branch's run is a `push` run, since a
   `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
   doesn't name. The run is titled with the branch's name (`run-name`), since the last commit is often
   a merge of `main`. Plan restores no GitHub Actions cache: an earlier push to the branch could have
@@ -1567,7 +1568,8 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
 Spec `manual-steps-issue`, change `manual-steps-issue`. The Plan workflow's last step runs
 `manual-issue` (logic in `internal/manualissue`) with the job's own `GITHUB_TOKEN`
 (`issues: write`, the only step that gets it; the token never reaches the step that runs
-OpenTofu). The issue describes `main`, so a run of another branch (`GITHUB_REF`) leaves it alone. It
+OpenTofu). The issue describes `main`, so a run of another branch (`GITHUB_REF`) leaves it alone, and
+only a Plan started by hand on `main` changes it (a merge starts none, tackler#350). It
 reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
 stage 2); `[]`, the issue is closed as completed; a list, the issue is opened or its body
 replaced, a line per module (`` - `<module>`: <reason> ``) and the run's address. The issue is
