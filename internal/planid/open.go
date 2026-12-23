@@ -251,19 +251,15 @@ func underImports(stage, p string) bool {
 	return ok && rest != "" && path.Clean(p) == p
 }
 
-// place writes f to path, mode 0755 for a provider binary and 0644 otherwise.
+// place writes f to path, mode 0644.
 func place(path string, f File) error {
-	mode := os.FileMode(0o644)
-	if _, rest, _ := strings.Cut(f.Path, "/"); strings.HasPrefix(rest, ".terraform/providers/") {
-		mode = 0o755
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, f.Content, mode); err != nil {
+	if err := os.WriteFile(path, f.Content, 0o644); err != nil {
 		return err
 	}
-	return os.Chmod(path, mode)
+	return os.Chmod(path, 0o644)
 }
 
 // In is path p as a program started in the working directory root sees it: a relative p is

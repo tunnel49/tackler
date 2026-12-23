@@ -23,7 +23,9 @@ const (
 )
 
 var (
-	wlTokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + workloadsRW}
+	wlTokenCall = []string{"auth", "print-access-token", "--impersonate-service-account=" + workloadsRW}
+	wlInitCall  = []string{"init", "-input=false", "-no-color", "-lockfile=readonly",
+		"-backend-config=bucket=example-state", "-backend-config=prefix=2-github"}
 	wlDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/2-github/default.tfstate",
 		"--format=value(generation)", "--impersonate-service-account=" + workloadsRW}
 )
@@ -91,6 +93,7 @@ func stage2Fake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", wlTokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: wlGen + "\n"}, "gcloud", wlDescribeCall...),
+		fakecli.Exact(fakecli.Answer{}, "tofu", wlInitCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: plan}, "tofu", showApprovedCall...),
 		fakecli.Exact(fakecli.Answer{Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan"}}, "tofu", freshPlanCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: plan}, "tofu", showFreshCall...),
@@ -167,7 +170,7 @@ func TestStage2sCallsComeInTheOrderOfDecision5(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	var want []string
-	want = append(want, line("gcloud", listCall), line("gcloud", bucketsCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
+	want = append(want, line("gcloud", listCall), line("gcloud", bucketsCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", wlInitCall), line("tofu", showApprovedCall))
 	want = append(want, readCalls()...)
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall))
 	want = append(want, writeCalls("labels")...)
@@ -225,7 +228,7 @@ func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 		t.Fatalf("exit %d: %s", res.Code, res.Stderr)
 	}
 	var want []string
-	want = append(want, line("gcloud", listCall), line("gcloud", bucketsCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", showApprovedCall))
+	want = append(want, line("gcloud", listCall), line("gcloud", bucketsCall), line("gcloud", wlTokenCall), line("gcloud", wlDescribeCall), line("tofu", wlInitCall), line("tofu", showApprovedCall))
 	want = append(want, readCalls()...)
 	want = append(want, line("tofu", freshPlanCall), line("tofu", showFreshCall), line("tofu", refreshCall))
 	wantLines(t, "calls", shortCalls(res), want...)
