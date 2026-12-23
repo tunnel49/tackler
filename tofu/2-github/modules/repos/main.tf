@@ -51,7 +51,8 @@ variable "rulesets" {
   description = "Repository name to its own rulesets, each by its name."
   type = map(map(object({
     include         = list(string)
-    required_checks = map(number)
+    rules           = optional(list(string), [])
+    required_checks = optional(map(number), {})
   })))
 }
 
@@ -65,6 +66,7 @@ resource "github_repository_ruleset" "this" {
   repository      = each.value.repository
   name            = each.value.name
   include         = each.value.include
+  rules           = each.value.rules
   required_checks = each.value.required_checks
 }
 
