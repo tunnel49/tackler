@@ -233,8 +233,8 @@ them) delete themselves (tackler#311).
 projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
 here from stage `2-github` (change `unit-projects-own-stage`) before any existed. Plan plans it
 after `0-org-setup` and before `2-github`; its state was started by stage 0's Apply (Apply). Its
-read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin` and
-`iam.workloadIdentityPoolAdmin` on the folder `units`
+read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin`,
+`iam.workloadIdentityPoolAdmin` and `secretmanager.admin` on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
 `billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-github`'s
 identities hold none of this any more, nor the read of `outputs/` (change
@@ -266,6 +266,12 @@ identities hold none of this any more, nor the read of `outputs/` (change
   key, both named `t49-` and six random characters (`random_string`, kept), the key labelled
   `managed-by`, `tackler-stage` and `tackler-role=<ring>-<key>`; both `prevent_destroy`. A key's
   `iam` (role → members) becomes one `google_kms_crypto_key_iam_member` per member.
+- **Secrets:** a project file may list `secrets.<name>` (FAST's `secret-manager` module's form:
+  `global_replica_locations`, `iam`): one `google_secret_manager_secret` of that name each, labelled
+  `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
+  role and member, members as for a key. No version is declared or read, so no value is in code,
+  plan or state: it is added by hand in Google Cloud's console. Loom's are `temporal-api-key`
+  (its environment `build`) and `claude-token` (`act`).
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
@@ -274,8 +280,8 @@ identities hold none of this any more, nor the read of `outputs/` (change
   member `$github_environment:<pool>/<owner>/<repo>:<environment>` is the pool's principal set
   for that environment (`principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/attribute.repo_env/<owner>/<repo>:<environment>`):
   direct workload identity federation, no service account in between. The read-write identity
-  makes these with `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` on `units`, not as the
-  project's creator (change `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
+  makes all of these with its roles on `units`, not as the project's creator (change
+  `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
 - **The hand-on:** the unit folders' IDs come only from `tfvars/0-org-setup.auto.tfvars.json`
   in `iac-outputs` (`units`), read by a data source (`google_storage_bucket_object_content`, the
   stage's only one; changes `project-factory-reads-stage-0`, `project-factory-reads-iac-outputs`). A unit not handed on yet gets no projects,
@@ -502,7 +508,7 @@ in that order, each exactly as `stage plan` does, and stops at the first stage w
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
-by hand or on a push to any branch, environment `plan`, on `main` in concurrency group
+by hand or on a push to any branch but `main`, environment `plan`, on `main` in concurrency group
 `tackler-state`) only builds
 Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
@@ -576,10 +582,11 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   of an earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
-- **A plan made on a branch** (tackler#205): Plan runs on every push, so a pull request shows its
+- **A plan made on a branch** (tackler#205): Plan runs on every push to a branch other than `main`, so a pull request shows its
   plan beside ci, and Apply takes that plan ID once `main` has the same files. When the branch was
-  behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
-  `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
+  behind `main`, or an Apply changed the stage's state since, Apply refuses it: start Setup · Plan
+  by hand on `main` and use its plan ID. The merge starts no Plan (tackler#350): it would repeat the
+  branch's and hold up the Apply. The branch's run is a `push` run, since a
   `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
   doesn't name. The run is titled with the branch's name (`run-name`), since the last commit is often
   a merge of `main`. Plan restores no GitHub Actions cache: an earlier push to the branch could have
@@ -1560,7 +1567,8 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
 Spec `manual-steps-issue`, change `manual-steps-issue`. The Plan workflow's last step runs
 `manual-issue` (logic in `internal/manualissue`) with the job's own `GITHUB_TOKEN`
 (`issues: write`, the only step that gets it; the token never reaches the step that runs
-OpenTofu). The issue describes `main`, so a run of another branch (`GITHUB_REF`) leaves it alone. It
+OpenTofu). The issue describes `main`, so a run of another branch (`GITHUB_REF`) leaves it alone, and
+only a Plan started by hand on `main` changes it (a merge starts none, tackler#350). It
 reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
 stage 2); `[]`, the issue is closed as completed; a list, the issue is opened or its body
 replaced, a line per module (`` - `<module>`: <reason> ``) and the run's address. The issue is

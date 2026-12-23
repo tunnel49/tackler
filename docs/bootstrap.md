@@ -221,7 +221,7 @@ version, and plans the rest. Its run page has a section "Stage 2-github: modules
 naming each module, its App, what is missing and where to fix it (the sign-in page's
 `/setup?app=<App>`, this page's steps 1 to 4), and its last section says "Left out until their
 Apps are ready: …". The same steps reach you as a GitHub issue, "Tackler: steps to take by hand"
-(label `tackler:manual` once stage 2 has made it), which each Plan run that reaches stage 2
+(label `tackler:manual` once stage 2 has made it), which each Plan started by hand on `main` that reaches stage 2
 opens or updates, and closes once nothing is left out. Nothing in a module left out
 changes, and Setup · Apply leaves out the same modules, until a new Plan run finds its App ready.
 Plan can't see whether an App is installed: a missing installation still stops Apply, after
@@ -234,8 +234,8 @@ is created from the service's own setup page, `/setup?app=t49-tackler-signin`, w
 (`config/github/apps/signin.json`, given to the service by stage 2).
 
 1. Approve and merge the PR that brings the sign-in service.
-2. Setup · Plan runs on the merge and stops at stage 0; start Actions → **Setup · Apply** with
-   the plan ID from its run page. Stage 0 makes the APIs, the image repository `tackler`, the
+2. The PR's Setup · Plan stopped at stage 0; start Actions → **Setup · Apply** with the plan ID
+   from the PR's comment. Stage 0 makes the APIs, the image repository `tackler`, the
    account `tackler-web`, the secret `github-app-signin` (no version yet) and the grants.
 3. Run **Setup · Plan** again; it stops at stage 2 with the service. Start **Setup · Apply**
    with its plan ID: Apply builds the image again, pushes it to the repository and deploys it.

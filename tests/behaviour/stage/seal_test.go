@@ -304,7 +304,7 @@ func TestThePlanIDOnABranchsRunPage(t *testing.T) {
 	if !strings.Contains(sec, "\n```\n"+ids[0]+"\n```\n\n"+how+"\n") {
 		t.Errorf("the line after the plan ID's block and an empty line is not %q:\n%s", how, sec)
 	}
-	holds := "The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, use the plan ID of main's own Setup · Plan run."
+	holds := "The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, start Setup · Plan on main and use its plan ID."
 	if !hasLine(sec, holds) {
 		t.Errorf("the section has no line %q:\n%s", holds, sec)
 	}

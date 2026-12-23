@@ -5,13 +5,13 @@
 # each stage's key on it by label. No inputs but the two optional untaint inputs when started by
 # hand, no conditions, no App token, no secret; the job's own token only for the steps issue. A
 # second job, comment, shows a branch's plan on its pull request.
-# On every branch, so a pull request's plan can be applied after its merge: Apply takes it when main
-# has the same files. On push, not pull_request, whose files and workflow come from a merge commit
-# the run's record doesn't name. No cache is restored: an earlier push to the branch could have
-# filled it.
+# On a push to any branch but main: a pull request's plan is applied after its merge, when main has
+# the same files, so the merge starts no Plan. When Apply refuses that plan, start one by hand on
+# main. On push, not pull_request, whose files and workflow come from a merge commit the run's
+# record doesn't name. No cache is restored: an earlier push to the branch could have filled it.
 name: "Setup · Plan"
 # A branch's run is titled with the branch: its last commit is often a merge of main. Empty on main,
-# which gives GitHub's own title, the commit's, with the pull request's number.
+# which gives GitHub's own title.
 run-name: "${{ github.ref != 'refs/heads/main' && github.ref_name || '' }}"
 
 on:
@@ -35,7 +35,7 @@ on:
         default: ""
         required: false
   push:
-    branches: ["**"]
+    branches-ignore: [main]
 
 permissions:
   contents: read
