@@ -4,6 +4,7 @@ locals {
   labels   = yamldecode(file("${path.module}/../../config/github/labels.yaml"))
   repos    = yamldecode(file("${path.module}/../../config/github/repos.yaml"))
   projects = yamldecode(file("${path.module}/../../config/github/projects.yaml"))
+  rulesets = yamldecode(file("${path.module}/../../config/github/rulesets.yaml"))
 }
 
 module "labels" {
@@ -17,7 +18,8 @@ module "repos" {
   source    = "./modules/repos"
   providers = { github = github.repos }
 
-  repos = local.repos
+  repos    = local.repos
+  rulesets = local.rulesets
 }
 
 module "planning" {
