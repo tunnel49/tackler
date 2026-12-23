@@ -1438,7 +1438,9 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   taken out and braces counted; it returns each problem as `<file>:<line>: <why>`. The stage
   text check (`tests/behaviour/stages/maintenance_test.go`) runs it on the repository, so every
   normal ci run checks the rules; the maintenance track runs it on the checkout.
-- **ci's two tracks:** job `ci` (the required check) always runs. After checkout (the whole
+- **ci's two tracks:** job `ci` always runs, for every pull request and every push to `main`
+  (which also saves the Go cache every pull request starts from), and fails when it finds no
+  tests. After checkout (the whole
   history, `fetch-depth: 0`) and the toolchain, the step `track` runs `go run ./cmd/ci-track`
   with `BASE_SHA` and `HEAD_SHA` from the pull request's event in its `env:`. For anything but
   `pull_request` it lists the changed files with `git diff --raw -z --find-renames
