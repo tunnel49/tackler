@@ -30,12 +30,10 @@ const (
 	lockFile = ".terraform.lock.hcl"
 )
 
-// initFiles are the contents `tofu init` and `tofu plan` leave in each stage; each is a format
-// with one %s, the stage's name, so the contents name the stage. Empty means the default.
+// initFiles is the content `tofu plan` leaves in each stage's saved plan: a format with one %s,
+// the stage's name. Empty means the default.
 type initFiles struct {
-	plan, lock, provider string
-	// extra are more files `tofu init` leaves (relative to the stage -> format).
-	extra map[string]string
+	plan string
 }
 
 func or(s, def string) string {
@@ -49,11 +47,8 @@ func or(s, def string) string {
 func (f *initFiles) files(s roStage) (saved, left map[string]string) {
 	saved = map[string]string{"plan.tfplan": fmt.Sprintf(or(f.plan, "saved plan of %s"), s.name)}
 	left = map[string]string{
-		lockFile: fmt.Sprintf(or(f.lock, "lock of %s"), s.name),
-		provider: fmt.Sprintf(or(f.provider, "provider binary of %s"), s.name),
-	}
-	for name, format := range f.extra {
-		left[name] = fmt.Sprintf(format, s.name)
+		lockFile: "lock of " + s.name,
+		provider: "provider binary of " + s.name,
 	}
 	return saved, left
 }
@@ -175,7 +170,7 @@ func TestTheStageToApplyIsSealed(t *testing.T) {
 	stageFiles := readFiles(t, res.Path(factory.dir()))
 	want := map[string]bool{record: true}
 	for f := range stageFiles {
-		if f == "plan.tfplan" || f == lockFile || strings.HasPrefix(f, ".terraform/") {
+		if f == "plan.tfplan" {
 			want[factory.name+"/"+f] = true
 		}
 	}
@@ -402,14 +397,11 @@ func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 	base := planIDOf(t, first)
 
 	variants := map[string]planRun{
-		"the saved plan's content":       {init: &initFiles{plan: "another saved plan of %s"}},
-		"the dependency lock's content":  {init: &initFiles{lock: "another lock of %s"}},
-		"the provider binary's content":  {init: &initFiles{provider: "another provider binary of %s"}},
-		"an extra file under .terraform": {init: &initFiles{extra: map[string]string{".terraform/modules/modules.json": `{"Modules":[],"stage":"%s"}`}}},
-		"the state generation":           {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
-		"the modules":                    {show: showJSON([]change{{"module.repos", []string{"create"}}}, false)},
-		"the run's number":               {env: map[string]string{"GITHUB_RUN_ID": "556"}},
-		"the checkout's tree":            {answers: []fakecli.Rule{treeIs(otherTree)}},
+		"the saved plan's content": {init: &initFiles{plan: "another saved plan of %s"}},
+		"the state generation":     {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
+		"the modules":              {show: showJSON([]change{{"module.repos", []string{"create"}}}, false)},
+		"the run's number":         {env: map[string]string{"GITHUB_RUN_ID": "556"}},
+		"the checkout's tree":      {answers: []fakecli.Rule{treeIs(otherTree)}},
 	}
 	for name, r := range variants {
 		t.Run(name, func(t *testing.T) {

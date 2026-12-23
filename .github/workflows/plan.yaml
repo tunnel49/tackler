@@ -8,8 +8,7 @@
 # On a push to any branch but main: a pull request's plan is applied after its merge, when main has
 # the same files, so the merge starts no Plan. When Apply refuses that plan, start one by hand on
 # main. On push, not pull_request, whose files and workflow come from a merge commit the run's
-# record doesn't name. No cache is restored: an earlier push to the branch could have filled it, and
-# Apply runs the provider the sealed plan holds.
+# record doesn't name. No cache is restored: an earlier push to the branch could have filled it.
 name: "Setup · Plan"
 # A branch's run is titled with the branch: its last commit is often a merge of main. Empty on main,
 # which gives GitHub's own title.
@@ -131,7 +130,6 @@ jobs:
         with:
           name: plan
           path: sealed-plan/
-          include-hidden-files: true # .terraform and .terraform.lock.hcl
           retention-days: 7
           if-no-files-found: ignore
 

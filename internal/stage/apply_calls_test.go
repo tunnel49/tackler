@@ -22,6 +22,8 @@ var (
 	rwTokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + factoryRW}
 	rwDescribeCall = []string{"storage", "objects", "describe", "gs://example-state/2-project-factory/default.tfstate",
 		"--format=value(generation)", "--impersonate-service-account=" + factoryRW}
+	applyInitCall = []string{"init", "-input=false", "-no-color", "-lockfile=readonly",
+		"-backend-config=bucket=example-state", "-backend-config=prefix=2-project-factory"}
 	showApprovedCall = []string{"show", "-json", "plan.tfplan"}
 	freshPlanCall    = []string{"plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=fresh.tfplan"}
 	showFreshCall    = []string{"show", "-json", "fresh.tfplan"}
@@ -50,6 +52,7 @@ func applyFake(t *testing.T, extra ...fakecli.Rule) *fakecli.Fake {
 		fakecli.Exact(fakecli.Answer{Stdout: ringListing}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", rwTokenCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", rwDescribeCall...),
+		fakecli.Exact(fakecli.Answer{}, "tofu", applyInitCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Business units")}, "tofu", showApprovedCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: "new plan text\n", Stderr: "plan diagnostics\n", Exit: 2,
 			Files: map[string]string{"fresh.tfplan": "new plan"}}, "tofu", freshPlanCall...),
@@ -79,7 +82,7 @@ func wantProgramCalls(t *testing.T, res inproc.Result, want ...string) {
 func line(program string, args []string) string { return program + " " + strings.Join(args, " ") }
 
 var validApplyCalls = []string{line("gcloud", listCall), line("gcloud", bucketsCall), line("gcloud", rwTokenCall), line("gcloud", rwDescribeCall),
-	line("tofu", showApprovedCall), line("tofu", freshPlanCall), line("tofu", showFreshCall), line("tofu", applyCall)}
+	line("tofu", applyInitCall), line("tofu", showApprovedCall), line("tofu", freshPlanCall), line("tofu", showFreshCall), line("tofu", applyCall)}
 
 func TestApplyMakesExactlyItsCallsInOrder(t *testing.T) {
 	res := applyFactory(t, applyFake(t))
@@ -127,13 +130,14 @@ func TestApplyStopsAfterTheCallThatFails(t *testing.T) {
 		"state unreadable":    {fakecli.Exact(fakecli.Answer{Stderr: "denied\n", Exit: 1}, "gcloud", rwDescribeCall...), short(4)},
 		"not a generation":    {fakecli.Exact(fakecli.Answer{Stdout: "latest\n"}, "gcloud", rwDescribeCall...), short(4)},
 		"state changed":       {fakecli.Exact(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", rwDescribeCall...), short(4)},
-		"approved unreadable": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showApprovedCall...), short(5)},
-		"approved not JSON":   {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), short(5)},
-		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1, Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(6)},
-		"no changes":          {fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), append(short(6), line("tofu", refreshCall))},
-		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), short(7)},
-		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), append(short(7), line("tofu", refreshCall))},
-		"apply fails":         {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...), short(8)},
+		"init fails":          {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyInitCall...), short(5)},
+		"approved unreadable": {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showApprovedCall...), short(6)},
+		"approved not JSON":   {fakecli.Exact(fakecli.Answer{Stdout: "text"}, "tofu", showApprovedCall...), short(6)},
+		"plan fails":          {fakecli.Exact(fakecli.Answer{Exit: 1, Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), short(7)},
+		"no changes":          {fakecli.Exact(fakecli.Answer{Files: map[string]string{"fresh.tfplan": "x"}}, "tofu", freshPlanCall...), append(short(7), line("tofu", refreshCall))},
+		"new unreadable":      {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", showFreshCall...), short(8)},
+		"plans differ":        {fakecli.Exact(fakecli.Answer{Stdout: unitsPlan("Other units")}, "tofu", showFreshCall...), append(short(8), line("tofu", refreshCall))},
+		"apply fails":         {fakecli.Exact(fakecli.Answer{Exit: 1}, "tofu", applyCall...), short(9)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := applyFactory(t, applyFake(t, tc.rule))
