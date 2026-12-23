@@ -1,12 +1,8 @@
 # Apply: applies the stage whose sealed plan the approver names, if the live objects still need
 # exactly the changes that plan proposes (openspec/specs/stage-apply). Starting this run is the
-# approval. Every decision is in a command. The job cancel-plans runs require-operator (who
-# started the run) and cancel-plans (the Plan runs that haven't finished, which this Apply would
-# leave out of date: it doesn't wait for them). The job apply, in the group tackler-state, runs
-# require-operator, requeue-plans (the Plans cancelled that arrived after this Apply started run
-# again, behind it), plan-id check-run and plan-id open (the plan ID and the files it names), then
-# stage apply (the stage's
-# key, found on the key ring KEYRING by label, its read-write access, the state version, the new
+# approval. Every decision is in a command. The job apply, in the group tackler-state, runs
+# require-operator (who started the run), plan-id check-run and plan-id open (the plan ID and the
+# files it names), then stage apply (the stage's key, found on the key ring KEYRING by label, its read-write access, the state version, the new
 # plan and the comparison, and for stage 2 each module's credential; the objects to untaint, if
 # the opened plan names any, untainted before the new plan; the objects to import, if it names
 # any, imported by the new plan once each matches its description). Only stage apply obtains
@@ -29,48 +25,13 @@ permissions:
   contents: read
 
 jobs:
-  # An Apply leaves any Plan's seal out of date, so it doesn't wait for one: this job cancels the
-  # Plan runs that haven't finished, before the job apply waits for the group tackler-state. No
-  # environment, no Google sign-in, no concurrency group.
-  cancel-plans:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
-      GIT_CONFIG_COUNT: "1"
-      GIT_CONFIG_KEY_0: init.defaultBranch
-      GIT_CONFIG_VALUE_0: main
-    permissions:
-      contents: read
-      actions: write # cancels the Plan runs
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install Go and OpenTofu (pinned versions, hashes checked)
-        uses: ./.github/actions/install-toolchain
-
-      # Someone who may start the workflow but isn't an operator cancels nothing.
-      - name: Require an operator (Admin or Maintain)
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./cmd/require-operator
-
-      - name: Cancel the Plan runs that haven't finished
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./cmd/cancel-plans
-
   apply:
-    needs: cancel-plans
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: apply
     # Shared with Plan's workflow: a Plan and an Apply never run at the same time, an Apply waits
-    # for another Apply, and a Plan started while this job runs waits for it. Job level, so that
-    # the job cancel-plans isn't held back by the Plans it cancels. queue: max: every waiting run
-    # keeps its place, none is replaced by a later one.
+    # for another Apply or a Plan of main, and a Plan of main started while this job runs waits for
+    # it. queue: max: every waiting run keeps its place, none is replaced by a later one.
     concurrency:
       group: tackler-state
       cancel-in-progress: false
@@ -82,7 +43,7 @@ jobs:
       GIT_CONFIG_VALUE_0: main
     permissions:
       contents: read
-      actions: write # the Plan run and its artifact; re-runs the Plans that arrived late
+      actions: read # the Plan run and its artifact
       id-token: write # OIDC token for Google Cloud (environment apply)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,14 +59,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: go run ./cmd/require-operator
-
-      # The job cancel-plans cancelled every unfinished Plan. Those created after this Apply
-      # started run again now, with their commit and inputs: this job holds tackler-state, so they
-      # wait behind it, whether this Apply then succeeds or fails.
-      - name: Run again the Plans that arrived after this Apply started
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: go run ./cmd/requeue-plans
 
       # As Plan does, from the checked-out code, before the sign-in: hands the later steps
       # TF_CLI_CONFIG_FILE, which installs Tackler's provider from this build only.

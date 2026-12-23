@@ -300,9 +300,9 @@ options for changes made outside Tackler or at a drift check.
 - **THEN** none of stdout, stderr and `GITHUB_STEP_SUMMARY` contains `root` (any case), `drift` (any case), `undo them`, `keep them` or `Changes made outside Tackler`
 
 ### Requirement: The Apply workflow only runs the commands
-`.github/workflows/apply.yaml` SHALL start only by hand with a plan ID, with no `if:`, no secret
-and no step that obtains a GitHub or Gandi credential: only `stage apply` obtains them. Its job
-`apply`, in environment `apply` and concurrency group `tackler-state`, SHALL check the operator,
+`.github/workflows/apply.yaml` SHALL start only by hand with a plan ID and have one job, `apply`, with no `if:`, no secret
+and no step that obtains a GitHub or Gandi credential: only `stage apply` obtains them. The job,
+in environment `apply` and concurrency group `tackler-state`, SHALL check the operator,
 check the plan ID, fetch and open the sealed plan, and only then sign in to Google once and run
 `stage apply` once.
 
@@ -314,12 +314,12 @@ check the plan ID, fetch and open the sealed plan, and only then sign in to Goog
 #### Scenario: Apply's workflow holds no GitHub or Gandi credential
 - **WHEN** `.github/workflows/apply.yaml` is read as text
 - **THEN** it contains neither `secrets.` nor `create-github-app-token` nor `gandi` (any case), and the only actions its steps use are `actions/checkout`, `./.github/actions/install-toolchain`, `actions/download-artifact` and `google-github-actions/auth`
-- **AND** the workflow's only permission is `contents: read`, the job `apply`'s only permissions are `contents: read`, `actions: write` and `id-token: write`, the job `cancel-plans`'s only permissions are `contents: read` and `actions: write`, and no other block sets permissions
+- **AND** the workflow's only permission is `contents: read`, the job `apply`'s only permissions are `contents: read`, `actions: read` and `id-token: write`, and no other block sets permissions
 
 #### Scenario: Apply's steps run in order
 - **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `requeue-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; the two that get the settings from the branch `environment`; one that uses `google-github-actions/auth`, pinned by commit hash, with no `service_account`; and one whose `run:` contains `stage apply`
-- **AND** no `run:` in the workflow contains `tofu `
+- **THEN** the job `apply`'s steps are, after the checkout and the toolchain, and other than the ones that build Tackler's GitHub provider and the sign-in image, in this order and each exactly once: a step whose `run:` contains `require-operator`; one whose `run:` contains `plan-id check-run`; one that uses `actions/download-artifact`, pinned by commit hash, fetching artifact `plan` of the run `plan-id check-run` reported into a directory under the runner's temporary directory; one whose `run:` contains `plan-id open` with that directory; the two that get the settings from the branch `environment`; one that uses `google-github-actions/auth`, pinned by commit hash, with no `service_account`; and one whose `run:` contains `stage apply`
+- **AND** the workflow has no other job, and no `run:` in it contains `tofu `
 
 #### Scenario: The plan ID never reaches a shell line
 - **WHEN** `.github/workflows/apply.yaml` is read as text
@@ -735,17 +735,6 @@ SHALL count as no change.
 - **WHEN** a valid apply is made, and the approved plan updates `google_folder.units`'s `display_name` and fills in its `create_time`, known only after apply, and the new plan proposes no change at all
 - **THEN** it is refused for a difference
 
-### Requirement: Apply cancels the Plan runs that haven't finished before it waits
-`.github/workflows/apply.yaml` SHALL start with a job `cancel-plans` that checks the operator and
-then runs `cancel-plans` (spec `cancel-plans`), with no environment, no Google sign-in and no
-concurrency group, and its job `apply` SHALL need that job. So an Apply never waits for a Plan,
-which it would leave out of date anyway, and doesn't apply when the Plans couldn't be cancelled.
-
-#### Scenario: Apply's first job cancels the Plan runs
-- **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** it has exactly two jobs, `cancel-plans` and `apply`, and `apply` has `needs: cancel-plans`
-- **AND** the job `cancel-plans` has no `environment:` and no `concurrency:`, and its steps are, in this order and each exactly once: one that uses `actions/checkout`, pinned by commit hash; one that uses `./.github/actions/install-toolchain`; one whose `run:` contains `require-operator`; and one whose `run:` contains `cancel-plans`, which gets `GITHUB_TOKEN` from `github.token` through `env:`
-
 ### Requirement: Stage 0's Apply starts a later stage's missing state
 After stage `0-org-setup` is applied, Apply SHALL start the empty state of each later stage
 whose directory exists and that has no state: as that stage's read-write account, encrypted
@@ -777,18 +766,6 @@ that still fails SHALL stop the run with the upstream message, saying that stage
 #### Scenario: A start that keeps failing stops the run
 - **WHEN** `stage apply 0-org-setup` applies stage 0, stage `2-github` has no state, and every attempt to start it fails with `Error: Failed to get existing workspaces: googleapi: Error 403: denied`
 - **THEN** the command exits 1, with a message that says stage 0 was applied, names stage `2-github` and contains `Error 403: denied`
-
-### Requirement: Apply re-runs the Plans that arrived after it started
-Once its job `apply` holds the group `tackler-state` and has checked the operator, Apply SHALL
-re-run, before any other check, the Plan runs that arrived after the Apply started and have
-finished (spec `requeue-plans`), so they run after the Apply whether it succeeds or fails. Plan runs
-created before the Apply started SHALL NOT run again. A run waiting for the group SHALL never be
-replaced by a later one.
-
-#### Scenario: Apply re-runs the late Plans behind itself
-- **WHEN** `.github/workflows/apply.yaml` is read as text
-- **THEN** the job `apply`'s step that runs `requeue-plans` comes directly after its step that runs `require-operator` and before every other step but the checkout and the toolchain
-- **AND** no step of the job `cancel-plans` runs `requeue-plans`
 
 ### Requirement: A later stage's state is looked for and started at its own place
 Stage 0's Apply SHALL look for a later stage's state, and start a missing one, at the place the

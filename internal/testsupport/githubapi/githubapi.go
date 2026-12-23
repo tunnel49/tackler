@@ -2,8 +2,7 @@
 // that serves the workflow runs a test sets and records every request it gets. It never
 // forwards anything.
 //
-// It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun (and of
-// workflowruns.go: a workflow's runs listed by status, a run's cancel), and
+// It serves GET /repos/{owner}/{repo}/actions/runs/{id} from the runs given to SetRun, and
 // GET /repos/{owner}/{repo}/collaborators/{login}/permission from the roles given to SetRole,
 // and the GitHub App paths of apps.go (installations, installation tokens and their revocation,
 // for the Apps given to SetApp), and the repository and label paths of labels.go (GET a
@@ -48,8 +47,6 @@ type Run struct {
 	Event      string // push, workflow_dispatch, …
 	Status     string // queued, in_progress, completed
 	Conclusion string // success, failure, …; empty is JSON null
-	CreatedAt  string // created_at, as GitHub writes it (2026-12-20T10:00:00Z); empty is left out
-	StartedAt  string // run_started_at, the start of the run's latest attempt; empty is left out
 	// Repository is repository.full_name; empty means the repository the run is set for.
 	Repository string
 	// JSON, when set, is served as the whole body instead of the fields above.
@@ -370,9 +367,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveBranches(w, r) {
 		return
 	}
-	if s.serveWorkflowRuns(w, r) {
-		return
-	}
 	if m := rolePath.FindStringSubmatch(r.URL.Path); m != nil {
 		s.serveRole(w, r, m[1], m[2])
 		return
@@ -462,9 +456,7 @@ func runJSON(repo string, r Run) string {
 		Status     string     `json:"status"`
 		Conclusion *string    `json:"conclusion"`
 		Repository repository `json:"repository"`
-		CreatedAt  string     `json:"created_at,omitempty"`
-		StartedAt  string     `json:"run_started_at,omitempty"`
-	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, head, r.Event, r.Status, conclusion, repository{full}, r.CreatedAt, r.StartedAt})
+	}{r.ID, r.Path, r.HeadBranch, r.HeadSHA, head, r.Event, r.Status, conclusion, repository{full}})
 	if err != nil {
 		panic(err)
 	}
