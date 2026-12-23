@@ -19,20 +19,16 @@ func TestSealedPaths(t *testing.T) {
 	for path, want := range map[string]bool{
 		"plan-meta.json":                                 true,
 		"2-project-factory/plan.tfplan":                  true,
-		"2-project-factory/.terraform.lock.hcl":          true,
-		"2-project-factory/.terraform/providers/a/b":     true,
-		"2-project-factory/.terraform/terraform.tfstate": true,
+		"2-project-factory/.terraform.lock.hcl":          false,
+		"2-project-factory/.terraform/providers/a/b":     false,
+		"2-project-factory/.terraform/terraform.tfstate": false,
 		"2-project-factory/main.tf":                      false,
 		"2-project-factory/left-out.json":                false,
-		"2-project-factory/.terraform":                   false,
-		"2-project-factory/.terraform/":                  false,
 		"0-org-setup/plan.tfplan":                        false,
 		"README.md":                                      false,
 		"2-project-factory/sub/plan.tfplan":              false,
-		"2-project-factory/.terraform.lock.hcl/x":        false,
-		"2-project-factory/.terraform/../main.tf":        false,
-		"2-project-factory/.terraform/./x":               false,
-		"2-project-factory/.terraform//x":                false,
+		"2-project-factory/./plan.tfplan":                false,
+		"2-project-factory//plan.tfplan":                 false,
 		"x/../2-project-factory/plan.tfplan":             false,
 		"2-project-factory/plan.tfplan/":                 false,
 		"/2-project-factory/plan.tfplan":                 false,
@@ -121,7 +117,7 @@ func record() planid.Record {
 }
 
 // Scenario: The stage to apply is sealed
-func TestSealCopiesOnlyTheStagesSealedFiles(t *testing.T) {
+func TestSealCopiesOnlyTheSavedPlan(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{
 		"tofu/2-project-factory/plan.tfplan":                   "plan",
@@ -139,19 +135,8 @@ func TestSealCopiesOnlyTheStagesSealedFiles(t *testing.T) {
 	}
 	got := tree(t, dst)
 	delete(got, "plan-meta.json")
-	want := map[string]string{
-		"2-project-factory/plan.tfplan":                   "plan",
-		"2-project-factory/.terraform.lock.hcl":           "lock",
-		"2-project-factory/.terraform/providers/p/binary": "binary",
-		"2-project-factory/.terraform/terraform.tfstate":  "backend",
-	}
-	if len(got) != len(want) {
-		t.Errorf("sealed %v, want %v", got, want)
-	}
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("%s = %q, want %q", k, got[k], v)
-		}
+	if len(got) != 1 || got["2-project-factory/plan.tfplan"] != "plan" {
+		t.Errorf("sealed %v, want only the saved plan", got)
 	}
 }
 
@@ -171,32 +156,6 @@ func TestSealNeedsOnlyTheSavedPlan(t *testing.T) {
 	write(t, root, map[string]string{"tofu/2-github/main.tf": "config"})
 	if _, err := planid.Seal(dst, filepath.Join(root, "tofu/2-github"), "feature", record()); err == nil {
 		t.Errorf("a stage without a saved plan was sealed")
-	}
-}
-
-// Scenario: The stage to apply is sealed (OpenTofu's plugin cache can link providers)
-func TestSealFollowsLinks(t *testing.T) {
-	root := t.TempDir()
-	write(t, root, map[string]string{
-		"tofu/2-project-factory/plan.tfplan":   "plan",
-		"cache/registry/p/binary":              "cached binary",
-		"cache/lock":                           "cached lock",
-		"tofu/2-project-factory/.terraform/xx": "x",
-	})
-	stage := filepath.Join(root, "tofu/2-project-factory")
-	if err := os.Symlink(filepath.Join(root, "cache/registry"), filepath.Join(stage, ".terraform/providers")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(root, "cache/lock"), filepath.Join(stage, ".terraform.lock.hcl")); err != nil {
-		t.Fatal(err)
-	}
-	dst := filepath.Join(root, "sealed-plan")
-	if _, err := planid.Seal(dst, stage, "feature", record()); err != nil {
-		t.Fatal(err)
-	}
-	got := tree(t, dst)
-	if got["2-project-factory/.terraform/providers/p/binary"] != "cached binary" || got["2-project-factory/.terraform.lock.hcl"] != "cached lock" {
-		t.Errorf("sealed %v", got)
 	}
 }
 
@@ -301,7 +260,7 @@ func TestSealGivesTheRunAndTheHashOfWhatItWrote(t *testing.T) {
 			}
 		}
 	})
-	if strings.Join(names, " ") != "2-project-factory/.terraform/providers/x 2-project-factory/plan.tfplan plan-meta.json" {
+	if strings.Join(names, " ") != "2-project-factory/plan.tfplan plan-meta.json" {
 		t.Errorf("sealed-plan/ holds %v", names)
 	}
 	hash, err := planid.HashDir(dst)

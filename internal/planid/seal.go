@@ -2,11 +2,8 @@ package planid
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
-	"path"
 	"path/filepath"
-	"strings"
 )
 
 // RecordName is the record's name in the sealed directory.
@@ -52,27 +49,18 @@ type Import struct {
 }
 
 // Sealed reports whether path, relative to the sealed directory and slash-separated, is a
-// sealed path of stage: the record, or the stage's saved plan, dependency lock or a file
-// under its .terraform directory, or stage 2's record of the modules left out.
+// sealed path of stage: the record, the stage's saved plan, or stage 2's record of the modules
+// left out. No provider is one: Apply fetches its own.
 func Sealed(stage, p string) bool {
 	if p == RecordName {
 		return true
 	}
-	if p == "" || path.Clean(p) != p || path.IsAbs(p) {
-		return false
-	}
-	rest, ok := strings.CutPrefix(p, stage+"/")
-	if !ok {
-		return false
-	}
-	return rest == "plan.tfplan" || rest == ".terraform.lock.hcl" || (stage == leftOutStage && rest == LeftOutName) ||
-		(strings.HasPrefix(rest, ".terraform/") && len(rest) > len(".terraform/"))
+	return p == stage+"/plan.tfplan" || (stage == leftOutStage && p == stage+"/"+LeftOutName)
 }
 
-// Seal writes dst afresh with the stage's sealed files, copied from stageDir with links
-// followed, the files given in extra (paths relative to the stage's sealed directory) and the
-// record, and returns the plan ID of what it wrote, made on branch. The saved plan is required; the dependency
-// lock and .terraform are copied when they exist.
+// Seal writes dst afresh with the stage's saved plan, copied from stageDir, the files given in
+// extra (paths relative to the stage's sealed directory) and the record, and returns the plan ID
+// of what it wrote, made on branch.
 func Seal(dst, stageDir, branch string, r Record, extra ...File) (ID, error) {
 	if err := os.RemoveAll(dst); err != nil {
 		return ID{}, err
@@ -80,12 +68,6 @@ func Seal(dst, stageDir, branch string, r Record, extra ...File) (ID, error) {
 	into := filepath.Join(dst, r.Stage)
 	if err := copyFile(filepath.Join(stageDir, "plan.tfplan"), filepath.Join(into, "plan.tfplan")); err != nil {
 		return ID{}, err
-	}
-	for _, name := range []string{".terraform.lock.hcl", ".terraform"} {
-		err := copyAll(filepath.Join(stageDir, name), filepath.Join(into, name))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return ID{}, err
-		}
 	}
 	for _, f := range extra {
 		if err := os.WriteFile(filepath.Join(into, filepath.FromSlash(f.Path)), f.Content, 0o644); err != nil {
@@ -113,28 +95,6 @@ func Seal(dst, stageDir, branch string, r Record, extra ...File) (ID, error) {
 		return ID{}, err
 	}
 	return ID{Branch: branch, Run: r.RunID, Hash: hash}, nil
-}
-
-// copyAll copies src to dst, following links: a file as a regular file, a directory with
-// everything under it.
-func copyAll(src, dst string) error {
-	st, err := os.Stat(src)
-	if err != nil {
-		return err
-	}
-	if !st.IsDir() {
-		return copyFile(src, dst)
-	}
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if err := copyAll(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func copyFile(src, dst string) error {

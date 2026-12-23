@@ -885,6 +885,15 @@ func TestNoLockIsTaken(t *testing.T) {
 	}
 }
 
+// Scenario: The stage is initialised with the committed lock's providers only
+func TestTheStageIsInitialisedWithTheCommittedLocksProvidersOnly(t *testing.T) {
+	res := startRO(t, run{})
+	inits := calls(res, "tofu", "init")
+	if len(inits) != 1 || !names(inits[0], "-lockfile=readonly") {
+		t.Errorf("want one tofu init, with -lockfile=readonly; calls:\n%s", callList(res))
+	}
+}
+
 // stopCauses are runs with the first change's fakes that stop at each step, for the scenario
 // about "any run" in "People read "stage", never "root"".
 var stopCauses = map[string]run{

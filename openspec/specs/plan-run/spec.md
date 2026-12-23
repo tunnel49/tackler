@@ -205,14 +205,14 @@ untaint (spec `stage-untaint`); main's settings for this have no effect.
 
 ### Requirement: A run with a stage to apply seals it for Apply
 When the run reports a stage to apply, it SHALL write to `sealed-plan/` exactly that stage's
-saved plan, dependency lock and provider directory, under `sealed-plan/<stage>/`, for stage
+saved plan, under `sealed-plan/<stage>/`, for stage
 `2-github` also the record of the modules it left out and why, and the record
-`plan-meta.json` of the run, and nothing else. In these scenarios `tofu init` in each stage
+`plan-meta.json` of the run, and nothing else: no provider and no dependency lock. In these scenarios `tofu init` in each stage
 leaves a dependency lock and a provider binary whose contents name the stage.
 
 #### Scenario: The stage to apply is sealed
 - **WHEN** a valid run is made and stage `2-project-factory` has changes
-- **THEN** `sealed-plan/` holds exactly `plan-meta.json`, `2-project-factory/plan.tfplan`, `2-project-factory/.terraform.lock.hcl` and the files under `2-project-factory/.terraform/`, each with the same content as the file of that name in `tofu/2-project-factory/`
+- **THEN** `sealed-plan/` holds exactly `plan-meta.json` and `2-project-factory/plan.tfplan`, with the same content as `tofu/2-project-factory/plan.tfplan`
 - **AND** nothing of stage `0-org-setup` is in `sealed-plan/`
 
 #### Scenario: The record tells Apply what was planned
@@ -269,7 +269,7 @@ show the same plan ID, and changing, adding or removing any of it gives a differ
 - **THEN** both run pages show the same plan ID
 
 #### Scenario: A different seal gives a different plan ID
-- **WHEN** a valid run in which stage `2-project-factory` has changes is made again with exactly one of these different: the saved plan's content, the dependency lock's content, the provider binary's content, an extra file under `.terraform/` left by `tofu init`, the state generation (`1700000000000009`), the modules (`repos` only), the run's number (`556`), or the checkout's tree (`2222333344445555666677778888999900001111`)
+- **WHEN** a valid run in which stage `2-project-factory` has changes is made again with exactly one of these different: the saved plan's content, the state generation (`1700000000000009`), the modules (`repos` only), the run's number (`556`), or the checkout's tree (`2222333344445555666677778888999900001111`)
 - **THEN** its run page shows a different plan ID from the first run's, and for the run's number `556` the plan ID starts with `main:556:`
 
 #### Scenario: Different modules left out give a different plan ID
@@ -349,7 +349,7 @@ repository's and its owner's IDs and the owner's login, which the runner itself 
 ### Requirement: Plan installs Tackler's provider from the checked-out code
 The Plan workflow SHALL build Tackler's GitHub provider from the checked-out commit before the
 Google sign-in, and OpenTofu SHALL install it from that local build only, never from a registry
-or a download, as a file the sealed plan carries to Apply, not a link to the build. Every other
+or a download, as a file, not a link to the build. Every other
 provider a stage needs SHALL be installed at the version and with a hash the stage's committed
 dependency lock names, from the registry.
 
@@ -359,7 +359,7 @@ dependency lock names, from the registry.
 - **AND** no step downloads Tackler's provider
 
 #### Scenario: Stage 2 is initialised with the built provider and nothing fetched
-- **WHEN** Tackler's provider is built as the Plan workflow builds it, and `tofu/2-github/` is then initialised with that build's settings, a mirror standing in for the registry for every other provider, and every network proxy pointing at a closed port
+- **WHEN** Tackler's provider is built as the Plan workflow builds it, and `tofu/2-github/` is then initialised with that build's settings, refusing to change the dependency lock, a mirror standing in for the registry for every other provider, and every network proxy pointing at a closed port
 - **THEN** the initialisation succeeds, and the dependency lock names `tunnel49.local/tackler/github`
 - **AND** `tofu/2-github/.terraform/` holds the provider as a regular file with the build's content, and no link to anything outside `tofu/2-github/`
 - **AND** every other provider is installed at the version the committed dependency lock names, and the lock's hashes for it are unchanged
@@ -508,7 +508,7 @@ and SHALL then keep what the command sealed for Apply for seven days. It SHALL r
 
 #### Scenario: The workflow keeps the sealed plan for seven days
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** exactly one step uses `actions/upload-artifact`, pinned by commit hash, after the step that runs `stage plan-run`, with the artifact name, path, hidden-file, retention and no-files settings design.md (Decision 5) gives: name `plan`, path `sealed-plan/` only, retention seven days, and no error or warning when there are no files
+- **THEN** exactly one step uses `actions/upload-artifact`, pinned by commit hash, after the step that runs `stage plan-run`, with the artifact name, path, retention and no-files settings design.md (Decision 5) gives: name `plan`, path `sealed-plan/` only, retention seven days, and no error or warning when there are no files
 - **AND** that step has no `if:`, and no other step uploads anything
 
 #### Scenario: The workflow restores no cache

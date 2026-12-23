@@ -450,7 +450,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	tofu := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}
-	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false",
+	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false", "-lockfile=readonly",
 		"-backend-config=bucket="+at.bucket, "-backend-config=prefix="+at.prefix); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}

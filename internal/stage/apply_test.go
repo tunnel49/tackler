@@ -101,6 +101,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 	f := applyFake(t,
 		fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+rw),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "init").In("tofu/0-org-setup"),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe",
 			"gs://example-state/0-org-setup/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
 	res := applyFactory(t, f, func(o *options) {

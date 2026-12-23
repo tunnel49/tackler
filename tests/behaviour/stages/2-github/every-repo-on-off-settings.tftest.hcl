@@ -35,8 +35,8 @@ run "every_repository_has_no_wiki_every_merge_method_and_no_auto_merge" {
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple"])
-    error_message = "stage 2 does not plan repository settings for exactly tackler, loom and temple"
+    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave"])
+    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple and weave"
   }
   assert {
     condition     = alltrue([for s in module.repos.settings : s.has_wiki == false && s.allow_auto_merge == false])

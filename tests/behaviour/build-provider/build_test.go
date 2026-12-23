@@ -77,7 +77,7 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 	}
 	// Every other provider comes from a mirror standing in for the registry.
 	settings = withRegistryMirror(t, tofuBin, stage, settings)
-	out, code := runTofu(t, tofuBin, stage, initEnv(settings), "init", "-backend=false", "-input=false", "-no-color")
+	out, code := runTofu(t, tofuBin, stage, initEnv(settings), "init", "-backend=false", "-input=false", "-no-color", "-lockfile=readonly")
 	if code != 0 {
 		t.Fatalf("tofu init failed (exit %d) with the build's settings %v:\n%s", code, settings, out)
 	}
@@ -370,8 +370,8 @@ func build(t *testing.T, goBin, workspace string) (string, map[string]string) {
 }
 
 // Scenario: Stage 2 is initialised with the built provider and nothing fetched
-// (Plan's tofu init records the build's hash and Apply builds again from the same commit, so
-// two builds must be identical, whatever the workspace holds beside the code.)
+// (Apply builds the provider again from the files Plan built it from, so two builds must be
+// identical, whatever the workspace holds beside the code.)
 func TestTwoBuildsOfTheSameCommitAreIdentical(t *testing.T) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
