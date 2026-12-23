@@ -80,24 +80,31 @@ jobs:
       - name: Build the sign-in image
         run: go run ./cmd/build-signin-image
 
+      # The project, key ring and sign-in provider the bootstrap run made (docs/bootstrap.md), from
+      # the branch that holds only this organization's settings. Handed to the later steps as
+      # environment variables.
+      - name: Get the organization's settings (branch environment)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/environment
+          path: environment
+          persist-credentials: false
+
+      - name: Read the organization's settings
+        run: cat environment/bootstrap.env >> "$GITHUB_ENV"
+
       # As no stage's account: the command acts as each stage's read-only account in turn.
       - name: Sign in to Google Cloud (environment plan)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          project_id: ${{ vars.GCP_SEED_PROJECT }}
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          project_id: ${{ env.SEED_PROJECT }}
 
       # Then hands the run page's text to the job comment, or, when it is longer than a comment may
       # be, only the part with the plan ID.
       - name: Plan the stages, stopping at the first with changes
         id: plan
         env:
-          SEED_PROJECT: ${{ vars.GCP_SEED_PROJECT }}
-          SEED_PROJECT_NUMBER: ${{ vars.GCP_SEED_PROJECT_NUMBER }}
-          STATE_BUCKET: ${{ vars.GCP_STATE_BUCKET }}
-          KEYRING: ${{ vars.GCP_KMS_KEYRING }}
-          ORG_ID: ${{ vars.GCP_ORG_ID }}
-          BILLING_ACCOUNT: ${{ vars.GCP_BILLING_ACCOUNT }}
           ALERT_EMAIL: ${{ vars.GCP_ALERT_EMAIL }}
           # Empty on a push; checked by the command, never put in a shell line.
           UNTAINT_STAGE: ${{ inputs.untaint-stage }}

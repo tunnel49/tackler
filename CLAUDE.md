@@ -247,7 +247,8 @@ differences and the plan: tackler#153.
   `~/.tackler-bootstrap/<PROJECT>/`, applies the whole of stage 0 (`ALERT_EMAIL` among its settings, never printed), moves the
   state to stage 0's place (`state-place.json`; its bucket found by label) under stage 0's key,
   starts the empty states of `2-project-factory` and `2-github` at theirs (only if missing, never touched afterwards, each with its own stage's key),
-  prints the repository variables; a stopped run is
+  prints the lines of `bootstrap.env` to commit on the branch `environment` (only this
+  organization's settings, no code, protected as `main`), which Plan, Apply and App import read; a stopped run is
   picked up by running it again), logic in `internal/bootstrap`;
   `cmd/app-import` (run by `.github/workflows/app-import.yaml`: the setup page's string
   `<App name>:<one-time code>` → the App's private key as a new version of its Cloud KMS key, or for the sign-in App
