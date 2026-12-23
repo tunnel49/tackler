@@ -38,7 +38,7 @@ func TestStage2sCredentialStops(t *testing.T) {
 		"readonly not installed": {opt: func(o *options) { o.Env["GITHUB_REPOSITORY_OWNER"] = "someone-else" },
 			want: read + "labels: GitHub answered 404: Not Found (https://docs.github.com/rest) for the installation of t49-tackler-plan"},
 		"planning read refused": {github: func(api *githubapi.Server) {
-			api.RefuseToken("t49-tackler-plan", map[string]string{"issue_types": "read", "issue_fields": "read", "organization_projects": "read", "metadata": "read"}, 422, "example-refusal")
+			api.RefuseToken("t49-tackler-plan", map[string]string{"issue_types": "read", "organization_projects": "read", "metadata": "read"}, 422, "example-refusal")
 		}, want: read + "planning: GitHub answered 422: example-refusal for a token of t49-tackler-plan"},
 		"two labels keys": {rules: []fakecli.Rule{fakecli.Exact(fakecli.Answer{Stdout: keyName("labels") + "\n" + keyName("labels") + "-2\n"}, "gcloud", keysListCall("labels")...)},
 			want: write + "labels: 2 keys labelled tackler-role=app-labels" + notApplied2},

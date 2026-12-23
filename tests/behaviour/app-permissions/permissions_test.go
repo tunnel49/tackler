@@ -39,14 +39,14 @@ func exactly(t *testing.T, name string, want map[string]string) {
 
 // Requirement: Each App holds exactly what its module needs
 
-// Scenario: The repos App can create a repository from a template and read environments
-func TestTheReposAppCanCreateARepositoryFromATemplateAndReadEnvironments(t *testing.T) {
-	exactly(t, "repos.json", map[string]string{"administration": "write", "actions": "read", "contents": "read", "metadata": "read"})
+// Scenario: The repos App can create a repository from a template
+func TestTheReposAppCanCreateARepositoryFromATemplate(t *testing.T) {
+	exactly(t, "repos.json", map[string]string{"administration": "write", "contents": "read", "metadata": "read"})
 }
 
-// Scenario: The planning App can manage the org's issue fields
-func TestThePlanningAppCanManageTheOrgsIssueFields(t *testing.T) {
-	exactly(t, "planning.json", map[string]string{"issue_types": "write", "issue_fields": "write", "organization_projects": "write", "metadata": "read"})
+// Scenario: The planning App is unchanged
+func TestThePlanningAppIsUnchanged(t *testing.T) {
+	exactly(t, "planning.json", map[string]string{"issue_types": "write", "organization_projects": "write", "metadata": "read"})
 }
 
 // Scenario: The labels App is unchanged
@@ -54,7 +54,7 @@ func TestTheLabelsAppIsUnchanged(t *testing.T) {
 	exactly(t, "labels.json", map[string]string{"issues": "write", "metadata": "read"})
 }
 
-// Requirement: The readonly App reads all that a module App can
+// Requirement: The readonly App reads all that a module App can but files
 
 // modules are the module Apps' manifests.
 var modules = []string{"repos.json", "labels.json", "planning.json"}
@@ -70,27 +70,28 @@ func TestAModulePermissionMissingFromTheReadonlyAppIsNamed(t *testing.T) {
 		"repos.json":    `{"administration": "write", "contents": "read", "metadata": "read"}`,
 		"labels.json":   `{"issues": "write", "metadata": "read"}`,
 		"planning.json": `{"issue_types": "write", "metadata": "read"}`,
-		"readonly.json": `{"administration": "read", "issues": "read", "issue_types": "read", "metadata": "read"}`,
+		"readonly.json": `{"administration": "read", "issue_types": "read", "metadata": "read"}`,
 	} {
 		if err := os.WriteFile(filepath.Join(apps, name), []byte(`{"default_permissions": `+perms+`}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got := missingFromReadonly(t, dir)
-	want := []string{"readonly.json lacks contents, which repos.json holds"}
+	want := []string{"readonly.json lacks issues, which labels.json holds"}
 	if !slices.Equal(got, want) {
 		t.Errorf("problems = %q, want %q", got, want)
 	}
 }
 
-// missingFromReadonly names each module App permission that the readonly App under dir lacks.
+// missingFromReadonly names each module App permission that the readonly App under dir lacks,
+// but contents, which it never holds.
 func missingFromReadonly(t *testing.T, dir string) []string {
 	t.Helper()
 	readonly := permissions(t, dir, "readonly.json")
 	var problems []string
 	for _, module := range modules {
 		for _, name := range slices.Sorted(maps.Keys(permissions(t, dir, module))) {
-			if _, ok := readonly[name]; !ok {
+			if _, ok := readonly[name]; !ok && name != "contents" {
 				problems = append(problems, "readonly.json lacks "+name+", which "+module+" holds")
 			}
 		}
@@ -98,8 +99,11 @@ func missingFromReadonly(t *testing.T, dir string) []string {
 	return problems
 }
 
-// Scenario: Every module permission is on the readonly App
-func TestEveryModulePermissionIsOnTheReadonlyApp(t *testing.T) {
+// Scenario: Every module permission but contents is on the readonly App
+func TestEveryModulePermissionButContentsIsOnTheReadonlyApp(t *testing.T) {
+	if _, ok := permissions(t, root, "readonly.json")["contents"]; ok {
+		t.Error("readonly.json holds contents")
+	}
 	for _, problem := range missingFromReadonly(t, root) {
 		t.Error(problem)
 	}

@@ -180,8 +180,8 @@ func TestStage2sCallsComeInTheOrderOfDecision5(t *testing.T) {
 		"DELETE /installation/token", "DELETE /installation/token", "DELETE /installation/token", "DELETE /installation/token")
 	wantLines(t, "tokens", tokenLines(api),
 		`ghs_readonly_1 t49-tackler-plan {"issues":"read","metadata":"read"} revoked 1`,
-		`ghs_readonly_2 t49-tackler-plan {"issue_fields":"read","issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
-		`ghs_readonly_3 t49-tackler-plan {"actions":"read","administration":"read","contents":"read","metadata":"read"} revoked 1`,
+		`ghs_readonly_2 t49-tackler-plan {"issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
+		`ghs_readonly_3 t49-tackler-plan {"administration":"read","metadata":"read"} revoked 1`,
 		`ghs_labels_4 t49-tackler-labels {"issues":"write","metadata":"read"} revoked 1`)
 }
 
@@ -231,6 +231,6 @@ func TestPlansThatDifferMakeNoWriteCredential(t *testing.T) {
 	wantLines(t, "calls", shortCalls(res), want...)
 	wantLines(t, "tokens", tokenLines(api),
 		`ghs_readonly_1 t49-tackler-plan {"issues":"read","metadata":"read"} revoked 1`,
-		`ghs_readonly_2 t49-tackler-plan {"issue_fields":"read","issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
-		`ghs_readonly_3 t49-tackler-plan {"actions":"read","administration":"read","contents":"read","metadata":"read"} revoked 1`)
+		`ghs_readonly_2 t49-tackler-plan {"issue_types":"read","metadata":"read","organization_projects":"read"} revoked 1`,
+		`ghs_readonly_3 t49-tackler-plan {"administration":"read","metadata":"read"} revoked 1`)
 }

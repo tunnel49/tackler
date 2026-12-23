@@ -116,11 +116,13 @@ func perms(t *testing.T, role string) map[string]string {
 	return manifestPerms[role]
 }
 
-// readHalf is every permission of module's manifest, as read.
+// readHalf is every permission of module's manifest but contents, as read.
 func readHalf(t *testing.T, module string) map[string]string {
 	out := map[string]string{}
 	for k := range perms(t, module) {
-		out[k] = "read"
+		if k != "contents" {
+			out[k] = "read"
+		}
 	}
 	return out
 }
@@ -588,6 +590,20 @@ func TestTheNewPlanReadsEveryModuleWithReadAccess(t *testing.T) {
 		if len(got) != 1 || !isReadToken(t, res, got[0], m) {
 			t.Errorf("the new plan got %s = %q, want one read token for %s (readonly App, %v); tokens made: %+v",
 				tokenInput[m], got, m, readHalf(t, m), res.api.Tokens())
+		}
+	}
+}
+
+// Scenario: No read credential can read files (spec app-permissions)
+func TestNoReadCredentialCanReadFiles(t *testing.T) {
+	if _, ok := perms(t, "repos")["contents"]; !ok {
+		t.Fatal("repos.json holds no contents, so this test shows nothing")
+	}
+	res := startStage2(t, stage2{})
+	wantStage2Applied(t, res)
+	for _, tok := range res.api.Tokens() {
+		if _, ok := tok.Permissions["contents"]; ok && tok.App == appName("readonly") {
+			t.Errorf("a token of the readonly App was asked for with %v, want no contents", tok.Permissions)
 		}
 	}
 }

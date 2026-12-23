@@ -53,7 +53,7 @@ the approved plan changes the module `labels`; the sealed plan left out no modul
 scenario says otherwise (a sealed plan that left modules out holds, among the files `plan-id
 open` lays, the Plan run's record of them and why). "A read token for
 `<module>`" is a token the fake GitHub API made for `t49-tackler-plan` with exactly the
-permissions of `<module>`'s manifest, each as `read`; "a write token for `<module>`" is one it
+permissions of `<module>`'s manifest but `contents`, each as `read`; "a write token for `<module>`" is one it
 made for the App `<module>`'s manifest names with exactly that manifest's permissions. "The module
 credentials" are every token the run made. A module's credential "reaches OpenTofu as its
 token" when OpenTofu gets it as that module's token.

@@ -817,13 +817,11 @@ takes no expression.
   | `repos` | readonly App, read half of `repos.json` | App `t49-tackler-repos`, its permissions | `TF_VAR_token_repos` |
 
   Any other module gets no GitHub credential. "The read half" is every permission of
-  the module's manifest as `read`, so the readonly App's manifest holds each module App's
-  permissions at `read`, and nothing else (spec `app-permissions`, checked by
-  `tests/behaviour/app-permissions/`). Each module App holds exactly what its module's GitHub
-  requests need, as GitHub's permission data lists them: `repos` Administration write and
-  Contents read (a repository from a template needs both) and Actions read (to read environments), `labels` Issues write, `planning`
-  Issue types, Issue fields and Projects write. A permission a manifest gains is added to the
-  live App first (its settings, then the installation accepts it): a token asked for a
+  the module's manifest but Contents, as `read`; the readonly App's manifest holds exactly those
+  of every module App (spec `app-permissions`, checked by `tests/behaviour/app-permissions/`).
+  Only `repos` holds Contents, at read: GitHub requires it, beside Administration write, to create
+  a repository from a template, which only Apply does. A permission a manifest gains is added to
+  the live App first (its settings, then the installation accepts it): a token asked for a
   permission its App lacks is refused. Order: after the approved plan is read, the write set is
   `stage.WriteSet` of it (the modules of the table it changes; nothing set, typed or inherited
   can widen it), then the read credentials (one readonly login, tokens for `labels`,
