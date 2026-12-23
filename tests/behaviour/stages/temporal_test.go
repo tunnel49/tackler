@@ -129,9 +129,40 @@ func TestWhoReachesTheTemporalKeysSecret(t *testing.T) {
 				"roles/secretmanager.secretAccessor principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
 				"roles/secretmanager.secretVersionAdder group:gcp-organization-admins@tunnel49.net",
 				"roles/secretmanager.viewer group:gcp-organization-admins@tunnel49.net",
+				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("the grants on temporal-admin-key are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		},
+	})
+}
+
+// Requirement: Plan and Apply may see the versions of the units' secrets
+
+// Scenario: Who may see the units' secrets
+func TestWhoMaySeeTheUnitsSecrets(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "Who may see the units' secrets",
+		stage:   "0-org-setup",
+		file:    "units-secrets-seen.tftest.hcl",
+		planRun: "who_may_see_the_units_secrets",
+		check: func(t *testing.T, plan string) {
+			var got []string
+			for _, g := range plannedGrants(plan) {
+				if g.attrs["folder"] == "folders/333333333333" && strings.Contains(g.attrs["member"], "example/tackler:") {
+					got = append(got, g.attrs["role"]+" "+g.attrs["member"])
+				}
+			}
+			slices.Sort(got)
+			want := []string{
+				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
+				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the environments' grants on the folder units are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 			}
 		},
 	})
