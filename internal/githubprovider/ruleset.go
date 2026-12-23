@@ -22,8 +22,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// rulesetResource is github_repository_ruleset: one existing branch ruleset of one of the
-// owner's repositories, with its required checks and the rules deletion and update. It leaves
+// rulesetResource is github_repository_ruleset: one branch ruleset of one of the owner's
+// repositories, with its required checks and the rules deletion and update. It leaves
 // the ruleset's bypass list as it is (design.md of repository-rulesets, Decision 4).
 type rulesetResource struct{ c *client }
 
@@ -45,7 +45,6 @@ func newRulesetResource() resource.Resource { return &rulesetResource{} }
 
 var (
 	_ resource.ResourceWithImportState    = (*rulesetResource)(nil)
-	_ resource.ResourceWithModifyPlan     = (*rulesetResource)(nil)
 	_ resource.ResourceWithValidateConfig = (*rulesetResource)(nil)
 )
 
@@ -95,15 +94,6 @@ func (*rulesetResource) ValidateConfig(ctx context.Context, req resource.Validat
 			resp.Diagnostics.AddAttributeError(path.Root("rules"), "Unknown rule",
 				"The rule "+strconv.Quote(rule.ValueString())+" can't be set: rules takes only "+strings.Join(writable, " and ")+", and required_checks the checks.")
 		}
-	}
-}
-
-// ModifyPlan refuses to create or delete a ruleset, before anything is applied (design.md of
-// repository-rulesets, Decision 6).
-func (*rulesetResource) ModifyPlan(_ context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
-		resp.Diagnostics.AddError("Creating or deleting a ruleset",
-			"Rulesets aren't created or deleted yet: Tackler's GitHub provider only imports and changes them. Import this one, or, to leave it on GitHub, take it out of the state with a removed block.")
 	}
 }
 
@@ -185,9 +175,28 @@ func (r *rulesetResource) lookup(ctx context.Context, repository string, number 
 	return nil, ""
 }
 
-// Create is never reached: ModifyPlan refuses it.
-func (*rulesetResource) Create(_ context.Context, _ resource.CreateRequest, resp *resource.CreateResponse) {
-	resp.Diagnostics.AddError("Creating ruleset", "Rulesets aren't created or deleted yet.")
+// Create makes a branch ruleset as configured, with no bypass list.
+func (r *rulesetResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var m rulesetModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	body, diags := m.body(ctx, r.c.owner)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	branch := github.RulesetTargetBranch
+	body.Target = &branch
+	repository := m.Repository.ValueString()
+	made, _, err := r.c.gh.Repositories.CreateRuleset(ctx, r.c.owner, repository, body)
+	if err != nil {
+		resp.Diagnostics.AddError("Creating ruleset", describe("create the ruleset "+body.Name+" in "+r.c.owner+"/"+repository, err))
+		return
+	}
+	m.ID = types.StringValue(repository + "/" + strconv.FormatInt(made.GetID(), 10))
+	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
 // Read takes the ruleset from GitHub, by the ID its id names.
@@ -294,7 +303,24 @@ func (r *rulesetResource) Update(ctx context.Context, req resource.UpdateRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-// Delete is never reached: ModifyPlan refuses it.
-func (*rulesetResource) Delete(_ context.Context, _ resource.DeleteRequest, resp *resource.DeleteResponse) {
-	resp.Diagnostics.AddError("Deleting ruleset", "Rulesets aren't created or deleted yet.")
+// Delete deletes the ruleset, unless it is already gone.
+func (r *rulesetResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var m rulesetModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	repository := m.Repository.ValueString()
+	_, number, _ := rulesetNumber(m.ID.ValueString())
+	res, err := r.c.gh.Repositories.DeleteRuleset(ctx, r.c.owner, repository, number)
+	if err != nil && res != nil && res.StatusCode == http.StatusNotFound {
+		// Not found is gone only if the repository answers.
+		got, problem := r.lookup(ctx, repository, number)
+		if got == nil && problem == "" {
+			return
+		}
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Deleting ruleset", describe("delete the ruleset "+m.Name.ValueString()+" of "+r.c.owner+"/"+repository, err))
+	}
 }

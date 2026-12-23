@@ -13,7 +13,9 @@
 - [x] 2.2 Scenario: A ruleset changed outside Tackler is set back
 - [x] 2.3 Scenario: A refused ruleset change fails with GitHub's message
 - [x] 2.4 Scenario: A rule Tackler can't write is refused in the configuration
-- [x] 2.5 Scenario: A ruleset to be created or deleted is refused
+- [x] 2.5 Scenario: A missing ruleset is created
+- [x] 2.6 Scenario: A ruleset deleted outside Tackler is created again
+- [x] 2.7 Scenario: A ruleset taken out of the configuration is deleted
 
 ## 3. Documentation
 

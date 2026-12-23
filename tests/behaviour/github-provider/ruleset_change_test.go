@@ -138,34 +138,3 @@ func TestARuleTacklerCannotWriteIsRefusedInTheConfiguration(t *testing.T) {
 		t.Errorf("the fake GitHub API got the requests %+v, want none", got)
 	}
 }
-
-// Scenario: A ruleset to be created or deleted is refused
-func TestARulesetToBeCreatedOrDeletedIsRefused(t *testing.T) {
-	refused := func(t *testing.T, w *workDir, api *githubapi.Server) {
-		t.Helper()
-		out, code := w.tofu("plan", "-input=false", "-refresh=true", "-out=change", "-var=token=read-token")
-		if code == 0 {
-			t.Fatalf("the plan exited 0, want a failure:\n%s", out)
-		}
-		holds(t, out, "github_repository_ruleset.main", "aren't created or deleted yet")
-		if got := writes(api.Requests()); len(got) != 0 {
-			t.Errorf("the fake GitHub API got the writes %+v, want none", got)
-		}
-		if got, _ := api.Ruleset("tunnel49/tackler", 42); !reflect.DeepEqual(got, mainRuleset) {
-			t.Errorf("the ruleset is %+v, want it unchanged: %+v", got, mainRuleset)
-		}
-	}
-	t.Run("created", func(t *testing.T) {
-		api := newAPI(t)
-		api.SetRuleset("tunnel49/tackler", mainRuleset)
-		w := newWorkDir(t, rulesetConfiguration).at(api)
-		w.must("init", "-input=false")
-		refused(t, w, api)
-	})
-	t.Run("deleted", func(t *testing.T) {
-		api := newAPI(t)
-		w := importedRuleset(t, api)
-		w.write(rulesetConfiguration[:strings.Index(rulesetConfiguration, "resource")])
-		refused(t, w, api)
-	})
-}

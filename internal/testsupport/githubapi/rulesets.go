@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Ruleset is one repository ruleset as GitHub keeps it, reduced to what the fake serves: its
@@ -64,7 +65,7 @@ type rulesetCheck struct {
 
 const checksRule = "required_status_checks"
 
-var rulesetPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/rulesets/([0-9]+)$`)
+var rulesetPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/rulesets(?:/([0-9]+))?$`)
 
 // SetRuleset gives repo ("<owner>/<name>"), which it makes exist, the ruleset rs, replacing
 // any with its ID, without a request.
@@ -86,16 +87,40 @@ func (s *Server) Ruleset(repo string, id int64) (Ruleset, bool) {
 	return rs, ok
 }
 
-// serveRulesets answers GET and PUT of one ruleset by its ID, and reports whether path was a
-// ruleset's. As on GitHub, a PUT keeps every field its body leaves out and replaces the rules
+// Rulesets are repo's rulesets now, by ID.
+func (s *Server) Rulesets(repo string) []Ruleset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.repoLocked(repo)
+	var all []Ruleset
+	for _, id := range slices.Sorted(maps.Keys(r.rulesets)) {
+		all = append(all, r.rulesets[id])
+	}
+	return all
+}
+
+// DeleteRuleset takes the ruleset id off repo, as a change made outside Tackler: no request is
+// recorded.
+func (s *Server) DeleteRuleset(repo string, id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.repoLocked(repo).rulesets, id)
+}
+
+// serveRulesets answers a POST that creates a ruleset, and GET, PUT and DELETE of one ruleset by
+// its ID, and reports whether path was a ruleset's. As on GitHub, a PUT keeps every field its body leaves out and replaces the rules
 // and the bypass list whole where the body holds them.
 func (s *Server) serveRulesets(w http.ResponseWriter, r *http.Request, sent []byte) bool {
 	m := rulesetPath.FindStringSubmatch(r.URL.Path)
 	if m == nil {
 		return false
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodPut {
-		w.Header().Set("Allow", "GET, PUT")
+	allowed := []string{http.MethodGet, http.MethodPut, http.MethodDelete}
+	if m[2] == "" {
+		allowed = []string{http.MethodPost}
+	}
+	if !slices.Contains(allowed, r.Method) {
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return true
 	}
@@ -103,15 +128,27 @@ func (s *Server) serveRulesets(w http.ResponseWriter, r *http.Request, sent []by
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	repo, ok := s.visibleLocked(m[1])
-	var rs Ruleset
-	if ok {
+	rs := Ruleset{Target: "branch"}
+	if ok && r.Method != http.MethodPost {
 		rs, ok = repo.rulesets[id]
 	}
 	if !ok {
 		notFound(w)
 		return true
 	}
-	if r.Method == http.MethodPut {
+	status := http.StatusOK
+	switch r.Method {
+	case http.MethodDelete:
+		delete(repo.rulesets, id)
+		w.WriteHeader(http.StatusNoContent)
+		return true
+	case http.MethodPost:
+		status = http.StatusCreated
+		s.lastRuleset++
+		id = 1000 + s.lastRuleset
+		rs.ID = id
+		fallthrough
+	case http.MethodPut:
 		var body rulesetBody
 		if err := json.Unmarshal(sent, &body); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
@@ -121,9 +158,12 @@ func (s *Server) serveRulesets(w http.ResponseWriter, r *http.Request, sent []by
 			unprocessable(w, problem)
 			return true
 		}
+		if repo.rulesets == nil {
+			repo.rulesets = map[int64]Ruleset{}
+		}
 		repo.rulesets[id] = rs
 	}
-	writeJSON(w, http.StatusOK, rs.body())
+	writeJSON(w, status, rs.body())
 	return true
 }
 
@@ -145,7 +185,8 @@ func (rs *Ruleset) take(body rulesetBody) string {
 		}
 	}
 	if body.Conditions != nil {
-		rs.Include, rs.Exclude = body.Conditions.RefName.Include, body.Conditions.RefName.Exclude
+		rs.Include = body.Conditions.RefName.Include
+		rs.Exclude = slices.Clip(append([]string(nil), body.Conditions.RefName.Exclude...))
 	}
 	if body.Rules == nil {
 		return ""

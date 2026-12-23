@@ -671,7 +671,8 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
   (pull request, linear history, deletion, force pushes) go when Tackler takes it over; the
   organization's `default-branch` ruleset, still set by hand, is then the only one holding them.
 - **The bypass list stays as loom's repo-setup set it** (operators, for pull requests only), and
-  Tackler doesn't show it: Plan's read-only access can't see it.
+  Tackler doesn't show it: Plan's read-only access can't see it. A ruleset Tackler creates has none.
+- **A ruleset taken out of the configuration is deleted** on GitHub, as a label is.
 
 ## Change let-branches-plan
 

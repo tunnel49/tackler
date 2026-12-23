@@ -1161,11 +1161,23 @@ fail with a message that names the repository, and SHALL NOT take the ruleset ou
 - **THEN** the plan fails with a message that names `tunnel49/tackler` and says it can't be seen
 - **AND** the state still holds `github_repository_ruleset.main`
 
-### Requirement: Rulesets aren't created or deleted yet
-A plan that would create or delete a `github_repository_ruleset` SHALL fail with a message that
-names it and says rulesets aren't created or deleted yet, before any write.
+### Requirement: A ruleset is created and deleted as configured
+A configured ruleset that is not in the state SHALL be created as a branch ruleset with exactly the
+configured name, enforcement, patterns, rules and required checks, and no bypass list. One deleted
+outside Tackler SHALL be created again. One taken out of the configuration SHALL be deleted, one
+already gone without an error. A new `repository` SHALL replace it. Each SHALL make one write per
+ruleset and leave the repository's other rulesets as they are.
 
-#### Scenario: A ruleset to be created or deleted is refused
-- **WHEN** a ruleset configuration without its `import` block is planned; and, in turn, a ruleset configuration is applied and then planned without the resource
-- **THEN** each plan fails with a message that names `github_repository_ruleset.main` and says rulesets aren't created or deleted yet
-- **AND** no write is made, and the ruleset in the fake GitHub API is unchanged
+#### Scenario: A missing ruleset is created
+- **WHEN** a ruleset configuration without its `import` block, its name `checks`, is planned and the plan applied
+- **THEN** `tunnel49/tackler` holds the ruleset `checks`, active, for branches, with the include pattern, the rule and the required check configured and no bypass list, and the state holds its `id`
+- **AND** exactly one write was made, and the ruleset `42` is unchanged
+
+#### Scenario: A ruleset deleted outside Tackler is created again
+- **WHEN** a ruleset configuration is applied, the ruleset `42` is deleted in the fake GitHub API, and the configuration without its `import` block is planned reading the live objects
+- **THEN** the plan proposes to create `github_repository_ruleset.main` and no other change
+
+#### Scenario: A ruleset taken out of the configuration is deleted
+- **WHEN** a ruleset configuration is applied, then planned without the resource and the plan applied; and, in turn, the same with the ruleset `42` deleted in the fake GitHub API after that plan
+- **THEN** each plan proposes to delete `github_repository_ruleset.main`, each apply succeeds, and `tunnel49/tackler` no longer holds the ruleset `42`
+- **AND** the state holds no `github_repository_ruleset`

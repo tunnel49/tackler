@@ -54,7 +54,13 @@ func TestAnUnknownOrHiddenRulesetIsNotFound(t *testing.T) {
 // putRuleset sends body to the ruleset 42 and returns the answer's status and body.
 func putRuleset(t *testing.T, api *githubapi.Server, body string) (int, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPut, api.URL()+"/repos/tunnel49/tackler/rulesets/42", strings.NewReader(body))
+	return sendRuleset(t, api, http.MethodPut, "/42", body)
+}
+
+// sendRuleset sends body to tackler's rulesets, or to one of them at path.
+func sendRuleset(t *testing.T, api *githubapi.Server, method, path, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, api.URL()+"/repos/tunnel49/tackler/rulesets"+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,5 +105,22 @@ func TestRequiredChecksWithoutTheStrictSettingAreRefused(t *testing.T) {
 	}
 	if got, _ := api.Ruleset("tunnel49/tackler", 42); !reflect.DeepEqual(got, protected) {
 		t.Errorf("the ruleset is %+v, want it unchanged", got)
+	}
+}
+
+func TestARulesetIsCreatedWithANewIDAndDeleted(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRuleset("tunnel49/tackler", protected)
+	if code, body := sendRuleset(t, api, http.MethodPost, "", `{"name":"new","target":"branch","enforcement":"active","rules":[{"type":"update"}]}`); code != http.StatusCreated {
+		t.Fatalf("created: status = %d, body %s", code, body)
+	}
+	all := api.Rulesets("tunnel49/tackler")
+	if len(all) != 2 || all[1].ID == 42 || all[1].Name != "new" || !reflect.DeepEqual(all[1].Rules, []string{"update"}) {
+		t.Fatalf("the rulesets are %+v, want 42 and a new one named new", all)
+	}
+	for _, want := range []int{http.StatusNoContent, http.StatusNotFound} {
+		if code, _ := sendRuleset(t, api, http.MethodDelete, "/42", ""); code != want {
+			t.Errorf("deleted: status %d, want %d", code, want)
+		}
 	}
 }

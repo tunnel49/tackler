@@ -15,7 +15,8 @@ its required checks. Issue: tackler#248.
 - It is imported by `<repository>/<ruleset ID>`, and set to what is configured with one write to
   that ruleset. Its bypass list is left as it is.
 - Any other rule the ruleset holds is shown in the plan by name, as a rule to be removed.
-- Creating and deleting a ruleset is refused at plan for now (tackler#255).
+- A configured ruleset that doesn't exist is created, with no bypass list; one taken out of the
+  configuration is deleted.
 
 ## Capabilities
 
@@ -25,7 +26,7 @@ its required checks. Issue: tackler#248.
 - `github-provider`: adds "A ruleset is imported as GitHub has it", "A ruleset import that can't
   find its ruleset fails", "A ruleset is set to exactly the configured rules", "A ruleset's
   configuration holds only rules Tackler can write", "A repository the token can't see keeps its
-  rulesets in the state" and "Rulesets aren't created or deleted yet"; replaces "The provider is
+  rulesets in the state" and "A ruleset is created and deleted as configured"; replaces "The provider is
   Tackler's own and offers its eight resources only" by the same with nine.
 
 ## Impact

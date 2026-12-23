@@ -80,6 +80,8 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
+	// lastRuleset numbers the rulesets the fake creates (rulesets.go).
+	lastRuleset int64
 	// writeFailCode and writeFailBody answer every request but a GET or a GraphQL query (FailWrites).
 	writeFailCode int
 	writeFailBody string

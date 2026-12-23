@@ -24,5 +24,7 @@ checks, with the same or stricter values and no bypass.
    could never be compared in a plan.
 5. **Only branch rulesets.** A tag or push ruleset fails the import: without its target in the
    state it would look like a branch's.
-6. **Create and delete are refused at plan**, before anything is applied, until tackler#255. No
-   ruleset to be taken over needs them.
+6. **A ruleset taken out of the configuration is deleted**, as a label is: the plan names it, and a
+   rule nobody configures any more would block pull requests with nothing saying why. To leave one
+   on GitHub, forget it with a `removed` block. Create belongs in the first version: without it a
+   stage that holds an imported ruleset can't be planned from an empty state.
