@@ -233,8 +233,8 @@ them) delete themselves (tackler#311).
 projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
 here from stage `2-github` (change `unit-projects-own-stage`) before any existed. Plan plans it
 after `0-org-setup` and before `2-github`; its state was started by stage 0's Apply (Apply). Its
-read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin` and
-`iam.workloadIdentityPoolAdmin` on the folder `units`
+read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin`,
+`iam.workloadIdentityPoolAdmin` and `secretmanager.admin` on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
 `billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-github`'s
 identities hold none of this any more, nor the read of `outputs/` (change
@@ -266,6 +266,12 @@ identities hold none of this any more, nor the read of `outputs/` (change
   key, both named `t49-` and six random characters (`random_string`, kept), the key labelled
   `managed-by`, `tackler-stage` and `tackler-role=<ring>-<key>`; both `prevent_destroy`. A key's
   `iam` (role → members) becomes one `google_kms_crypto_key_iam_member` per member.
+- **Secrets:** a project file may list `secrets.<name>` (FAST's `secret-manager` module's form:
+  `global_replica_locations`, `iam`): one `google_secret_manager_secret` of that name each, labelled
+  `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
+  role and member, members as for a key. No version is declared or read, so no value is in code,
+  plan or state: it is added by hand in Google Cloud's console. Loom's are `temporal-api-key`
+  (its environment `build`) and `claude-token` (`act`).
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
@@ -274,8 +280,8 @@ identities hold none of this any more, nor the read of `outputs/` (change
   member `$github_environment:<pool>/<owner>/<repo>:<environment>` is the pool's principal set
   for that environment (`principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/attribute.repo_env/<owner>/<repo>:<environment>`):
   direct workload identity federation, no service account in between. The read-write identity
-  makes these with `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` on `units`, not as the
-  project's creator (change `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
+  makes all of these with its roles on `units`, not as the project's creator (change
+  `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
 - **The hand-on:** the unit folders' IDs come only from `tfvars/0-org-setup.auto.tfvars.json`
   in `iac-outputs` (`units`), read by a data source (`google_storage_bucket_object_content`, the
   stage's only one; changes `project-factory-reads-stage-0`, `project-factory-reads-iac-outputs`). A unit not handed on yet gets no projects,

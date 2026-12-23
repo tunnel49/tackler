@@ -88,6 +88,15 @@ resource "google_project_service" "this" {
   disable_dependent_services = false
 }
 
+variable "secrets" {
+  description = "In the form of FAST's secret-manager module: secret → { global_replica_locations: location → null, iam: role → members }."
+  type = map(object({
+    global_replica_locations = map(string)
+    iam                      = optional(map(list(string)), {})
+  }))
+  default = {}
+}
+
 variable "workload_identity_pools" {
   description = "FAST's workload_identity_pools: pool → { providers: provider → { identity_provider: { oidc: { template: github } }, attribute_condition, attribute_mapping } }."
   type = map(object({
@@ -165,22 +174,31 @@ locals {
     for ring, r in var.kms.keyrings : { for key, k in r.keys : "${ring}/${key}" => { ring = ring, key = key, iam = k.iam } }
   ]...)
 
-  # Each key's grants, one per role and member. A member $github_environment:<pool>/<owner>/<repo>:<env>
-  # is the runs of that GitHub environment the project's pool admits (attribute.repo_env); any
-  # other member is granted as written.
+  # Each key's and each secret's grants, one per role and member.
   key_grants = merge([
     for key, k in local.keys : merge([
-      for role, members in k.iam : {
-        for m in members : "${key} ${role} ${m}" => {
-          key    = key
-          role   = role
-          member = m
-          # <pool>/<owner>/<repo>:<env> split at its first slash, or null for a plain member.
-          environment = startswith(m, "$github_environment:") ? regex("^([^/]+)/(.+)$", trimprefix(m, "$github_environment:")) : null
-        }
-      }
+      for role, members in k.iam : { for m in members : "${key} ${role} ${m}" => { key = key, role = role, member = m } }
     ]...)
   ]...)
+  secret_grants = merge([
+    for secret, s in var.secrets : merge([
+      for role, members in s.iam : { for m in members : "${secret} ${role} ${m}" => { secret = secret, role = role, member = m } }
+    ]...)
+  ]...)
+
+  # Each listed member as Google knows it. $github_environment:<pool>/<owner>/<repo>:<env> is the
+  # runs of that GitHub environment the project's pool admits (attribute.repo_env); any other member
+  # is granted as written.
+  members = {
+    for m in distinct([for g in concat(values(local.key_grants), values(local.secret_grants)) : g.member]) : m => (
+      !startswith(m, "$github_environment:") ? m : format(
+        "principalSet://iam.googleapis.com/projects/%s/locations/global/workloadIdentityPools/%s/attribute.repo_env/%s",
+        google_project.this.number,
+        google_iam_workload_identity_pool.this[regex("^[^:]+:([^/]+)/", m)[0]].workload_identity_pool_id,
+        regex("^[^/]+/(.+)$", m)[0],
+      )
+    )
+  }
 }
 
 resource "random_string" "key_ring" {
@@ -238,14 +256,57 @@ resource "google_kms_crypto_key_iam_member" "this" {
   for_each      = local.key_grants
   crypto_key_id = google_kms_crypto_key.this[each.value.key].id
   role          = each.value.role
-  member = (
-    each.value.environment == null ? each.value.member : format(
-      "principalSet://iam.googleapis.com/projects/%s/locations/global/workloadIdentityPools/%s/attribute.repo_env/%s",
-      google_project.this.number,
-      google_iam_workload_identity_pool.this[each.value.environment[0]].workload_identity_pool_id,
-      each.value.environment[1],
-    )
-  )
+  member        = local.members[each.value.member]
+}
+
+# Each listed secret, named as listed. Its value is a version, added by hand: a version declared here,
+# or read, would put the value in a plan or state.
+resource "google_secret_manager_secret" "this" {
+  for_each  = var.secrets
+  project   = google_project.this.project_id
+  secret_id = each.key
+
+  # The organization's policy allows only EU locations, so a secret names its own.
+  replication {
+    user_managed {
+      dynamic "replicas" {
+        for_each = each.value.global_replica_locations
+        content {
+          location = replicas.key
+        }
+      }
+    }
+  }
+
+  labels = {
+    "managed-by"    = "tackler"
+    "tackler-stage" = "2-project-factory"
+    "tackler-role"  = each.key
+  }
+
+  depends_on = [google_project_service.this]
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "this" {
+  for_each  = local.secret_grants
+  project   = google_project.this.project_id
+  secret_id = google_secret_manager_secret.this[each.value.secret].id
+  role      = each.value.role
+  member    = local.members[each.value.member]
+}
+
+output "secrets" {
+  description = "The project's secrets, by name."
+  value       = google_secret_manager_secret.this
+}
+
+output "secret_grants" {
+  description = "The grants on the project's secrets."
+  value       = google_secret_manager_secret_iam_member.this
 }
 
 output "key_grants" {
