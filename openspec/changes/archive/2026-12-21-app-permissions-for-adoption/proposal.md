@@ -6,6 +6,9 @@ checked against GitHub's permission data for each endpoint loom's scripts call:
 
 - Creating a repository from `loom-template` (`POST /repos/{template}/generate`) needs Contents
   read beside Administration write; the repos App holds Administration write only.
+- Reading a repository's environments, which Tackler is to manage (tackler#324), needs Actions
+  read; changing them needs the Administration write it holds. Adding it now saves changing the
+  live Apps by hand a second time.
 - loom's planning manages the org's issue fields beside its issue types; the planning App holds
   no issue field permission.
 - Plan reads each module through the readonly App with the read half of the module App's
@@ -16,9 +19,9 @@ Task tackler#249.
 
 ## What Changes
 
-- `config/github/apps/repos.json` adds `contents: read`.
+- `config/github/apps/repos.json` adds `contents: read` and `actions: read`.
 - `config/github/apps/planning.json` adds `issue_fields: write`.
-- `config/github/apps/readonly.json` adds `contents: read` and `issue_fields: read`.
+- `config/github/apps/readonly.json` adds `contents: read`, `actions: read` and `issue_fields: read`.
 - A check that every module App's permissions are on the readonly App, and that each App holds
   exactly its listed permissions.
 - Not here: the organization ruleset (tackler#118) needs organization Administration write;

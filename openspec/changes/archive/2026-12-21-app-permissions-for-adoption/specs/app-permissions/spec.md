@@ -12,13 +12,13 @@ module's GitHub requests need, as GitHub documents them, and nothing more:
 
 | Manifest | Permissions |
 |---|---|
-| `repos.json` | `administration: write`, `contents: read`, `metadata: read` |
+| `repos.json` | `administration: write`, `actions: read`, `contents: read`, `metadata: read` |
 | `labels.json` | `issues: write`, `metadata: read` |
 | `planning.json` | `issue_types: write`, `issue_fields: write`, `organization_projects: write`, `metadata: read` |
 
-#### Scenario: The repos App can create a repository from a template
+#### Scenario: The repos App can create a repository from a template and read environments
 - **WHEN** `config/github/apps/repos.json` is read
-- **THEN** its permissions are exactly `administration: write`, `contents: read` and `metadata: read`, which GitHub requires to create an organization repository from a template repository
+- **THEN** its permissions are exactly `administration: write`, `actions: read`, `contents: read` and `metadata: read`: GitHub requires Contents read to create an organization repository from a template repository, and Actions read to read a repository's environments
 
 #### Scenario: The planning App can manage the org's issue fields
 - **WHEN** `config/github/apps/planning.json` is read

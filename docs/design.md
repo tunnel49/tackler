@@ -806,7 +806,7 @@ takes no expression.
   permissions at `read`, and nothing else (spec `app-permissions`, checked by
   `tests/behaviour/app-permissions/`). Each module App holds exactly what its module's GitHub
   requests need, as GitHub's permission data lists them: `repos` Administration write and
-  Contents read (a repository from a template needs both), `labels` Issues write, `planning`
+  Contents read (a repository from a template needs both) and Actions read (to read environments), `labels` Issues write, `planning`
   Issue types, Issue fields and Projects write. A permission a manifest gains is added to the
   live App first (its settings, then the installation accepts it): a token asked for a
   permission its App lacks is refused. Order: after the approved plan is read, the write set is

@@ -3,6 +3,6 @@
   "url": "https://github.com/tunnel49/tackler",
   "description": "tackler module repos: repo settings, topics, rulesets, environments. Install on all repositories.",
   "public": false,
-  "default_permissions": { "administration": "write", "contents": "read", "metadata": "read" },
+  "default_permissions": { "administration": "write", "actions": "read", "contents": "read", "metadata": "read" },
   "default_events": []
 }

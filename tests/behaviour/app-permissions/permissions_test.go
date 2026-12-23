@@ -39,9 +39,9 @@ func exactly(t *testing.T, name string, want map[string]string) {
 
 // Requirement: Each App holds exactly what its module needs
 
-// Scenario: The repos App can create a repository from a template
-func TestTheReposAppCanCreateARepositoryFromATemplate(t *testing.T) {
-	exactly(t, "repos.json", map[string]string{"administration": "write", "contents": "read", "metadata": "read"})
+// Scenario: The repos App can create a repository from a template and read environments
+func TestTheReposAppCanCreateARepositoryFromATemplateAndReadEnvironments(t *testing.T) {
+	exactly(t, "repos.json", map[string]string{"administration": "write", "actions": "read", "contents": "read", "metadata": "read"})
 }
 
 // Scenario: The planning App can manage the org's issue fields
