@@ -1158,7 +1158,7 @@ read.
 ## GitHub provider (spec: `github-provider`)
 
 Tackler's own OpenTofu provider is the only thing that writes GitHub objects for the stages. Why not
-the published one: [decision 0001](decisions/0001-own-github-provider.md). `cmd/terraform-provider-github`
+the published one: [decision 0001](decisions/0001-own-github-provider/adr.md). `cmd/terraform-provider-github`
 is the binary, `internal/githubprovider` the logic, built with the plugin framework and go-github
 (the only Go code with dependencies). Stage 2's labels and repos modules use it; the build for Plan and
 Apply is in "Stage 2".
