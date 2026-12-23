@@ -382,8 +382,10 @@ waits for it.
   protection, `prevent_destroy`), and each account one `temporalcloud_service_account` scoped to that
   namespace (decision 0002). No API key is made: `loom-build`'s is made in Temporal's console and pasted
   into Loom's secret `temporal-api-key`.
-- **Tackler's own key** belongs to a service account with the account role Developer, made in Temporal's
-  console, and is a version of the secret `temporal-admin-key` in the seed project, added by hand. Apply
+- **The project:** the namespaces are in Temporal's project `weave`, by the ID in `project_id`. It is made by
+  hand, since making one takes a role on the account. A plan without the ID fails.
+- **Tackler's own key** belongs to a service account scoped to that project with the role Project Admin, made
+  in Temporal's console, and is a version of the secret `temporal-admin-key` in the seed project, added by hand. Apply
   reads the newest one, for a stage that declares the input `token_temporal`, and stops before it plans
   when there is none. A new key is pasted as a new version before the old one expires. Plan gives
   `none`, so it warns once, while a namespace is new, that it couldn't check the region.

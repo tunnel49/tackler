@@ -1,6 +1,11 @@
 # What weave has at Temporal Cloud (tofu/3-weave). A namespace's name can't change. Its service
 # accounts reach only that namespace, with a permission in it (read, write or admin). Their keys are
 # made by hand in Temporal's console and pasted into Secret Manager.
+
+# The project weave at Temporal, by the ID its Project Settings show. The project, and Tackler's account
+# in it with the role Project Admin, are made by hand (docs/decisions/0002-temporal-provider/).
+project_id: fdf40efbb5e040cc90745e9fedc58bcb
+
 namespaces:
   # Where Loom's builds run.
   loom:
