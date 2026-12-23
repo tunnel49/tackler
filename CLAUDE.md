@@ -148,7 +148,7 @@ differences and the plan: tackler#153.
   while stage 0 makes it (`keyStages`); a later stage's state key
   not on the ring yet is left out, and stage 0 names it from its kept `random_string.state_key`), as Apply does;
   a stage's state is at the place `tofu/<stage>/state-place.json` names (bucket by `tackler-role`
-  label, prefix, accounts; none: `STATE_BUCKET`, the stage's name, `tackler-<name>`), and a state
+  label, prefix, accounts; no such file stops Plan and Apply), and a state
   still at its `from` place is planned there and sealed as a move, which Apply copies, unchanged
   and never overwriting, before its new plan (spec `state-move`); a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,

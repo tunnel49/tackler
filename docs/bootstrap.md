@@ -34,8 +34,8 @@ that already has Tackler's objects, it stops before changing anything.
    key labelled `tackler-role=state-0-org-setup`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
 7. Starts the states of `2-project-factory` and `2-github`: for each one that isn't there yet,
-   writes an empty state at the place the stage names (its `state-place.json`; without one,
-   `gs://<state bucket>/<stage>/`) with OpenTofu, encrypted with that stage's own
+   writes an empty state at the place the stage names (its `state-place.json`)
+   with OpenTofu, encrypted with that stage's own
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
    alone; it must hold no resource. A state already there is left as it is, and the program
    never runs OpenTofu against it. From then on Plan and Apply manage each state.

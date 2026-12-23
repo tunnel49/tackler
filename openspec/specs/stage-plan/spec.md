@@ -18,6 +18,9 @@ is in the design (by impersonation, after the job's single sign-in). In a valid 
 `planning.json`) and beside each its client ID `<role>.client-id`, and each App key, its versions
 listed with the job's own sign-in, has one enabled version, unless the scenario says otherwise;
 only stage `2-github` looks at them.
+Every stage's `state-place.json` names the bucket labelled `tackler-role=example-state`
+(`example-state`), the stage's name as the prefix and the accounts `tackler-<name>`, unless the
+scenario says otherwise.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left
 when the stage is known.
@@ -233,7 +236,7 @@ whatever the environment held, and SHALL get no GitHub or Gandi credential from 
 
 ### Requirement: The plan uses only the stage's read-only access
 The command SHALL plan stage `<n>-<name>`, reading its state included, with only the read-only
-access of `tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`, obtained by the command
+access of the `-ro` account its state place names (spec `state-move`), obtained by the command
 itself from the job's Google Cloud sign-in; the job need not be signed in as that account. When
 that access can't be obtained, the command SHALL stop, naming the account, and make no plan.
 

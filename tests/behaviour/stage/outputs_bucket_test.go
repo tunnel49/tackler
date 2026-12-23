@@ -53,7 +53,7 @@ func TestTheProjectFactoryGetsIacOutputsName(t *testing.T) {
 
 // Scenario: No bucket is labelled iac-outputs
 func TestNoBucketIsLabelledIacOutputs(t *testing.T) {
-	none := fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state"}, {"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
+	none := fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state", "labels": {"tackler-role": "example-state"}}, {"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
 		"gcloud", "storage", "buckets", "list")
 	res := startRO(t, run{
 		files:   map[string]string{stageDir + "/variables.tf": declaring("outputs_bucket")},

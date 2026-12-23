@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/run"
@@ -18,9 +17,8 @@ import (
 // state-move, design.md Decision 1 of stage-state-move).
 const PlaceFile = "state-place.json"
 
-// Place is where a stage's state is kept: a bucket, by its tackler-role label (StateLabel for
-// the state bucket), a prefix, and the stem of the accounts that read (<stem>-ro) and write
-// (<stem>-rw) it; From is the place the state moves from, if any.
+// Place is where a stage's state is kept: a bucket, by its tackler-role label, a prefix, and the
+// stem of the accounts that read (<stem>-ro) and write (<stem>-rw) it; From is the place the state moves from, if any.
 type Place struct {
 	Bucket   string `json:"bucket"`
 	Prefix   string `json:"prefix"`
@@ -28,16 +26,12 @@ type Place struct {
 	From     *Place `json:"from,omitempty"`
 }
 
-// StateLabel names the state bucket (STATE_BUCKET), which has no tackler-role label.
-const StateLabel = "state"
-
-// ReadPlace reads stage's place from the stage directory dir: the named place, or, with no
-// file, the state bucket under the stage's name with its tackler-<name> accounts.
+// ReadPlace reads the place stage names from its directory dir.
 func ReadPlace(dir, stage string) (Place, error) {
 	path := filepath.Join("tofu", stage, PlaceFile)
 	data, err := os.ReadFile(filepath.Join(dir, PlaceFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return defaultPlace(stage), nil
+		return Place{}, fmt.Errorf("stage %s names no state place: %s is missing", stage, path)
 	}
 	if err != nil {
 		return Place{}, fmt.Errorf("can't read %s: %w", path, err)
@@ -65,11 +59,6 @@ func ReadPlace(dir, stage string) (Place, error) {
 	return p, nil
 }
 
-func defaultPlace(stage string) Place {
-	_, name, _ := strings.Cut(stage, "-")
-	return Place{Bucket: StateLabel, Prefix: stage, Accounts: "tackler-" + name}
-}
-
 func (p Place) check() error {
 	for _, f := range []struct{ name, value string }{{"bucket", p.Bucket}, {"prefix", p.Prefix}, {"accounts", p.Accounts}} {
 		if f.value == "" {
@@ -89,44 +78,41 @@ func (w where) account(mode, seed string) string {
 }
 
 // resolvePlaces finds the buckets of p and of the place it moves from (nil if none), by their
-// tackler-role labels in the seed project, listed once with the job's own sign-in, and only
-// when a place names a labelled bucket (design.md Decision 2 of stage-state-move); with labels,
-// it also finds the bucket each of them names, in the same listing, and returns every name by
-// its label.
-func resolvePlaces(p Place, seed, stateBucket string, gcloud func(...string) (run.Result, error), labels ...string) (where, *where, map[string]string, error) {
+// tackler-role labels in the seed project, listed once with the job's own sign-in (design.md
+// Decision 2 of stage-state-move); with labels, it also finds the bucket each of them names, in
+// the same listing, and returns every name by its label.
+func resolvePlaces(p Place, seed string, gcloud func(...string) (run.Result, error), labels ...string) (where, *where, map[string]string, error) {
 	wanted := []string{p.Bucket}
 	if p.From != nil {
 		wanted = append(wanted, p.From.Bucket)
 	}
 	wanted = append(wanted, labels...)
-	names := map[string]string{StateLabel: stateBucket}
-	if slices.ContainsFunc(wanted, func(l string) bool { return l != StateLabel }) {
-		res, err := gcloud("storage", "buckets", "list", "--project="+seed, "--format=json(name,labels)")
-		if f := res.Failed(err); f != nil {
-			return where{}, nil, nil, fmt.Errorf("can't list the buckets of %s to find the state place: %w", seed, f)
+	res, err := gcloud("storage", "buckets", "list", "--project="+seed, "--format=json(name,labels)")
+	if f := res.Failed(err); f != nil {
+		return where{}, nil, nil, fmt.Errorf("can't list the buckets of %s to find the state place: %w", seed, f)
+	}
+	var listed []struct {
+		Name   string            `json:"name"`
+		Labels map[string]string `json:"labels"`
+	}
+	if err := json.Unmarshal([]byte(res.Stdout), &listed); err != nil {
+		return where{}, nil, nil, fmt.Errorf("can't read the buckets of %s: %w", seed, err)
+	}
+	names := map[string]string{}
+	for _, l := range wanted {
+		if _, done := names[l]; done {
+			continue
 		}
-		var listed []struct {
-			Name   string            `json:"name"`
-			Labels map[string]string `json:"labels"`
-		}
-		if err := json.Unmarshal([]byte(res.Stdout), &listed); err != nil {
-			return where{}, nil, nil, fmt.Errorf("can't read the buckets of %s: %w", seed, err)
-		}
-		for _, l := range wanted {
-			if _, done := names[l]; done {
-				continue
+		var found []string
+		for _, b := range listed {
+			if b.Labels["tackler-role"] == l {
+				found = append(found, b.Name)
 			}
-			var found []string
-			for _, b := range listed {
-				if b.Labels["tackler-role"] == l {
-					found = append(found, b.Name)
-				}
-			}
-			if len(found) != 1 {
-				return where{}, nil, nil, fmt.Errorf("the seed project %s has %d buckets labelled tackler-role=%s, want exactly one", seed, len(found), l)
-			}
-			names[l] = found[0]
 		}
+		if len(found) != 1 {
+			return where{}, nil, nil, fmt.Errorf("the seed project %s has %d buckets labelled tackler-role=%s, want exactly one", seed, len(found), l)
+		}
+		names[l] = found[0]
 	}
 	at := where{names[p.Bucket], p.Prefix, p.Accounts}
 	if p.From == nil {

@@ -42,16 +42,12 @@ func stateCalls(res newRun, bucket, prefix string) (calls []fakecli.Call, writes
 	return calls, writes
 }
 
-// stateBucket is the bucket of the place stage s names (its state-place.json; none: the state
-// bucket).
-func stateBucket(n names, s string) string {
-	switch s {
-	case "0-org-setup":
+// stateBucket is the bucket of the place stage s names (its state-place.json).
+func stateBucket(s string) string {
+	if s == "0-org-setup" {
 		return orgState
-	case "2-project-factory":
-		return stageState
 	}
-	return n.bucket
+	return stageState
 }
 
 // stageKey is the full name of the state key of stage s.
@@ -87,7 +83,7 @@ func TestNewOrgRunWritesProjectFactoryStateWithItsEncryption(t *testing.T) {
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
-	calls, writes := stateCalls(res, stateBucket(n, "2-project-factory"), "2-project-factory")
+	calls, writes := stateCalls(res, stateBucket("2-project-factory"), "2-project-factory")
 	if !writes {
 		t.Fatalf("no tofu apply wrote a state with the backend gs://%s/2-project-factory/\nstdout:\n%s\nstderr:\n%s", stageState, res.Stdout, res.Stderr)
 	}
@@ -102,9 +98,9 @@ func TestNewOrgRunWritesWorkloadsStateWithItsEncryption(t *testing.T) {
 	res := runNew(t, newOrg{})
 	exitZero(t, res.Result)
 	n := planNames(t, res)
-	calls, writes := stateCalls(res, stateBucket(n, "2-github"), "2-github")
+	calls, writes := stateCalls(res, stateBucket("2-github"), "2-github")
 	if !writes {
-		t.Fatalf("no tofu apply wrote a state with the backend gs://%s/2-github/\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
+		t.Fatalf("no tofu apply wrote a state with the backend gs://%s/2-github/\nstdout:\n%s\nstderr:\n%s", stageState, res.Stdout, res.Stderr)
 	}
 	key := n.stageKey(newSeed, "2-github")
 	for _, c := range calls {
@@ -132,9 +128,9 @@ func TestNewOrgRunReadsBackEachStartedStateBeforeSettingUp(t *testing.T) {
 	exitZero(t, res.Result)
 	n := planNames(t, res)
 	for _, s := range stages {
-		calls, writes := stateCalls(res, stateBucket(n, s), s)
+		calls, writes := stateCalls(res, stateBucket(s), s)
 		if !writes {
-			t.Errorf("no tofu apply wrote a state with the backend gs://%s/%s/", stateBucket(n, s), s)
+			t.Errorf("no tofu apply wrote a state with the backend gs://%s/%s/", stateBucket(s), s)
 			continue
 		}
 		last := -1
@@ -207,9 +203,9 @@ func TestEachStartedStateGetsOnlyItsOwnStageKey(t *testing.T) {
 		t.Fatalf("no passphrase given to stage 0's apply")
 	}
 	for _, s := range stages {
-		calls, writes := stateCalls(res, stateBucket(n, s), s)
+		calls, writes := stateCalls(res, stateBucket(s), s)
 		if !writes {
-			t.Errorf("no tofu apply wrote a state with the backend gs://%s/%s/", stateBucket(n, s), s)
+			t.Errorf("no tofu apply wrote a state with the backend gs://%s/%s/", stateBucket(s), s)
 			continue
 		}
 		forbidden := map[string]string{"the local state's passphrase": pass}
@@ -261,8 +257,8 @@ func stopStartingWorkloads(t *testing.T) (names, newRun) {
 	exitZero(t, preview.Result)
 	n := planNames(t, preview)
 	stopped := runNew(t, newOrg{home: preview.home, first: []fakecli.Rule{
-		objectNotFound(stateBucket(n, "2-project-factory"), "2-project-factory"),
-		objectNotFound(stateBucket(n, "2-github"), "2-github"),
+		objectNotFound(stateBucket("2-project-factory"), "2-project-factory"),
+		objectNotFound(stateBucket("2-github"), "2-github"),
 		fakecli.Prefix(fakecli.Answer{
 			Stderr: "Error: writing the state: permission denied (creation refused)\n",
 			Exit:   1,
@@ -280,8 +276,8 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	n, stopped := stopStartingWorkloads(t)
 
 	res := runNew(t, newOrg{home: stopped.home, found: fromMain, bucket: alreadyInBucket, first: []fakecli.Rule{
-		objectFound(stateBucket(n, "2-project-factory"), "2-project-factory"),
-		objectNotFound(stateBucket(n, "2-github"), "2-github"),
+		objectFound(stateBucket("2-project-factory"), "2-project-factory"),
+		objectNotFound(stateBucket("2-github"), "2-github"),
 	}})
 	exitZero(t, res.Result)
 	noUnscriptedGcloud(t, res)
@@ -290,10 +286,10 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	// The state of 2-project-factory was looked up, and nothing ran OpenTofu with its backend.
 	lookedUp := false
 	for _, c := range callsOf(res, "gcloud") {
-		lookedUp = lookedUp || hasArg(c, stageObject(stateBucket(n, "2-project-factory"), "2-project-factory"))
+		lookedUp = lookedUp || hasArg(c, stageObject(stateBucket("2-project-factory"), "2-project-factory"))
 	}
 	if !lookedUp {
-		t.Errorf("the run didn't look up %s before deciding to leave it", stageObject(stateBucket(n, "2-project-factory"), "2-project-factory"))
+		t.Errorf("the run didn't look up %s before deciding to leave it", stageObject(stateBucket("2-project-factory"), "2-project-factory"))
 	}
 	for _, c := range callsOf(res, "tofu") {
 		if strings.HasSuffix(c.Dir, "2-project-factory") || hasArg(c, "-backend-config=prefix=2-project-factory") {
@@ -302,9 +298,9 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	}
 
 	// The state of 2-github, missing, is started with its stage's encryption.
-	calls, writes := stateCalls(res, stateBucket(n, "2-github"), "2-github")
+	calls, writes := stateCalls(res, stateBucket("2-github"), "2-github")
 	if !writes {
-		t.Errorf("no tofu apply wrote the missing state with the backend gs://%s/2-github/\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
+		t.Errorf("no tofu apply wrote the missing state with the backend gs://%s/2-github/\nstdout:\n%s\nstderr:\n%s", stageState, res.Stdout, res.Stderr)
 	}
 	for _, c := range calls {
 		planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, "2-github"))
@@ -313,11 +309,21 @@ func TestExistingStageStateIsLeftAsItIs(t *testing.T) {
 	goneLocal(t, res.home)
 }
 
+// Scenario: A stage that names no place stops the run before it changes anything
+func TestAStageThatNamesNoPlaceStopsTheRun(t *testing.T) {
+	const place = "tofu/2-github/state-place.json"
+	res := runNew(t, newOrg{lack: []string{place}})
+	exitNonZero(t, res.Result)
+	mentions(t, res.Result, place)
+	if len(res.Calls) != 0 {
+		t.Errorf("programs were called: %d calls, the first %s", len(res.Calls), res.Calls[0].Line())
+	}
+}
+
 // Scenario: A finished run starts no state
 func TestFinishedRunStartsNoStageState(t *testing.T) {
 	done := runNew(t, newOrg{})
 	exitZero(t, done.Result)
-	n := planNames(t, done)
 	for _, preview := range []bool{true, false} {
 		name := "run"
 		if preview {
@@ -331,7 +337,7 @@ func TestFinishedRunStartsNoStageState(t *testing.T) {
 			for _, c := range callsOf(res, "gcloud") {
 				for _, a := range c.Args {
 					for _, s := range []string{"2-project-factory", "2-github"} {
-						if strings.Contains(a, "gs://"+stateBucket(n, s)+"/"+s+"/") {
+						if strings.Contains(a, "gs://"+stateBucket(s)+"/"+s+"/") {
 							t.Errorf("a gcloud call about the state of %s, after a run that finished: %s", s, c.Line())
 						}
 					}
@@ -345,18 +351,16 @@ func TestFinishedRunStartsNoStageState(t *testing.T) {
 
 // Scenario: A state that can't be looked up is not created
 func TestStageStateThatCantBeLookedUpIsNotCreated(t *testing.T) {
-	// A preview draws the names (the run after it keeps them), so the lookup of 2-project-factory's
-	// state can be answered by object: it fails with an error other than "not found". The
+	// The lookup of 2-project-factory's state fails with an error other than "not found". The
 	// state of 2-github is not in the bucket (the fixture's default).
 	preview := runNew(t, newOrg{preview: true})
 	exitZero(t, preview.Result)
-	n := planNames(t, preview)
 	const cause = "does not have storage.objects.get access"
 	res := runNew(t, newOrg{home: preview.home, first: []fakecli.Rule{
 		fakecli.Prefix(fakecli.Answer{
 			Stderr: "ERROR: (gcloud.storage.objects.describe) HTTPError 403: operator@example.com " + cause + " to the Google Cloud Storage object.\n",
 			Exit:   1,
-		}, "gcloud", "storage", "objects", "describe", stageObject(stateBucket(n, "2-project-factory"), "2-project-factory")),
+		}, "gcloud", "storage", "objects", "describe", stageObject(stateBucket("2-project-factory"), "2-project-factory")),
 	}})
 	exitNonZero(t, res.Result)
 	mentions(t, res.Result, "2-project-factory", cause)
@@ -366,10 +370,10 @@ func TestStageStateThatCantBeLookedUpIsNotCreated(t *testing.T) {
 	// The lookup was made, and nothing ran OpenTofu with the backend of 2-project-factory.
 	lookedUp := false
 	for _, c := range callsOf(res, "gcloud") {
-		lookedUp = lookedUp || hasArg(c, stageObject(stateBucket(n, "2-project-factory"), "2-project-factory"))
+		lookedUp = lookedUp || hasArg(c, stageObject(stateBucket("2-project-factory"), "2-project-factory"))
 	}
 	if !lookedUp {
-		t.Errorf("the run didn't look up %s", stageObject(stateBucket(n, "2-project-factory"), "2-project-factory"))
+		t.Errorf("the run didn't look up %s", stageObject(stateBucket("2-project-factory"), "2-project-factory"))
 	}
 	for _, c := range callsOf(res, "tofu") {
 		if strings.HasSuffix(c.Dir, "2-project-factory") || hasArg(c, "-backend-config=prefix=2-project-factory") {
@@ -390,23 +394,23 @@ func TestFailedStageStateCreationIsPickedUp(t *testing.T) {
 
 	// The run made again finds what the first one left: the state of 2-project-factory if it started it
 	// before it stopped, never that of 2-github, whose creation failed.
-	_, factoryStarted := stateCalls(stopped, stateBucket(n, "2-project-factory"), "2-project-factory")
-	factory := objectNotFound(stateBucket(n, "2-project-factory"), "2-project-factory")
+	_, factoryStarted := stateCalls(stopped, stateBucket("2-project-factory"), "2-project-factory")
+	factory := objectNotFound(stateBucket("2-project-factory"), "2-project-factory")
 	if factoryStarted {
-		factory = objectFound(stateBucket(n, "2-project-factory"), "2-project-factory")
+		factory = objectFound(stateBucket("2-project-factory"), "2-project-factory")
 	}
 	res := runNew(t, newOrg{home: stopped.home, found: fromMain, bucket: alreadyInBucket, first: []fakecli.Rule{
 		factory,
-		objectNotFound(stateBucket(n, "2-github"), "2-github"),
+		objectNotFound(stateBucket("2-github"), "2-github"),
 	}})
 	exitZero(t, res.Result)
 	noUnscriptedGcloud(t, res)
 	onlyReads(t, res)
 
 	// The state of 2-github is started with its stage's encryption.
-	calls, writes := stateCalls(res, stateBucket(n, "2-github"), "2-github")
+	calls, writes := stateCalls(res, stateBucket("2-github"), "2-github")
 	if !writes {
-		t.Errorf("the run made again didn't start the state of 2-github (no tofu apply with the backend gs://%s/2-github/)\nstdout:\n%s\nstderr:\n%s", n.bucket, res.Stdout, res.Stderr)
+		t.Errorf("the run made again didn't start the state of 2-github (no tofu apply with the backend gs://%s/2-github/)\nstdout:\n%s\nstderr:\n%s", stageState, res.Stdout, res.Stderr)
 	}
 	for _, c := range calls {
 		planEncryption(t, c, encryptionOf(t, c), n.stageKey(newSeed, "2-github"))
@@ -419,7 +423,7 @@ func TestFailedStageStateCreationIsPickedUp(t *testing.T) {
 				t.Errorf("a tofu call for the state of 2-project-factory, which the first run started: %s", c.Line())
 			}
 		}
-	} else if _, w := stateCalls(res, stateBucket(n, "2-project-factory"), "2-project-factory"); !w {
+	} else if _, w := stateCalls(res, stateBucket("2-project-factory"), "2-project-factory"); !w {
 		t.Errorf("the state of 2-project-factory was started by neither run")
 	}
 	wantVariables(t, res.Result, newSeed, n)
@@ -458,7 +462,7 @@ func TestNewOrgPreviewNamesStatesARunWouldStart(t *testing.T) {
 	out := output(res.Result)
 	places := map[string]string{
 		"2-project-factory": "2-project-factory/ in the bucket labelled tackler-role=iac-stage-state",
-		"2-github":          "gs://" + n.bucket + "/2-github/",
+		"2-github":          "2-github/ in the bucket labelled tackler-role=iac-stage-state",
 	}
 	for _, s := range stages {
 		named := false
@@ -496,26 +500,26 @@ func TestNewOrgPreviewNamesStatesARunWouldStart(t *testing.T) {
 func TestPickedUpPreviewNamesOnlyMissingStates(t *testing.T) {
 	// A first run stops while starting the state of 2-github: stage 0's state is in the
 	// bucket, the state of 2-project-factory exists and that of 2-github doesn't.
-	n, stopped := stopStartingWorkloads(t)
+	_, stopped := stopStartingWorkloads(t)
 
 	res := runNew(t, newOrg{home: stopped.home, preview: true, found: fromMain, bucket: alreadyInBucket, first: []fakecli.Rule{
-		objectFound(stateBucket(n, "2-project-factory"), "2-project-factory"),
-		objectNotFound(stateBucket(n, "2-github"), "2-github"),
+		objectFound(stateBucket("2-project-factory"), "2-project-factory"),
+		objectNotFound(stateBucket("2-github"), "2-github"),
 	}})
 	exitZero(t, res.Result)
 	out := output(res.Result)
 
 	// It names the state of 2-github, with its stage's key, as one a run would start.
-	block := stageBlock(out, stateBucket(n, "2-github"), "2-github")
+	block := stageBlock(out, stateBucket("2-github"), "2-github")
 	if block == "" {
-		t.Errorf("the preview doesn't name the missing state gs://%s/2-github/ a run would start:\n%s", n.bucket, out)
+		t.Errorf("the preview doesn't name the missing state gs://%s/2-github/ a run would start:\n%s", stageState, out)
 	} else if !strings.Contains(block, "tackler-role=state-2-github") {
-		t.Errorf("the preview names gs://%s/2-github/ without the key labelled tackler-role=state-2-github:\n%s", n.bucket, block)
+		t.Errorf("the preview names gs://%s/2-github/ without the key labelled tackler-role=state-2-github:\n%s", stageState, block)
 	}
 
 	// It doesn't name the state of 2-project-factory, which exists, as one to start: no line about it
 	// carries its stage's key.
-	if block := stageBlock(out, stateBucket(n, "2-project-factory"), "2-project-factory"); strings.Contains(block, "tackler-role=state-2-project-factory") {
+	if block := stageBlock(out, stateBucket("2-project-factory"), "2-project-factory"); strings.Contains(block, "tackler-role=state-2-project-factory") {
 		t.Errorf("the preview names gs://%s/2-project-factory/, which exists, as a state a run would start:\n%s", stageState, block)
 	}
 

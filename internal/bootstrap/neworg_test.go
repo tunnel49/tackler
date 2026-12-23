@@ -54,6 +54,7 @@ func newUnitRun(t *testing.T) *unitRun {
 		"tofu/0-org-setup/.terraform.lock.hcl":    "lock\n",
 		"tofu/0-org-setup/state-place.json":       `{"bucket": "iac-org-state", "prefix": "0-org-setup", "accounts": "iac-org"}`,
 		"tofu/2-project-factory/state-place.json": `{"bucket": "iac-stage-state", "prefix": "2-project-factory", "accounts": "iac-pf"}`,
+		"tofu/2-github/state-place.json":          `{"bucket": "iac-stage-state", "prefix": "2-github", "accounts": "iac-github"}`,
 		"config/gcp/org-setup/cicd.yaml":          "approver_github_id: 1\n",
 	}
 	for name, content := range files {
@@ -87,10 +88,10 @@ func (u *unitRun) reads(t *testing.T, inBucket bool) {
 	)
 }
 
-// stagesMissing answers that the states of the later stages are not in bucket; added
+// stagesMissing answers that the states of the later stages are missing; added
 // before reads, it wins over their answer for stage 0's object.
-func (u *unitRun) stagesMissing(t *testing.T, bucket string) {
-	for _, object := range []string{"gs://" + uStageState + "/2-project-factory/default.tfstate", "gs://" + bucket + "/2-github/default.tfstate"} {
+func (u *unitRun) stagesMissing(t *testing.T) {
+	for _, object := range []string{"gs://" + uStageState + "/2-project-factory/default.tfstate", "gs://" + uStageState + "/2-github/default.tfstate"} {
 		u.fake.Answer(t, fakecli.Prefix(fakecli.Answer{Stderr: "ERROR: " + object + " not found: 404.\n", Exit: 1},
 			"gcloud", "storage", "objects", "describe", object))
 	}
@@ -102,15 +103,12 @@ func listed(label string) string {
 }
 
 // startCalls are the calls that look up and start the later stages' states.
-func startCalls(bucket string) []string {
-	var out []string
-	for _, p := range [][2]string{{uStageState, "2-project-factory"}, {bucket, "2-github"}} {
-		if p[0] == uStageState {
-			out = append(out, listed("iac-stage-state"))
-		}
+func startCalls() []string {
+	out := []string{listed("iac-stage-state")}
+	for _, st := range []string{"2-project-factory", "2-github"} {
 		out = append(out,
-			"gcloud storage objects describe gs://"+p[0]+"/"+p[1]+"/default.tfstate --format=json",
-			"tofu init -input=false -no-color -backend-config=bucket="+p[0]+" -backend-config=prefix="+p[1],
+			"gcloud storage objects describe gs://"+uStageState+"/"+st+"/default.tfstate --format=json",
+			"tofu init -input=false -no-color -backend-config=bucket="+uStageState+" -backend-config=prefix="+st,
 			"tofu apply -input=false -no-color -auto-approve",
 			"tofu state list")
 	}
@@ -155,12 +153,10 @@ func TestNewOrgRunCalls(t *testing.T) {
 	u := newUnitRun(t)
 	// The names drawn ahead (as a preview does), so the stages' objects can be answered.
 	os.MkdirAll(u.work(), 0o700)
-	n, err := bootstrap.NamesIn(u.work(), rand.Reader, uProject)
-	if err != nil {
+	if _, err := bootstrap.NamesIn(u.work(), rand.Reader, uProject); err != nil {
 		t.Fatal(err)
 	}
-	bucket := n.Bucket
-	u.stagesMissing(t, bucket)
+	u.stagesMissing(t)
 	u.reads(t, true)
 	u.fake.Answer(t,
 		fakecli.Prefix(fakecli.Answer{Files: map[string]string{"../../../terraform.tfstate": "{}"}}, "tofu", "apply").In("code/tofu/0-org-setup"),
@@ -179,7 +175,7 @@ func TestNewOrgRunCalls(t *testing.T) {
 		"gcloud storage objects describe gs://"+uOrgState+"/0-org-setup/default.tfstate --format=json",
 	)
 	// The states of 2-project-factory and 2-github (change bootstrap-starts-stage-states).
-	want = append(want, startCalls(bucket)...)
+	want = append(want, startCalls()...)
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -287,13 +283,7 @@ func TestNewOrgPickUpWithStateInBucketCalls(t *testing.T) {
 
 	u2 := *u
 	u2.fake = fakecli.InProcess(t)
-	var bucket string
-	for _, c := range u.fake.Calls(t) {
-		if c.Is("tofu", "plan") {
-			bucket, _ = c.Getenv("TF_VAR_state_bucket")
-		}
-	}
-	u2.stagesMissing(t, bucket)
+	u2.stagesMissing(t)
 	u2.reads(t, true)
 	u2.fake.Answer(t, fakecli.Prefix(fakecli.Answer{}, "tofu"))
 	code, out, errb := u2.run(t, false)
@@ -307,7 +297,7 @@ func TestNewOrgPickUpWithStateInBucketCalls(t *testing.T) {
 		"tofu state list",
 		object,
 	)
-	want = append(want, startCalls(bucket)...)
+	want = append(want, startCalls()...)
 	if got := u2.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
@@ -321,8 +311,7 @@ func TestNewOrgPreviewWithStateInBucketPlansNothing(t *testing.T) {
 	u.reads(t, true)
 	work := u.work()
 	os.MkdirAll(work, 0o700)
-	n, err := bootstrap.NamesIn(work, rand.Reader, uProject)
-	if err != nil {
+	if _, err := bootstrap.NamesIn(work, rand.Reader, uProject); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(work, "terraform.tfstate"), []byte("{}"), 0o600)
@@ -336,7 +325,7 @@ func TestNewOrgPreviewWithStateInBucketPlansNothing(t *testing.T) {
 	// It looks up the other stages' states, to name only the missing ones.
 	want = append(want, listed("iac-stage-state"),
 		"gcloud storage objects describe gs://"+uStageState+"/2-project-factory/default.tfstate --format=json",
-		"gcloud storage objects describe gs://"+n.Bucket+"/2-github/default.tfstate --format=json")
+		"gcloud storage objects describe gs://"+uStageState+"/2-github/default.tfstate --format=json")
 	if got := u.lines(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
