@@ -40,9 +40,9 @@ run "the_sandboxs_key_for_looms_main_environments_only" {
     error_message = "the sandbox's key isn't granted exactly encrypt/decrypt to tunnel49/loom's environments prepare, act and finalize"
   }
   assert {
-    condition = [for p in flatten([for u in module.unit : values(u.providers)]) : p.attribute_condition] == [
-      "assertion.repository == 'tunnel49/loom' && assertion.repository_id == '1489577150' && assertion.repository_owner_id == '4225280' && assertion.ref == 'refs/heads/main'",
-    ]
-    error_message = "the one provider doesn't admit exactly tunnel49/loom (IDs 1489577150, 4225280) on refs/heads/main"
+    condition = [for p in flatten([for u in module.unit : values(u.providers)]) : startswith(p.attribute_condition,
+      "assertion.repository == 'tunnel49/loom' && assertion.repository_id == '1489577150' && assertion.repository_owner_id == '4225280' && assertion.ref == 'refs/heads/main' && "
+    )] == [true]
+    error_message = "the one provider doesn't admit only tunnel49/loom (IDs 1489577150, 4225280) on refs/heads/main"
   }
 }

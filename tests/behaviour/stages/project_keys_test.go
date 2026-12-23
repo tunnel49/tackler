@@ -71,3 +71,15 @@ func TestTheSandboxsKeyForLoomsMainEnvironmentsOnly(t *testing.T) {
 		file:  "loom-sandbox-key.tftest.hcl",
 	})
 }
+
+// Requirement: The sandbox's jobs sign in only from a flow's run or a push
+
+// Scenario: The sandbox's jobs, by who started the run
+func TestTheSandboxsJobsByWhoStartedTheRun(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The sandbox's jobs, by who started the run",
+		stage: "2-project-factory",
+		file:  "loom-sandbox-starts.tftest.hcl",
+	})
+}

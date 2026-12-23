@@ -279,7 +279,11 @@ identities hold none of this any more, nor the read of `outputs/` (change
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
   written and FAST's GitHub mapping merged with its `attribute_mapping` (Loom's maps
-  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). A key
+  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). Loom's condition also
+  keeps every step of its factory in a Temporal flow: the sandbox's environments (`prepare`, `act`,
+  `finalize`) get in only from the first attempt of a run that a workflow started with its own token, as
+  `build.yaml` does, or from a push to `main`, which runs only the step `trial`. A step that a person or a
+  session starts fails in its first job. It doesn't stop a workflow of loom's made to start the sandbox. A key
   member `$github_environment:<pool>/<owner>/<repo>:<environment>` is the pool's principal set
   for that environment (`principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/attribute.repo_env/<owner>/<repo>:<environment>`):
   direct workload identity federation, no service account in between. The read-write identity
