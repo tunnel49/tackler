@@ -40,8 +40,8 @@ version 6.13.0 against a small stand-in for GitHub: import, plan, apply, plan ag
 
 **3. Trial, the same night.** Version 6.13.0 with OpenTofu 1.13.11, against a stand-in that hides from
 each token what GitHub's documentation says it hides. Read-only token for the plan, write token for
-the apply, both made by Tackler's own code (`internal/apptoken`). Tackler's provider was run in the
-same situations.
+the apply; in one run both were made by Tackler's own code (`internal/apptoken`). Tackler's provider was
+run in the same situations.
 
 | | Official provider | Tackler's provider |
 |---|---|---|
