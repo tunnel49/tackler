@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/go-github/v93/github"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -137,48 +138,24 @@ func (r *rulesetResource) ImportState(ctx context.Context, req resource.ImportSt
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("repository"), repository)...)
 }
 
-// ruleset is a ruleset as GitHub's API spells it, reduced to what the resource reads and
-// writes. go-github's own type drops the types of rules it doesn't know.
+// ruleset is a ruleset as GitHub's API answers it, reduced to what the resource reads.
+// go-github's own type leaves out rules of types it doesn't know, which must be seen.
 type ruleset struct {
-	Name        string            `json:"name"`
-	Target      string            `json:"target,omitempty"` // read only
-	Enforcement string            `json:"enforcement"`
-	Conditions  rulesetConditions `json:"conditions"`
-	Rules       []rulesetRule     `json:"rules"`
-}
-
-type rulesetConditions struct {
-	RefName struct {
-		Include []string `json:"include"`
-		Exclude []string `json:"exclude"`
-	} `json:"ref_name"`
-}
-
-// rulesetRule is one rule; only the required checks' parameters are kept.
-type rulesetRule struct {
-	Type       string            `json:"type"`
-	Parameters *checksParameters `json:"parameters,omitempty"`
-}
-
-// checksRule is the type of the rule that holds the required checks.
-const checksRule = "required_status_checks"
-
-// checksParameters are that rule's parameters. Strict (the branch must be up to date) is always
-// written false (design.md of repository-rulesets, Decision 3).
-type checksParameters struct {
-	Strict bool            `json:"strict_required_status_checks_policy"`
-	Checks []requiredCheck `json:"required_status_checks"`
-}
-
-// requiredCheck is a check and the App that must report it, nil for any.
-type requiredCheck struct {
-	Context       string `json:"context"`
-	IntegrationID *int64 `json:"integration_id,omitempty"`
-}
-
-// rulesetPath is the API path of repository's ruleset number.
-func (r *rulesetResource) rulesetPath(repository string, number int64) string {
-	return "repos/" + r.c.owner + "/" + repository + "/rulesets/" + strconv.FormatInt(number, 10)
+	Name        string `json:"name"`
+	Target      string `json:"target"`
+	Enforcement string `json:"enforcement"`
+	Conditions  struct {
+		RefName struct {
+			Include []string `json:"include"`
+			Exclude []string `json:"exclude"`
+		} `json:"ref_name"`
+	} `json:"conditions"`
+	Rules []struct {
+		Type       string `json:"type"`
+		Parameters struct {
+			Checks []github.RuleStatusCheck `json:"required_status_checks"`
+		} `json:"parameters"`
+	} `json:"rules"`
 }
 
 // lookup gets repository's ruleset number: nil when it doesn't exist, and a problem when GitHub
@@ -186,7 +163,7 @@ func (r *rulesetResource) rulesetPath(repository string, number int64) string {
 // the token can't see never empties the state.
 func (r *rulesetResource) lookup(ctx context.Context, repository string, number int64) (*ruleset, string) {
 	full := r.c.owner + "/" + repository
-	req, err := r.c.gh.NewRequest(ctx, http.MethodGet, r.rulesetPath(repository, number), nil)
+	req, err := r.c.gh.NewRequest(ctx, http.MethodGet, "repos/"+full+"/rulesets/"+strconv.FormatInt(number, 10), nil)
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -238,14 +215,11 @@ func (r *rulesetResource) Read(ctx context.Context, req resource.ReadRequest, re
 func (m *rulesetModel) take(ctx context.Context, got *ruleset) diag.Diagnostics {
 	rules, checks := []string{}, map[string]*int64{}
 	for _, rule := range got.Rules {
-		if rule.Type != checksRule {
+		if rule.Type != "required_status_checks" {
 			rules = append(rules, rule.Type)
-			continue
 		}
-		if rule.Parameters != nil {
-			for _, c := range rule.Parameters.Checks {
-				checks[c.Context] = c.IntegrationID
-			}
+		for _, c := range rule.Parameters.Checks {
+			checks[c.Context] = c.IntegrationID
 		}
 	}
 	m.Name, m.Enforcement = types.StringValue(got.Name), types.StringValue(got.Enforcement)
@@ -263,49 +237,58 @@ func (m *rulesetModel) take(ctx context.Context, got *ruleset) diag.Diagnostics 
 	return append(diags, d...)
 }
 
-// body is the ruleset m describes, as GitHub takes it.
-func (m rulesetModel) body(ctx context.Context) (ruleset, diag.Diagnostics) {
-	b := ruleset{Name: m.Name.ValueString(), Enforcement: m.Enforcement.ValueString(), Rules: []rulesetRule{}}
-	var rules []string
+// body is the ruleset m describes, as GitHub takes it. Its bypass list and its target are left
+// out, so GitHub keeps them.
+func (m rulesetModel) body(ctx context.Context, owner string) (github.RepositoryRuleset, diag.Diagnostics) {
+	var refs github.RepositoryRulesetRefConditionParameters
+	var names []string
 	var checks map[string]*int64
-	diags := m.Include.ElementsAs(ctx, &b.Conditions.RefName.Include, false)
-	diags.Append(m.Exclude.ElementsAs(ctx, &b.Conditions.RefName.Exclude, false)...)
-	diags.Append(m.Rules.ElementsAs(ctx, &rules, false)...)
+	diags := m.Include.ElementsAs(ctx, &refs.Include, false)
+	diags.Append(m.Exclude.ElementsAs(ctx, &refs.Exclude, false)...)
+	diags.Append(m.Rules.ElementsAs(ctx, &names, false)...)
 	diags.Append(m.RequiredChecks.ElementsAs(ctx, &checks, false)...)
-	for _, rule := range rules {
-		b.Rules = append(b.Rules, rulesetRule{Type: rule})
+	var rules github.RepositoryRulesetRules
+	if slices.Contains(names, "deletion") {
+		rules.Deletion = &github.EmptyRuleParameters{}
+	}
+	if slices.Contains(names, "update") {
+		rules.Update = &github.UpdateRuleParameters{}
 	}
 	if len(checks) > 0 {
-		p := &checksParameters{}
+		// Strict (the branch must be up to date) is always written off (design.md of
+		// repository-rulesets, Decision 3).
+		rules.RequiredStatusChecks = &github.RequiredStatusChecksRuleParameters{}
 		for _, name := range slices.Sorted(maps.Keys(checks)) {
-			p.Checks = append(p.Checks, requiredCheck{Context: name, IntegrationID: checks[name]})
+			rules.RequiredStatusChecks.RequiredStatusChecks = append(rules.RequiredStatusChecks.RequiredStatusChecks,
+				&github.RuleStatusCheck{Context: name, IntegrationID: checks[name]})
 		}
-		b.Rules = append(b.Rules, rulesetRule{Type: checksRule, Parameters: p})
 	}
-	return b, diags
+	return github.RepositoryRuleset{
+		Name:        m.Name.ValueString(),
+		Source:      owner + "/" + m.Repository.ValueString(),
+		Enforcement: github.RulesetEnforcement(m.Enforcement.ValueString()),
+		Conditions:  &github.RepositoryRulesetConditions{RefName: &refs},
+		Rules:       &rules,
+	}, diags
 }
 
 // Update sets the ruleset to what is configured, with GitHub's one call for it, which holds all
-// its rules. What the body leaves out, its bypass list and its target, GitHub keeps.
+// its rules.
 func (r *rulesetResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var m rulesetModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body, diags := m.body(ctx)
+	body, diags := m.body(ctx, r.c.owner)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	repository := m.Repository.ValueString()
 	_, number, _ := rulesetNumber(m.ID.ValueString())
-	put, err := r.c.gh.NewRequest(ctx, http.MethodPut, r.rulesetPath(repository, number), body)
-	if err == nil {
-		_, err = r.c.gh.Do(put, nil)
-	}
-	if err != nil {
-		resp.Diagnostics.AddError("Updating ruleset", describe("change the ruleset "+body.Name+" of "+r.c.owner+"/"+repository, err))
+	if _, _, err := r.c.gh.Repositories.UpdateRuleset(ctx, r.c.owner, repository, number, body); err != nil {
+		resp.Diagnostics.AddError("Updating ruleset", describe("change the ruleset "+m.Name.ValueString()+" of "+r.c.owner+"/"+repository, err))
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
