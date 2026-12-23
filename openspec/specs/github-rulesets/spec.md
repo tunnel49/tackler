@@ -8,21 +8,23 @@ and how the live ones, made by loom's repo-setup, are taken over.
 
 ## Requirements
 
-### Requirement: Stage 2 manages the configured rulesets
+### Requirement: Stage 2 manages the rulesets in its configuration
 For each ruleset that `config/github/rulesets.yaml` lists under a repository, the `repos` module of
 stage 2 SHALL plan exactly one `github_repository_ruleset` of that repository, active, with the
-listed name, branches and required checks and no other rule, and no other ruleset.
+listed name, branches, rules and required checks and nothing else, and no other ruleset.
 
-#### Scenario: Only loom-e2e's ruleset is configured
+#### Scenario: The repositories' rulesets are configured
 - **WHEN** stage 2 is planned with `github-repo-settings`' test inputs, a stand-in GitHub provider and the repository's `config/github/rulesets.yaml`
-- **THEN** exactly one ruleset is planned: `loom-main` of `loom-e2e`, for the default branch
-- **AND** it requires the checks `ci` and `pr-title / pr-title`, each from the App `15368`, and no `audit`, and holds no other rule
+- **THEN** exactly these rulesets are planned: `loom-main` of `loom-e2e`, `loom` and `temple`, for the default branch, and `backup` of `loom` and `temple`, for `refs/heads/backup/*`
+- **AND** each `loom-main` holds no rule but its required checks: `ci` from the App `15368` for all three; `pr-title / pr-title` for `loom-e2e` and `temple` and `pr-title` for `loom`, from the same App; and `audit` from the App `6158538` for `loom` and `temple` only
+- **AND** each `backup` holds the rules `deletion` and `update` and no required check
 
-### Requirement: The live rulesets are taken over
+### Requirement: Live rulesets are imported and set to their configuration
 Stage 2 SHALL hold an `import` block and a description (spec `stage-import`) for each live ruleset
 it takes over, with which one Apply takes it into the state and sets it to its configuration.
 
-#### Scenario: loom-e2e's ruleset is imported and left with its required checks
-- **WHEN** stage 2's `repos` module is applied with Tackler's provider and the repository's `import` blocks against a fake GitHub API whose `tunnel49/loom-e2e` holds the ruleset `loom-main` as described, with its bypass list
-- **THEN** the plan imports the ruleset, reading exactly the described attributes, agrees with the plan sealed from the description, and removes the rules `deletion`, `non_fast_forward`, `pull_request` and `required_linear_history` only
-- **AND** the live ruleset then holds only the required checks `ci` and `pr-title / pr-title`, with its bypass list unchanged
+#### Scenario: The live rulesets are imported and left with their configuration
+- **WHEN** stage 2's `repos` module is applied with Tackler's provider and the repository's `import` blocks against a fake GitHub API that holds the configured rulesets of `loom-e2e`, `loom` and `temple` as described, each with its bypass list
+- **THEN** the plan imports each of them, reading exactly the described attributes, and agrees with the plan sealed from the descriptions
+- **AND** it removes the rules `deletion`, `non_fast_forward`, `pull_request` and `required_linear_history` from each `loom-main`, and changes nothing else in any of them
+- **AND** each live ruleset then holds only what is configured, with its bypass list unchanged
