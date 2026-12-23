@@ -66,6 +66,14 @@ func liveRulesets() []liveRuleset {
 	return live
 }
 
+// configuredChecks are the required checks the configuration leaves r: all it had but audit, which
+// no repository requires (tackler#381).
+func configuredChecks(r githubapi.Ruleset) map[string]int64 {
+	checks := maps.Clone(r.Checks)
+	delete(checks, "audit")
+	return checks
+}
+
 // Scenario: The live rulesets are imported and left with their configuration
 // (As "The Weave project is imported without a write", with the repository's own maintenance.tf.)
 func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
@@ -111,9 +119,16 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 			t.Errorf("the plan proposes %v for %s, importing %s, want an import with %v", c.Actions, live.address, c.Importing, actions)
 		}
 		for name, after := range c.After {
-			if name != "rules" && !reflect.DeepEqual(c.Before[name], after) {
-				t.Errorf("the plan changes %s of %s from %v to %v, want only rules changed", name, live.address, c.Before[name], after)
+			if name != "rules" && name != "required_checks" && !reflect.DeepEqual(c.Before[name], after) {
+				t.Errorf("the plan changes %s of %s from %v to %v, want only rules and required_checks changed", name, live.address, c.Before[name], after)
 			}
+		}
+		checks := map[string]any{}
+		for name, app := range configuredChecks(live.ruleset) {
+			checks[name] = float64(app)
+		}
+		if got, _ := c.After["required_checks"].(map[string]any); !maps.Equal(got, checks) {
+			t.Errorf("the plan leaves %s the required checks %v, want %v", live.address, got, checks)
 		}
 		if got := c.After["rules"]; !reflect.DeepEqual(got, rules) {
 			t.Errorf("the plan leaves %s the rules %v, want %v", live.address, got, rules)
@@ -130,6 +145,7 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
 	for _, live := range liveRulesets() {
 		want := live.ruleset
+		want.Checks = configuredChecks(want)
 		if want.Name == "loom-main" {
 			want.Rules = nil
 		}

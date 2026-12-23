@@ -17,7 +17,7 @@ and no other ruleset.
 #### Scenario: The repositories' rulesets are configured
 - **WHEN** stage 2 is planned with `github-repo-settings`' test inputs, a stand-in GitHub provider and the repository's `config/github/rulesets.yaml`
 - **THEN** exactly these rulesets are planned: `main` of `tackler` and `loom-main` of `loom-e2e`, `loom` and `temple`, for the default branch, and `backup` of `loom` and `temple`, for `refs/heads/backup/*`
-- **AND** each of those for a default branch holds no rule but its required checks: `ci` from the App `15368` for all four; `plan` for `tackler` only; `pr-title / pr-title` for `tackler`, `loom-e2e` and `temple` and `pr-title` for `loom`, from the same App; and `audit` from the App `6158538` for `loom` and `temple` only
+- **AND** each of those for a default branch holds no rule but its required checks: `ci` from the App `15368` for all four; `plan` for `tackler` only; and `pr-title / pr-title` for `tackler`, `loom-e2e` and `temple` and `pr-title` for `loom`, from the same App
 - **AND** only `tackler`'s requires an up-to-date branch
 - **AND** each `backup` holds the rules `deletion` and `update` and no required check
 
@@ -28,5 +28,5 @@ it takes over, with which one Apply takes it into the state and sets it to its c
 #### Scenario: The live rulesets are imported and left with their configuration
 - **WHEN** stage 2's `repos` module is applied with Tackler's provider and the repository's `import` blocks against a fake GitHub API that holds the configured rulesets of `loom-e2e`, `loom` and `temple` as described, each with its bypass list
 - **THEN** the plan imports each of them, reading exactly the described attributes, and agrees with the plan sealed from the descriptions
-- **AND** it removes the rules `deletion`, `non_fast_forward`, `pull_request` and `required_linear_history` from each `loom-main`, and changes nothing else in any of them
+- **AND** it removes the rules `deletion`, `non_fast_forward`, `pull_request` and `required_linear_history` from each `loom-main` and the required check `audit` from `loom`'s and `temple`'s, and changes nothing else in any of them
 - **AND** each live ruleset then holds only what is configured, with its bypass list unchanged
