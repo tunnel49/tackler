@@ -1,4 +1,4 @@
-# ci — every PR and push to spec-first: Go tests (unit and behaviour), the OpenSpec specs and
+# ci — every PR and push to main: Go tests (unit and behaviour), the OpenSpec specs and
 # changes, workflow lint. No secrets and no token beyond contents read.
 # Two tracks (spec state-maintenance): a pull request that only adds blocks to maintenance.tf
 # files under tofu/ takes the maintenance track, which checks those blocks and skips the heavy
@@ -9,7 +9,7 @@ name: "Check · Lint and test"
 on:
   pull_request:
   push:
-    branches: [spec-first]
+    branches: [main]
 
 permissions:
   contents: read
@@ -90,7 +90,7 @@ jobs:
           done
           stamp "$(git rev-parse 'HEAD^{tree}')" .
 
-      # go vet and go test fail when ./... matches nothing, so skip them until there is Go code.
+      # go vet and go test fail when there is nothing to test, so a green ci means tests ran.
       # go test runs with a fixed environment (env -i): a cached result is also keyed by the
       # variables the test read, and harnesses read all of them (internal/testsupport/cachekey),
       # which would include each run's GITHUB_* and RUNNER_*.
@@ -98,18 +98,15 @@ jobs:
         if: steps.track.outputs.track != 'maintenance'
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt"; exit 1; }
-          mapfile -t pkgs < <(go list ./... | grep -v "/tests/" || true)
-          if [ "${#pkgs[@]}" -eq 0 ]; then echo "no Go packages yet"; exit 0; fi
           go vet ./...
+          mapfile -t pkgs < <(go list ./... | grep -v "/tests/")
           env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test -cover "${pkgs[@]}"
 
       # The commands' entry points in-process with the fakes, and the stages and the provider
-      # under real OpenTofu against a fake GitHub API: OpenTofu is installed above. Skipped
-      # until tests/ exists.
+      # under real OpenTofu against a fake GitHub API: OpenTofu is installed above.
       - name: Behaviour tests (tests/behaviour)
         if: steps.track.outputs.track != 'maintenance'
         run: |
-          if [ ! -d tests ]; then echo "no behaviour tests yet"; exit 0; fi
           env -i HOME="$HOME" PATH="$PATH" GOROOT="$GOROOT" GOTOOLCHAIN="$GOTOOLCHAIN" CI=true go test ./tests/...
 
       - name: actionlint
