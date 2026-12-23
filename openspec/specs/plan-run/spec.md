@@ -538,3 +538,11 @@ SHALL say to merge the branch before starting Apply and what to do when Apply re
 - **WHEN** a valid run is made with `GITHUB_REF=refs/heads/feature` and stage `2-project-factory` has changes
 - **THEN** the section that starts with `## Stage to apply: 2-project-factory` holds the plan ID as on main, and after an empty line the next line is `To apply it, merge this branch first, then [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.`
 - **AND** it holds the line `The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, use the plan ID of main's own Setup · Plan run.`
+
+### Requirement: A branch's Plan run is titled with the branch
+A run of `.github/workflows/plan.yaml` on another branch than `main` SHALL be titled with the
+branch's name. A run on `main` SHALL keep the title GitHub gives it.
+
+#### Scenario: The title of a branch's run
+- **WHEN** `.github/workflows/plan.yaml` is read as text
+- **THEN** its `run-name:` is the ref's name on another ref than `refs/heads/main`, and empty, which gives GitHub's own title, on `refs/heads/main`

@@ -487,3 +487,15 @@ func TestTheWorkflowKeepsTheStepsIssue(t *testing.T) {
 		t.Errorf("%d lines contain github.token, want only the manual-issue step's", n)
 	}
 }
+
+// Scenario: The title of a branch's run
+func TestTheTitleOfABranchsRun(t *testing.T) {
+	_, lines := read(t, planWorkflow)
+	i := topLevel(lines, "run-name")
+	if i < 0 {
+		t.Fatal("no run-name: GitHub titles a branch's run with its last commit")
+	}
+	if want := "${{ github.ref != 'refs/heads/main' && github.ref_name || '' }}"; lines[i].value != want {
+		t.Errorf("line %d: run-name is %q, want %q", lines[i].n, lines[i].value, want)
+	}
+}

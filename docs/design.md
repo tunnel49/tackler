@@ -557,7 +557,8 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
   `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
   `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
-  doesn't name. Plan restores no GitHub Actions cache: an earlier push to the branch could have
+  doesn't name. The run is titled with the branch's name (`run-name`), since the last commit is often
+  a merge of `main`. Plan restores no GitHub Actions cache: an earlier push to the branch could have
   filled it, and Apply runs the provider binaries of the seal.
 - **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
   as the artifact `plan`, retention seven days, in one step with no `if:` and
