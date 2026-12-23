@@ -21,6 +21,7 @@ type Ruleset struct {
 	Exclude     []string
 	Rules       []string         // rule types, such as deletion or pull_request, without required_status_checks
 	Checks      map[string]int64 // required checks: the check's name to its App's ID, 0 for any App
+	UpToDate    bool             // the checks count only on a branch that is up to date (strict)
 	BypassRoles []int64          // repository roles on the bypass list, never shown in an answer
 }
 
@@ -191,7 +192,7 @@ func (rs *Ruleset) take(body rulesetBody) string {
 	if body.Rules == nil {
 		return ""
 	}
-	rs.Rules, rs.Checks = nil, nil
+	rs.Rules, rs.Checks, rs.UpToDate = nil, nil, false
 	for _, rule := range *body.Rules {
 		if rule.Type != checksRule {
 			rs.Rules = append(rs.Rules, rule.Type)
@@ -200,6 +201,7 @@ func (rs *Ruleset) take(body rulesetBody) string {
 		if rule.Parameters == nil || rule.Parameters.Strict == nil {
 			return "Invalid rule 'required_status_checks': strict_required_status_checks_policy is required"
 		}
+		rs.UpToDate = *rule.Parameters.Strict
 		rs.Checks = map[string]int64{}
 		for _, c := range rule.Parameters.Checks {
 			rs.Checks[c.Context] = c.IntegrationID
@@ -215,7 +217,7 @@ func (rs Ruleset) body() rulesetBody {
 		rules = append(rules, rulesetRule{Type: t})
 	}
 	if len(rs.Checks) > 0 {
-		checks := &rulesetChecks{Strict: new(bool)}
+		checks := &rulesetChecks{Strict: &rs.UpToDate}
 		for _, name := range slices.Sorted(maps.Keys(rs.Checks)) {
 			checks.Checks = append(checks.Checks, rulesetCheck{Context: name, IntegrationID: rs.Checks[name]})
 		}

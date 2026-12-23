@@ -65,9 +65,10 @@ resource "github_repository_settings" "this" {
 variable "rulesets" {
   description = "Repository name to its own rulesets, each by its name."
   type = map(map(object({
-    include         = list(string)
-    rules           = optional(list(string), [])
-    required_checks = optional(map(number), {})
+    include            = list(string)
+    rules              = optional(list(string), [])
+    required_checks    = optional(map(number), {})
+    require_up_to_date = optional(bool)
   })))
 }
 
@@ -78,11 +79,12 @@ resource "github_repository_ruleset" "this" {
     }
   ]...)
 
-  repository      = each.value.repository
-  name            = each.value.name
-  include         = each.value.include
-  rules           = each.value.rules
-  required_checks = each.value.required_checks
+  repository         = each.value.repository
+  name               = each.value.name
+  include            = each.value.include
+  rules              = each.value.rules
+  required_checks    = each.value.required_checks
+  require_up_to_date = each.value.require_up_to_date
 
   depends_on = [github_repository.this] # a new repository has to exist first
 }

@@ -76,6 +76,7 @@ func TestARulesetIsImportedWithNoChange(t *testing.T) {
 		"id": "tackler/42", "repository": "tackler", "name": "main", "enforcement": "active",
 		"include": []any{"~DEFAULT_BRANCH"}, "exclude": []any{},
 		"rules": []any{"deletion"}, "required_checks": map[string]any{"ci": float64(15368)},
+		"require_up_to_date": nil,
 	}
 	if got := w.stateValues("github_repository_ruleset.main"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the state records github_repository_ruleset.main as %v, want %v", got, want)

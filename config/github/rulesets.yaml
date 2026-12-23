@@ -1,5 +1,5 @@
 # Rulesets of the repositories' own, by repository and ruleset name, managed by stage 2 (module
-# repos, github_repository_ruleset). The organization's ruleset default-branch, set by hand
+# repos, github_repository_ruleset). The organization's ruleset protected-branches, set by hand
 # (tackler#118), protects every default branch: pull requests, squash merges, linear history, no
 # deletion or force push. Here is only what a repository needs on top of it.
 # Taking a ruleset out of this file deletes it on GitHub.
@@ -7,6 +7,15 @@
 # rules: deletion (nobody deletes the branches), update (nobody pushes to them).
 # required_checks: each check's name with the ID of the App that must report it; 15368 is GitHub
 # Actions, 6158538 tunnel49-temple-audit.
+# require_up_to_date: true if the checks count only on a branch that holds the latest main.
+tackler:
+  main:
+    include: ["~DEFAULT_BRANCH"]
+    required_checks:
+      ci: 15368
+      plan: 15368
+      pr-title / pr-title: 15368
+    require_up_to_date: true
 loom-e2e:
   loom-main:
     include: ["~DEFAULT_BRANCH"]
