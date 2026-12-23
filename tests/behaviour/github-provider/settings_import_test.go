@@ -34,7 +34,7 @@ func TestRepositorySettingsAreImportedWithNoChange(t *testing.T) {
 	w.must("apply", "-input=false", "-var=token=write-token", "tfplan")
 	want := map[string]any{"id": "tackler", "repository": "tackler", "delete_branch_on_merge": true, "pull_request_creation_policy": nil,
 		"squash_merge_commit_title": nil, "squash_merge_commit_message": nil, "merge_commit_title": nil, "merge_commit_message": nil,
-		"has_wiki": nil, "allow_squash_merge": nil, "allow_merge_commit": nil, "allow_rebase_merge": nil, "allow_auto_merge": nil, "issue_creation_policy": nil}
+		"has_wiki": nil, "allow_squash_merge": nil, "allow_merge_commit": nil, "allow_rebase_merge": nil, "allow_auto_merge": nil, "issue_creation_policy": nil, "topics": nil}
 	if got := w.stateValues("github_repository_settings.tackler"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the state records github_repository_settings.tackler as %v, want %v", got, want)
 	}

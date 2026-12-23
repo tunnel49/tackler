@@ -33,6 +33,7 @@ type repository struct {
 	mergeHidden bool
 	// issuePolicyHidden leaves out who may open issues (issuepolicy.go).
 	issuePolicyHidden bool
+	topics            []string   // topics.go
 	repository        Repository // repositories.go
 	// rulesets by ID (rulesets.go).
 	rulesets map[int64]Ruleset
@@ -253,6 +254,15 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 		}
 		return true
 	}
+	if m := topicsPath.FindStringSubmatch(r.URL.Path); m != nil {
+		if r.Method != http.MethodPut {
+			w.Header().Set("Allow", "PUT")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return true
+		}
+		s.putTopics(w, m[1], body)
+		return true
+	}
 	if m := labelsPath.FindStringSubmatch(r.URL.Path); m != nil {
 		switch r.Method {
 		case http.MethodGet:
@@ -421,6 +431,7 @@ func repoJSON(owner, name string, r *repository) map[string]any {
 		"allow_merge_commit":           !r.settings.NoMergeCommit,
 		"allow_rebase_merge":           !r.settings.NoRebaseMerge,
 		"allow_auto_merge":             r.settings.AutoMerge,
+		"topics":                       append([]string{}, r.topics...),
 	}
 }
 

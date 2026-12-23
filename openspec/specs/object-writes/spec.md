@@ -37,12 +37,22 @@ of it, so it is allowed. Stage code declares no Gandi resource: Tackler manages 
 - **THEN** every organization policy it declares is a `google_org_policy_policy`, each object holding one rule of one organization, folder or project
 - **AND** it declares no other organization policy resource
 
-### Requirement: Only the image push writes whole objects to a registry
+### Requirement: A Status field's options are written as one list that keeps their IDs
+The options of a GitHub Project's Status field and a repository's topics SHALL be the only sets
+of items Tackler's GitHub provider writes as a whole list: GitHub has no call for one option or
+one topic. Every write of the options SHALL name each option that stays by the ID GitHub has for
+it, so no item of the project loses its Status.
+
+#### Scenario: The options that stay are named by their IDs
+- **WHEN** Status options are changed as in `github-provider`'s "A renamed option keeps its items"
+- **THEN** the one write holds the field's four options, each with the ID GitHub had for it before the write
+
+### Requirement: Only the image push, a ruleset and topics are written with a PUT
 The only `PUT` requests Tackler's Go commands send SHALL be the sign-in image's push: a blob or a
 manifest by digest, to a container registry. These write content-addressed objects that no call
-writes in part, and replace nothing. The only `PUT` that reaches the GitHub API SHALL be
-Tackler's GitHub provider's update of one repository ruleset, named by its ID: GitHub has no
-call for one of a ruleset's rules.
+writes in part, and replace nothing. The only `PUT`s that reach the GitHub API SHALL be
+the GitHub provider's update of one repository ruleset, named by its ID, and of one repository's
+topics: GitHub has no call for one of a ruleset's rules, or for one topic.
 
 #### Scenario: The image push is the only PUT
 - **WHEN** the code of the Go commands and their logic is read, and again a copy of it with one planted `PUT` outside the image push
@@ -53,16 +63,7 @@ call for one of a ruleset's rules.
 - **WHEN** the image is pushed as in `stage-apply`'s "The image is pushed before the stage is applied"
 - **THEN** every `PUT` of a manifest names it by its digest, so no tag is moved and no other image is replaced
 
-#### Scenario: Only one ruleset's update is a PUT to the GitHub API
-- **WHEN** the GitHub provider's checks of whole-object writes read requests to the fake GitHub API: a `PUT` to one repository's ruleset by its ID, and in turn a `PUT` to a repository's whole list of rulesets, its topics and its branch protection
-- **THEN** they accept the ruleset's update, whatever its body holds
+#### Scenario: Only a ruleset's and a repository's topics' updates are a PUT to the GitHub API
+- **WHEN** the GitHub provider's checks of whole-object writes read requests to the fake GitHub API: a `PUT` to one repository's ruleset by its ID and one to a repository's topics, and in turn a `PUT` to a repository's whole list of rulesets, to an issue's labels and to a branch's protection
+- **THEN** they accept the ruleset's update and the topics' update, whatever their bodies hold
 - **AND** they report each of the others as a write that replaces a whole object
-
-### Requirement: A Status field's options are written as one list that keeps their IDs
-The options of a GitHub Project's Status field SHALL be the only set of items Tackler's GitHub
-provider writes as a whole list: GitHub has no call for one option. Every such write SHALL name
-each option that stays by the ID GitHub has for it, so no item of the project loses its Status.
-
-#### Scenario: The options that stay are named by their IDs
-- **WHEN** Status options are changed as in `github-provider`'s "A renamed option keeps its items"
-- **THEN** the one write holds the field's four options, each with the ID GitHub had for it before the write
