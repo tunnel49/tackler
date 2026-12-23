@@ -23,3 +23,12 @@ func TestTheRepositorysAddressIsMissingOrMalformed(t *testing.T) {
 		})
 	}
 }
+
+// --- Requirement: The run knows its branch ---
+
+// Scenario: The run's branch is missing
+func TestTheRunsBranchIsMissing(t *testing.T) {
+	res := startRun(t, planRun{unset: []string{"GITHUB_REF"}})
+	mentions(t, runStopped(t, res), "GITHUB_REF")
+	usesNoStage(t, res)
+}
