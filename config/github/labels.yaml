@@ -11,3 +11,12 @@ tackler:
   "tackler:manual":
     color: "d93f0b"
     description: "Steps only the owner can take, kept by Setup · Plan"
+# weave holds the issues that belong to no single repository. A moved issue keeps a label only if
+# weave has one of the same name, so these two are the same as in loom (scripts/repo-setup.sh).
+weave:
+  "idea":
+    color: "d876e3"
+    description: "Capture kind Idea, as a label so REST search finds it"
+  "outdated":
+    color: "bfbfbf"
+    description: "No longer matches what was decided; kept as history"
