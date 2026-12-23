@@ -1,0 +1,20 @@
+{
+  "to": "module.repos.github_repository_ruleset.this[\"temple/loom-main\"]",
+  "id": "temple/29215024",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "temple/29215024",
+    "repository": "temple",
+    "name": "loom-main",
+    "enforcement": "active",
+    "include": ["~DEFAULT_BRANCH"],
+    "exclude": [],
+    "rules": ["deletion", "non_fast_forward", "pull_request", "required_linear_history"],
+    "required_checks": {
+      "ci": 15368,
+      "pr-title / pr-title": 15368,
+      "audit": 6158538
+    }
+  }
+}
