@@ -361,7 +361,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   builds the same bytes, as Apply's rebuild must) into a packed mirror (a zip) under
   `RUNNER_TEMP`, and appends `TF_CLI_CONFIG_FILE` to `GITHUB_ENV`: a CLI configuration that
   installs `tunnel49.local/*/*` from there only. Packed, so `tofu init` puts the provider in
-  `.terraform/` as a regular file, which the sealed plan carries to Apply.
+  `.terraform/` as a regular file. Apply builds and installs its own the same way.
 
 ## Plan (spec: `stage-plan`)
 
@@ -567,8 +567,8 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
   `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
   `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
-  as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
-  `.terraform.lock.hcl` and every file under `.terraform/` (links followed), and for
+  as JSON with two-space indent) and, under `<stage>/`, a copy of that stage's `plan.tfplan`
+  (no provider and no dependency lock: Apply fetches its own), and for
   `2-github`, when it left modules out, `left-out.json` (each module left out with the reason
   its run page gave; Decision 3 of `missing-app-blocks-only-its-modules`), written straight into
   the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-github/`. Nothing
@@ -582,8 +582,9 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
   doesn't name. The run is titled with the branch's name (`run-name`), since the last commit is often
   a merge of `main`. Plan restores no GitHub Actions cache: an earlier push to the branch could have
-  filled it, and Apply runs the provider binaries of the seal.
-- **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
+  filled it. `tofu init` runs with `-lockfile=readonly`, so a provider the committed lock doesn't
+  name stops Plan, as it would stop Apply.
+- **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/`
   as the artifact `plan`, retention seven days, in one step with no `if:` and
   `if-no-files-found: ignore`; it needs no extra permission.
 - **The plan ID:** `<run number>:<16 hex digits>` (a colon, not a dash: chat tools join digits
@@ -749,10 +750,14 @@ takes no expression.
 - **The state version:** the state object's generation must equal `PLANNED_GENERATION`; a
   missing object ("has no state"), an unreadable one, or another generation ("has changed since
   it was planned … run Setup · Plan again") stops before OpenTofu runs.
+- **Apply's own providers:** `tofu init -lockfile=readonly` in the checkout, with the stage's
+  read-write token, before anything else uses OpenTofu: it installs the versions and hashes the
+  committed lock names and stops on any other provider. Tackler's own, which has no hash there,
+  comes from the build of the checkout (`cmd/build-provider`). A stage whose state is to move is
+  initialised where its state is, with that place's token, then again at the new place.
 - **The new plan:** `tofu show -json plan.tfplan` (the approved plan), then `tofu plan
   -detailed-exitcode -out=fresh.tfplan` with refresh and lock on (no `-refresh*`, `-lock*` or
-  `-target`), against the live objects, with the sealed `.terraform/` and lock as `plan-id
-  open` placed them: no `tofu init`, so no provider is fetched again. Its text is never shown
+  `-target`), against the live objects. Its text is never shown
   (it would print the values that differ); its stderr is. Exit 0 counts as a plan that changes
   nothing; on 2 it is read with `tofu show -json fresh.tfplan`.
 - **Apply adopts only the sealed imports:** when the approved plan imports anything, or the new
@@ -1103,7 +1108,7 @@ Apply is in "Stage 2".
 
 - **Source and installation:** `tunnel49.local/tackler/github`, a hostname no registry answers.
   OpenTofu installs it from a filesystem mirror through `tofu init` like any provider (so it is
-  in the lock and `.terraform/providers/`, which `plan-run` seals), not with `dev_overrides`.
+  in the lock and `.terraform/providers/`), not with `dev_overrides`.
 - **Configuration:** `owner` and `token` (given through an ephemeral variable, so a saved plan
   and the state never hold it; Apply gives its own). Requests go to `GITHUB_API_URL` (default
   `https://api.github.com`), the address Actions sets and `stage apply` makes App tokens at;

@@ -11,8 +11,8 @@ approved plan changes and only after the plans agree, and it revokes every GitHu
 
 Conventions used in the scenarios below. "A valid apply" is `stage apply 2-project-factory`, started in a
 directory that holds `tofu/2-project-factory/` with a `main.tf` and the files `plan-id open` (spec
-`plan-id`) lays there for an opened sealed plan: the saved plan `plan.tfplan`, the dependency
-lock `.terraform.lock.hcl` and a provider binary under `.terraform/providers/`; with the settings
+`plan-id`) lays there for an opened sealed plan (the saved plan `plan.tfplan`), and the stage's
+committed dependency lock `.terraform.lock.hcl`; with the settings
 `SEED_PROJECT=example-seed`, `STATE_BUCKET=example-state`,
 `KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
 `PLANNED_GENERATION=1700000000000002`, and `GITHUB_STEP_SUMMARY` naming a writable file. In a
@@ -129,21 +129,25 @@ or when its version can't be read.
 - **THEN** it stops with a message that contains `can't read the state of stage 2-project-factory`
 - **AND** it calls no `tofu`
 
-### Requirement: Apply plans again against the live objects with the sealed providers
+### Requirement: Apply plans again against the live objects with providers it fetches itself
 The command SHALL make its own plan of the stage, reading the live objects, from the checked-out
-code in `tofu/<stage>/` with the dependency lock and provider binaries the sealed plan placed
-there, without initialising the stage again, and SHALL save it as `tofu/<stage>/fresh.tfplan`.
-No setting SHALL turn reading the live objects off.
+code in `tofu/<stage>/`, and SHALL save it as `tofu/<stage>/fresh.tfplan`. It SHALL first
+initialise the stage with only the providers the committed dependency lock names, before any
+other use of OpenTofu. No setting SHALL turn reading the live objects off.
 
 #### Scenario: The new plan reads the live objects
 - **WHEN** a valid apply is made with `TF_CLI_ARGS=-refresh=false` and `TF_CLI_ARGS_plan=-refresh-only` in its environment
 - **THEN** the new plan is made with refresh on: its `tofu plan` call has neither `-refresh=false` nor `-refresh-only`
 - **AND** no `tofu` call sees a variable whose name starts with `TF_CLI_ARGS`
 
-#### Scenario: The sealed providers are used
+#### Scenario: Apply fetches the providers the committed lock names
 - **WHEN** a valid apply is made
-- **THEN** every `tofu` call runs in `tofu/2-project-factory/` and none of them initialises the stage (`init`)
-- **AND** afterwards `tofu/2-project-factory/.terraform.lock.hcl` and every file under `tofu/2-project-factory/.terraform/` are unchanged
+- **THEN** the first `tofu` call initialises the stage (`init`) at its state's place, refusing to change the dependency lock, and no other `tofu` call does
+- **AND** every `tofu` call runs in `tofu/2-project-factory/`, and afterwards `tofu/2-project-factory/.terraform.lock.hcl` is unchanged
+
+#### Scenario: A provider the committed lock doesn't name stops Apply
+- **WHEN** a valid apply is made but initialising the stage fails with `Error: Provider dependency changes detected`
+- **THEN** it stops with a message that contains that error and `nothing was applied to stage 2-project-factory`, and makes no other `tofu` call
 
 #### Scenario: The new plan fails
 - **WHEN** a valid apply is made but OpenTofu's plan exits with a code other than 0 and 2

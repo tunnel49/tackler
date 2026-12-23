@@ -284,11 +284,16 @@ func TestApplyMovesTheStateThenApplies(t *testing.T) {
 			applied = append(applied, c)
 		}
 	}
-	if len(plans) == 0 || len(applied) != 1 {
+	if len(plans) < 3 || len(applied) != 1 {
 		t.Fatalf("want a new plan and one apply, calls:\n%s", callList(res))
 	}
-	mentions(t, strings.Join(plans[0].Args, " "), "-backend-config=bucket="+newBucket, "-backend-config=prefix=2-project-factory")
-	for _, c := range append(plans, applied...) {
+	// The stage is initialised where its state is to read the approved plan, then at the new place.
+	old := plans[0]
+	if !old.Is("tofu", "init") || names(old, "-backend-config=bucket="+newBucket) || tokenOf(old) != pfOldRWTok {
+		t.Errorf("%s (token %q) doesn't initialise the stage at its state's old place", old.Line(), tokenOf(old))
+	}
+	mentions(t, strings.Join(plans[1].Args, " "), "-lockfile=readonly", "-backend-config=bucket="+newBucket, "-backend-config=prefix=2-project-factory")
+	for _, c := range append(plans[1:], applied...) {
 		if tokenOf(c) != pfNewRWTok {
 			t.Errorf("%s runs with token %q, want %s's", c.Line(), tokenOf(c), pfNewRW)
 		}

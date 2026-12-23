@@ -246,11 +246,10 @@ func TestTheWorkflowKeepsTheSealedPlanForSevenDays(t *testing.T) {
 		t.Errorf("the upload (line %d) comes before the step that runs `stage plan-run` (line %d)", s.start, ss[run].start)
 	}
 	for key, want := range map[string]string{
-		"name":                 "plan",
-		"path":                 "sealed-plan/",
-		"include-hidden-files": "true",
-		"retention-days":       "7",
-		"if-no-files-found":    "ignore",
+		"name":              "plan",
+		"path":              "sealed-plan/",
+		"retention-days":    "7",
+		"if-no-files-found": "ignore",
 	} {
 		if v, ok := s.with(key); !ok || strings.TrimSpace(v) != want {
 			t.Errorf("line %d: with.%s is %q (set %v), want %q", s.start, key, v, ok, want)
@@ -267,7 +266,7 @@ func TestTheWorkflowKeepsTheSealedPlanForSevenDays(t *testing.T) {
 var caches = regexp.MustCompile(`^actions/(cache|setup-go|setup-node)(/restore)?@`)
 
 // Scenario: The workflow restores no cache
-// (an earlier push to a branch could have filled it, and Apply runs what the sealed plan holds)
+// (an earlier push to a branch could have filled it)
 func TestTheWorkflowRestoresNoCache(t *testing.T) {
 	for _, file := range []string{planWorkflow, "../actions/install-toolchain/action.yaml"} {
 		_, lines := read(t, file)
