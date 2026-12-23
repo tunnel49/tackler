@@ -1,5 +1,6 @@
 # Scenario: The managed folders are planned
 # Scenario: The GitHub stage's accounts reach their managed folder's objects
+# Scenario: The stage 3-weave's accounts reach their managed folder's objects
 # Scenario: Stage 0's accounts reach iac-org-state's objects
 # Scenario: The project factory's accounts reach their managed folder's objects
 # Scenario: Stage 0 writes iac-outputs and the project factory reads it
@@ -18,6 +19,7 @@ variables {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-github"    = "t49-st2aaa"
+    "3-weave"     = "t49-st3aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -73,10 +75,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-weave-ro"]
+  values = {
+    email = "iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_service_account.iac["iac-github-rw"]
   values = {
     email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-weave-rw"]
+  values = {
+    email = "iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -94,6 +110,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["weave"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa" }
 }
 override_resource {
   target = google_kms_crypto_key.app["readonly"]
@@ -156,8 +176,8 @@ run "the_managed_folders_are_planned" {
   command = plan
 
   assert {
-    condition     = toset([for f in google_storage_managed_folder.stage : "${f.bucket} ${f.name}"]) == toset(["t49-stgsta 2-project-factory/", "t49-stgsta 2-github/"])
-    error_message = "the planned managed folders are not exactly 2-project-factory/ and 2-github/ in iac-stage-state (t49-stgsta)"
+    condition     = toset([for f in google_storage_managed_folder.stage : "${f.bucket} ${f.name}"]) == toset(["t49-stgsta 2-project-factory/", "t49-stgsta 2-github/", "t49-stgsta 3-weave/"])
+    error_message = "the planned managed folders are not exactly 2-project-factory/, 2-github/ and 3-weave/ in iac-stage-state (t49-stgsta)"
   }
 }
 
@@ -198,6 +218,18 @@ run "the_github_stages_accounts_reach_their_managed_folders_objects" {
       "t49-stgsta 2-github/ serviceAccount:iac-github-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
     ])
     error_message = "the grants on 2-github/ are not exactly iac-github-rw's objectUser and iac-github-ro's objectViewer"
+  }
+}
+
+run "the_stage_3_weaves_accounts_reach_their_managed_folders_objects" {
+  command = plan
+
+  assert {
+    condition = toset([for g in google_storage_managed_folder_iam_member.iac : "${g.bucket} ${g.managed_folder} ${g.member} ${g.role}" if g.managed_folder == "3-weave/"]) == toset([
+      "t49-stgsta 3-weave/ serviceAccount:iac-weave-rw@t49-seedaa.iam.gserviceaccount.com roles/storage.objectUser",
+      "t49-stgsta 3-weave/ serviceAccount:iac-weave-ro@t49-seedaa.iam.gserviceaccount.com roles/storage.objectViewer",
+    ])
+    error_message = "the grants on 3-weave/ are not exactly iac-weave-rw's objectUser and iac-weave-ro's objectViewer"
   }
 }
 

@@ -20,7 +20,7 @@ and kept in its state.
 
 #### Scenario: Accounts, pool, provider and secrets have main's names
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the only service accounts are FAST's `iac-org-ro`, `iac-org-rw`, `iac-pf-ro`, `iac-pf-rw`, `iac-github-ro` and `iac-github-rw` and the sign-in service's `tackler-web`, the pool is `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles include `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
+- **THEN** the only service accounts are FAST's `iac-org-ro`, `iac-org-rw`, `iac-pf-ro`, `iac-pf-rw`, `iac-github-ro`, `iac-github-rw`, `iac-weave-ro` and `iac-weave-rw` and the sign-in service's `tackler-web`, the pool is `github`, the provider `tackler`, the secrets `gandi-read` and `gandi-write`, and the custom roles include `tacklerKeyImporter`, `tacklerImportJobs` and `tacklerKeyLister`
 
 #### Scenario: The baseline's objects have main's names
 - **WHEN** stage 0 is planned with the test inputs and the repository's `config/gcp/org-setup/`
@@ -188,22 +188,22 @@ with FAST's name and set up as the state bucket. Access on them is granted only 
 ### Requirement: Stage 0 makes FAST's IaC service accounts
 Beside the `tackler-*` accounts, stage 0 SHALL make FAST's IaC service accounts in the seed
 project, a read-only and a read-write one per stage: `iac-org-ro` and `iac-org-rw` (stage 0),
-`iac-pf-ro` and `iac-pf-rw` (stage `2-project-factory`) and `iac-github-ro` and
-`iac-github-rw` (the GitHub and sign-in stage), each with FAST's display name.
+`iac-pf-ro` and `iac-pf-rw` (stage `2-project-factory`), `iac-github-ro` and
+`iac-github-rw` (the GitHub and sign-in stage) and `iac-weave-ro` and `iac-weave-rw` (stage `3-weave`), each with FAST's display name.
 
-#### Scenario: The six accounts are planned
+#### Scenario: Every stage's accounts are planned
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** six more service accounts are planned in the seed project the inputs name: `iac-org-ro`, `iac-org-rw`, `iac-pf-ro`, `iac-pf-rw`, `iac-github-ro` and `iac-github-rw`
-- **AND** their display names are `IaC service account for <org setup|project factory|GitHub> (<read-only|read-write>).`
+- **THEN** eight more service accounts are planned in the seed project the inputs name: `iac-org-ro`, `iac-org-rw`, `iac-pf-ro`, `iac-pf-rw`, `iac-github-ro`, `iac-github-rw`, `iac-weave-ro` and `iac-weave-rw`
+- **AND** their display names are `IaC service account for <org setup|project factory|GitHub|weave> (<read-only|read-write>).`
 
 ### Requirement: Stage 0 makes the later stages' managed folders
 Stage 0 SHALL make a managed folder per later stage in the bucket `iac-stage-state`,
-`2-project-factory/` and `2-github/` (the GitHub and sign-in stage's name in FAST's pattern), and
+`2-project-factory/`, `2-github/` (the GitHub and sign-in stage's name in FAST's pattern) and `3-weave/`, and
 no custom storage role.
 
 #### Scenario: The managed folders are planned
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** the managed folders `2-project-factory/` and `2-github/` are planned in the bucket labelled `tackler-role=iac-stage-state`, and no other managed folder
+- **THEN** the managed folders `2-project-factory/`, `2-github/` and `3-weave/` are planned in the bucket labelled `tackler-role=iac-stage-state`, and no other managed folder
 - **AND** no custom role `storageViewer` is planned
 
 ### Requirement: Stage 0 holds the seed project and gives it FAST's display name
@@ -270,3 +270,12 @@ bucket that holds a stage's state or what a stage hands on SHALL delete anything
 #### Scenario: FAST's state buckets delete nothing
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** none of `iac-org-state`, `iac-stage-state` and `iac-outputs` has a lifecycle rule
+
+### Requirement: Stage 0 makes the secret for Tackler's Temporal key, never a version
+Stage 0 SHALL make the Secret Manager secret `temporal-admin-key` in the seed project, kept in the
+stage's location, and no version of it: the key is added by hand.
+
+#### Scenario: The Temporal key's secret is planned without a value
+- **WHEN** stage 0 is planned with the test inputs
+- **THEN** a secret `temporal-admin-key` is planned in the seed project the inputs name, replicated only in the location the inputs name
+- **AND** no secret version is planned

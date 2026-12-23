@@ -154,11 +154,11 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 
 // stages are the stages the Plan run plans, in order. Stage 1, 1-resman, folded into stage 0
 // (tackler#175).
-var stages = []string{"0-org-setup", "2-project-factory", "2-github"}
+var stages = []string{"0-org-setup", "2-project-factory", "2-github", "3-weave"}
 
 // keyStages are the stages whose state key names stage 0 is given (its input state_keys): the
 // stages, and stage 1, whose key stage 0 makes until tackler#176 takes it away.
-var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"}
+var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github", "3-weave"}
 
 // manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
 const manualStepsFile = "manual-steps.json"
@@ -212,8 +212,9 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 		page.WriteString(p.section())
-		left = p.left
-		githubPlanned = githubPlanned || stage == githubStage
+		if stage == githubStage {
+			left, githubPlanned = p.left, true
+		}
 		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
 			// An earlier stage is never sealed in place of the untaint (Decision 4).
 			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
