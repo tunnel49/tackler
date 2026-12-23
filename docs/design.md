@@ -1403,7 +1403,7 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   manifest's `default_permissions` with `metadata: read` aside (both link to the installation's
   settings, `https://github.com/organizations/<org>/settings/installations/<id>`), else ready.
   A row that isn't ready, but the sign-in App's, names the modules Plan leaves out for it
-  ("Plan leaves out: …"), by Plan's own rule, `stage.BlockedBy(<role>)` (the role from its
+  ("Plan leaves out: …"), by Plan's own rule, `appmodules.BlockedBy(<role>)` (the role from its
   `APP_KEYS` label `app-<role>`): every module for the read-only App, else its own module
   (change `app-blocked-modules`).
   Before those, for every App GitHub knows but the sign-in App (signing in shows its secret is
@@ -1475,7 +1475,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
   `static-debian12`, read anonymously over the registry API and checked part by part against
   its digest), and leaves an OCI image layout under `RUNNER_TEMP`. It appends `SIGNIN_IMAGE` (the
   manifest's digest) and `SIGNIN_IMAGE_LAYOUT` to `GITHUB_ENV`. The same commit gives the same
-  digest; the build writes to no registry.
+  digest; the build writes to no registry. Of `internal/` the program uses only `signin`,
+  `ghanswer` and `appmodules` (stage 2's module table, shared with `internal/stage`), so a change
+  to Plan or Apply keeps the digest and stage 2 has nothing to deploy.
 - **The digest is a setting:** stage 2 declares `signin_image`, from `SIGNIN_IMAGE` (see "The
   settings a stage declares"), so the sealed plan names the exact image. Apply's own build
   must give the same digest, or its new plan differs and Apply is refused: reproducibility is
