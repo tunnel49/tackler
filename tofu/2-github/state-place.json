@@ -1,0 +1,5 @@
+{
+  "bucket": "iac-stage-state",
+  "prefix": "2-github",
+  "accounts": "iac-github"
+}

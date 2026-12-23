@@ -181,7 +181,7 @@ func leftOutSection(modules []LeftOut) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "## Stage %s: modules left out\n\n", workloads)
+	fmt.Fprintf(&b, "## Stage %s: modules left out\n\n", githubStage)
 	b.WriteString("Nothing in these modules is planned, changed or removed until their Apps are ready and a new Plan run includes them.\n\n")
 	for _, m := range modules {
 		fmt.Fprintf(&b, "- `%s`: %s\n", m.Module, m.Reason)

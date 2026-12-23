@@ -24,22 +24,22 @@ named by file and line.
 
 #### Scenario: The repository's stage code meets the rules
 - **WHEN** the behaviour tests check the repository's `tofu/`
-- **THEN** the check passes, and `tofu/2-workloads/moved.tf` no longer exists
+- **THEN** the check passes, and `tofu/2-github/moved.tf` no longer exists
 
 #### Scenario: A moved block in another file is refused
-- **WHEN** `tofu/` is checked and `tofu/2-workloads/main.tf` holds a `moved` block on line 12
-- **THEN** the check fails with a message that contains `tofu/2-workloads/main.tf:12` and `maintenance.tf`
+- **WHEN** `tofu/` is checked and `tofu/2-github/main.tf` holds a `moved` block on line 12
+- **THEN** the check fails with a message that contains `tofu/2-github/main.tf:12` and `maintenance.tf`
 
 #### Scenario: An import or removed block in another file is refused
 - **WHEN** `tofu/` is checked and `tofu/2-project-factory/units.tf` holds an `import` block, and again with a `removed` block instead
 - **THEN** each check fails with a message that names `tofu/2-project-factory/units.tf`, the block's line and `maintenance.tf`
 
 #### Scenario: A commented-out block is not a block
-- **WHEN** `tofu/` is checked and `tofu/2-workloads/main.tf` holds `# moved {` and the rest of a `moved` block, every line commented out
+- **WHEN** `tofu/` is checked and `tofu/2-github/main.tf` holds `# moved {` and the rest of a `moved` block, every line commented out
 - **THEN** the check passes
 
 #### Scenario: A maintenance.tf outside a stage's code is refused
-- **WHEN** `tofu/` is checked with a dated `moved` block in `tofu/maintenance.tf`, and again in `tofu/0-bootstrap/tests/maintenance.tf`
+- **WHEN** `tofu/` is checked with a dated `moved` block in `tofu/maintenance.tf`, and again in `tofu/0-org-setup/tests/maintenance.tf`
 - **THEN** each check fails with a message that names the file and says a `maintenance.tf` belongs in a stage or module directory
 
 ### Requirement: A maintenance.tf holds only maintenance blocks
@@ -47,7 +47,7 @@ A `maintenance.tf` SHALL hold only `import`, `moved` and `removed` blocks, comme
 lines.
 
 #### Scenario: Maintenance blocks, comments and blank lines are accepted
-- **WHEN** `tofu/` is checked and `tofu/2-workloads/maintenance.tf` holds comment lines, blank lines and a dated `moved` block
+- **WHEN** `tofu/` is checked and `tofu/2-github/maintenance.tf` holds comment lines, blank lines and a dated `moved` block
 - **THEN** the check passes
 
 #### Scenario: A resource in a maintenance.tf is refused
@@ -64,7 +64,7 @@ line is `# YYYY-MM-DD: <reason>`, with a real calendar date and a reason that is
 comment lines MAY follow that line before the block.
 
 #### Scenario: A dated block is accepted
-- **WHEN** `tofu/` is checked and the line directly above a `moved` block in `tofu/2-workloads/maintenance.tf` is `# 2026-12-14: label tackler:smoke renamed to tackler:proof`
+- **WHEN** `tofu/` is checked and the line directly above a `moved` block in `tofu/2-github/maintenance.tf` is `# 2026-12-14: label tackler:smoke renamed to tackler:proof`
 - **THEN** the check passes
 
 #### Scenario: More comment lines after the dated line are accepted
@@ -72,8 +72,8 @@ comment lines MAY follow that line before the block.
 - **THEN** the check passes
 
 #### Scenario: A block without a comment is refused
-- **WHEN** `tofu/` is checked and a `moved` block on line 7 of `tofu/2-workloads/maintenance.tf` has a blank line directly above it, or nothing
-- **THEN** the check fails with a message that contains `tofu/2-workloads/maintenance.tf:7` and `# YYYY-MM-DD:`
+- **WHEN** `tofu/` is checked and a `moved` block on line 7 of `tofu/2-github/maintenance.tf` has a blank line directly above it, or nothing
+- **THEN** the check fails with a message that contains `tofu/2-github/maintenance.tf:7` and `# YYYY-MM-DD:`
 
 #### Scenario: A comment without a date is refused
 - **WHEN** `tofu/` is checked and the comment directly above a block starts `# rename tackler:smoke`
@@ -98,11 +98,11 @@ its description (requirement "Import blocks and descriptions come in pairs").
 - **THEN** the check passes
 
 #### Scenario: An import in a module's maintenance.tf is refused
-- **WHEN** `tofu/` is checked and `tofu/2-workloads/modules/labels/maintenance.tf` holds a dated `import` block on line 2
-- **THEN** the check fails with a message that contains `tofu/2-workloads/modules/labels/maintenance.tf:2` and says `import` blocks belong in the stage's own directory
+- **WHEN** `tofu/` is checked and `tofu/2-github/modules/labels/maintenance.tf` holds a dated `import` block on line 2
+- **THEN** the check fails with a message that contains `tofu/2-github/modules/labels/maintenance.tf:2` and says `import` blocks belong in the stage's own directory
 
 #### Scenario: A moved block in a module's maintenance.tf is accepted
-- **WHEN** `tofu/` is checked and `tofu/2-workloads/modules/labels/maintenance.tf` holds a dated `moved` block
+- **WHEN** `tofu/` is checked and `tofu/2-github/modules/labels/maintenance.tf` holds a dated `moved` block
 - **THEN** the check passes
 
 ### Requirement: A removed block forgets, never destroys
@@ -134,11 +134,11 @@ the point where it left its base branch and its head, and every changed file is 
 track, which runs every check.
 
 #### Scenario: A pull request that adds a block to a maintenance.tf
-- **WHEN** ci runs for a pull request whose only change adds a dated `moved` block to `tofu/2-workloads/maintenance.tf`
+- **WHEN** ci runs for a pull request whose only change adds a dated `moved` block to `tofu/2-github/maintenance.tf`
 - **THEN** it takes the maintenance track
 
 #### Scenario: A pull request that adds a new maintenance.tf
-- **WHEN** ci runs for a pull request whose only change adds `tofu/2-workloads/modules/labels/maintenance.tf` holding a dated `moved` block
+- **WHEN** ci runs for a pull request whose only change adds `tofu/2-github/modules/labels/maintenance.tf` holding a dated `moved` block
 - **THEN** it takes the maintenance track
 
 #### Scenario: A pull request that adds an import block with its description
@@ -150,11 +150,11 @@ track, which runs every check.
 - **THEN** it takes the normal track
 
 #### Scenario: A pull request that also changes another file
-- **WHEN** ci runs for a pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and changes `config/github/labels.yaml`
+- **WHEN** ci runs for a pull request that adds a dated `moved` block to `tofu/2-github/maintenance.tf` and changes `config/github/labels.yaml`
 - **THEN** it takes the normal track
 
 #### Scenario: A maintenance.tf outside tofu/ is another file
-- **WHEN** ci runs for a pull request whose only change adds `tests/behaviour/stages/2-workloads/maintenance.tf`
+- **WHEN** ci runs for a pull request whose only change adds `tests/behaviour/stages/2-github/maintenance.tf`
 - **THEN** it takes the normal track
 
 #### Scenario: A pull request that changes no file
@@ -162,11 +162,11 @@ track, which runs every check.
 - **THEN** it takes the normal track
 
 #### Scenario: Changes on the base branch since the pull request left it don't count
-- **WHEN** ci runs for a pull request whose only change adds a dated `moved` block to `tofu/2-workloads/maintenance.tf`, and the base branch has since gained a change to `go.mod`
+- **WHEN** ci runs for a pull request whose only change adds a dated `moved` block to `tofu/2-github/maintenance.tf`, and the base branch has since gained a change to `go.mod`
 - **THEN** it takes the maintenance track
 
 #### Scenario: A file whose name git quotes is another file
-- **WHEN** ci runs for a pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and adds `cmd/é.go`, a name git prints quoted (`"b/cmd/\303\251.go"`) in its diff
+- **WHEN** ci runs for a pull request that adds a dated `moved` block to `tofu/2-github/maintenance.tf` and adds `cmd/é.go`, a name git prints quoted (`"b/cmd/\303\251.go"`) in its diff
 - **THEN** it takes the normal track
 
 #### Scenario: A push takes the normal track
@@ -182,28 +182,28 @@ can't be read by OpenTofu. When ci can't read git's comparison of a changed file
 fail and take neither track.
 
 #### Scenario: Added blocks pass
-- **WHEN** ci runs for a maintenance pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf` and a dated `import` block to `tofu/2-project-factory/maintenance.tf` with its description, the new file `tofu/2-project-factory/imports/2026-12-14-audit-folder.json`
+- **WHEN** ci runs for a maintenance pull request that adds a dated `moved` block to `tofu/2-github/maintenance.tf` and a dated `import` block to `tofu/2-project-factory/maintenance.tf` with its description, the new file `tofu/2-project-factory/imports/2026-12-14-audit-folder.json`
 - **THEN** ci passes
 
 #### Scenario: A removed line is refused
-- **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-workloads/maintenance.tf` and removes its line 5
-- **THEN** ci fails with a message that contains `tofu/2-workloads/maintenance.tf:5` and says a maintenance pull request only adds
+- **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-github/maintenance.tf` and removes its line 5
+- **THEN** ci fails with a message that contains `tofu/2-github/maintenance.tf:5` and says a maintenance pull request only adds
 
 #### Scenario: A changed line is refused
-- **WHEN** ci runs for a maintenance pull request that changes the `to` line (line 9) of a block already in `tofu/2-workloads/maintenance.tf`
-- **THEN** ci fails with a message that contains `tofu/2-workloads/maintenance.tf:9` and says a maintenance pull request only adds
+- **WHEN** ci runs for a maintenance pull request that changes the `to` line (line 9) of a block already in `tofu/2-github/maintenance.tf`
+- **THEN** ci fails with a message that contains `tofu/2-github/maintenance.tf:9` and says a maintenance pull request only adds
 
 #### Scenario: A deleted maintenance.tf is refused
 - **WHEN** ci runs for a maintenance pull request that deletes `tofu/2-project-factory/maintenance.tf`
 - **THEN** ci fails with a message that names `tofu/2-project-factory/maintenance.tf` and says a maintenance pull request deletes no file
 
 #### Scenario: A renamed maintenance.tf is refused
-- **WHEN** ci runs for a maintenance pull request that moves `tofu/2-workloads/maintenance.tf` to `tofu/2-workloads/modules/labels/maintenance.tf`
+- **WHEN** ci runs for a maintenance pull request that moves `tofu/2-github/maintenance.tf` to `tofu/2-github/modules/labels/maintenance.tf`
 - **THEN** ci fails with a message that names both files and says a maintenance pull request renames no file
 
 #### Scenario: A changed file mode is refused
-- **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-workloads/maintenance.tf` and makes it executable (mode 100644 to 100755)
-- **THEN** ci fails with a message that names `tofu/2-workloads/maintenance.tf` and says a maintenance pull request changes no file mode
+- **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-github/maintenance.tf` and makes it executable (mode 100644 to 100755)
+- **THEN** ci fails with a message that names `tofu/2-github/maintenance.tf` and says a maintenance pull request changes no file mode
 
 #### Scenario: A line added inside a block already there is refused
 - **WHEN** ci runs for a maintenance pull request that adds only a `lifecycle` line inside a `removed` block already in `tofu/2-project-factory/maintenance.tf`, on line 6, and again one that adds there, from line 6, lines that are themselves a whole dated `import` block
@@ -214,11 +214,11 @@ fail and take neither track.
 - **THEN** ci fails with a message that says it can't read git's comparison, and hands on no track
 
 #### Scenario: An added block that breaks a rule is refused
-- **WHEN** ci runs for a maintenance pull request that adds, on line 3 of `tofu/2-workloads/maintenance.tf`, a `moved` block with no dated comment
-- **THEN** ci fails with a message that contains `tofu/2-workloads/maintenance.tf:3` and `# YYYY-MM-DD:`
+- **WHEN** ci runs for a maintenance pull request that adds, on line 3 of `tofu/2-github/maintenance.tf`, a `moved` block with no dated comment
+- **THEN** ci fails with a message that contains `tofu/2-github/maintenance.tf:3` and `# YYYY-MM-DD:`
 
 #### Scenario: A maintenance.tf the pull request didn't touch is checked too
-- **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-workloads/maintenance.tf`, and `tofu/2-project-factory/maintenance.tf`, unchanged, holds an `import` block with no dated comment
+- **WHEN** ci runs for a maintenance pull request that adds a dated block to `tofu/2-github/maintenance.tf`, and `tofu/2-project-factory/maintenance.tf`, unchanged, holds an `import` block with no dated comment
 - **THEN** ci fails with a message that names `tofu/2-project-factory/maintenance.tf` and the block's line
 
 #### Scenario: An added import block without its description is refused
@@ -244,7 +244,7 @@ SHALL reach the decision only through the environment.
 - **THEN** the step that decides the track takes the base and head commits from its `env:`, and its `run:` holds no `${{`
 
 #### Scenario: A valid maintenance pull request passes without the heavy steps
-- **WHEN** the track decision runs for a maintenance pull request that adds a dated `moved` block to `tofu/2-workloads/maintenance.tf`
+- **WHEN** the track decision runs for a maintenance pull request that adds a dated `moved` block to `tofu/2-github/maintenance.tf`
 - **THEN** it succeeds and hands on that the track is maintenance, and runs no `go`, `npx` or `actionlint`
 
 #### Scenario: The normal track is handed on
@@ -258,8 +258,8 @@ for `moved`, `from` for `removed`) and its dated comment line; and each descript
 file, its `to` and its `id`, never its attributes.
 
 #### Scenario: The added blocks are listed
-- **WHEN** the track decision runs for a maintenance pull request that adds to `tofu/2-workloads/maintenance.tf` a `moved` block from `module.labels.github_label.this["tackler/tackler:smoke"]` to `module.labels.github_label.this["tackler/tackler:proof"]` under `# 2026-12-14: rename tackler:smoke`
-- **THEN** the step summary says `maintenance pull request` and holds `tofu/2-workloads/maintenance.tf`, `moved`, both addresses and `2026-12-14: rename tackler:smoke`
+- **WHEN** the track decision runs for a maintenance pull request that adds to `tofu/2-github/maintenance.tf` a `moved` block from `module.labels.github_label.this["tackler/tackler:smoke"]` to `module.labels.github_label.this["tackler/tackler:proof"]` under `# 2026-12-14: rename tackler:smoke`
+- **THEN** the step summary says `maintenance pull request` and holds `tofu/2-github/maintenance.tf`, `moved`, both addresses and `2026-12-14: rename tackler:smoke`
 
 #### Scenario: Blocks already there are not listed
 - **WHEN** the track decision runs for a maintenance pull request that adds one block to a `maintenance.tf` already holding another
@@ -280,8 +280,8 @@ neither track.
 - **THEN** it fails with an `::error::` line that holds git's message, and hands on no track
 
 #### Scenario: OpenTofu can't read a maintenance.tf
-- **WHEN** the track decision runs for a maintenance pull request whose `tofu/2-workloads/maintenance.tf` has a block with no closing brace, and OpenTofu prints `Unclosed configuration block` on standard error
-- **THEN** it fails with an `::error::` line that holds OpenTofu's message and names `tofu/2-workloads/maintenance.tf`
+- **WHEN** the track decision runs for a maintenance pull request whose `tofu/2-github/maintenance.tf` has a block with no closing brace, and OpenTofu prints `Unclosed configuration block` on standard error
+- **THEN** it fails with an `::error::` line that holds OpenTofu's message and names `tofu/2-github/maintenance.tf`
 
 ### Requirement: Descriptions live only in a stage's imports directory
 Every description SHALL be a file `tofu/<n>-<name>/imports/<YYYY-MM-DD>-<name>.json` of a stage
@@ -295,7 +295,7 @@ SHALL be refused, named by file.
 - **THEN** the check passes
 
 #### Scenario: A description in the wrong place or with the wrong name is refused
-- **WHEN** `tofu/` is checked with that description instead at `tofu/2-workloads/modules/labels/imports/2026-12-14-audit-folder.json`, again at `tofu/2-project-factory/imports/audit-folder.json`, again at `tofu/2-project-factory/imports/2026-02-30-audit-folder.json`, and again at `tofu/2-project-factory/imports/2026-12-14-audit-folder.yaml`
+- **WHEN** `tofu/` is checked with that description instead at `tofu/2-github/modules/labels/imports/2026-12-14-audit-folder.json`, again at `tofu/2-project-factory/imports/audit-folder.json`, again at `tofu/2-project-factory/imports/2026-02-30-audit-folder.json`, and again at `tofu/2-project-factory/imports/2026-12-14-audit-folder.yaml`
 - **THEN** each check fails with a message that names the file
 
 #### Scenario: A description not in the form is refused
@@ -313,7 +313,7 @@ the block's `to` and, as a literal string, its `id`; each description SHALL have
 - **THEN** the check fails with a message that contains `tofu/2-project-factory/maintenance.tf:3`, `google_folder.audit` and `description`
 
 #### Scenario: A description without an import block
-- **WHEN** `tofu/` is checked and `tofu/2-project-factory/imports/2026-12-14-audit-folder.json` describes `google_folder.audit` but no `import` block names it, and again when the only block for it is in `tofu/2-workloads/maintenance.tf`
+- **WHEN** `tofu/` is checked and `tofu/2-project-factory/imports/2026-12-14-audit-folder.json` describes `google_folder.audit` but no `import` block names it, and again when the only block for it is in `tofu/2-github/maintenance.tf`
 - **THEN** each check fails with a message that names the description's file and `google_folder.audit`
 
 #### Scenario: A description with another ID

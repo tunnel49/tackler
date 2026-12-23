@@ -67,14 +67,14 @@ opaque (above); FAST's names for them are the config keys.
 GitHub labels, repository settings and the sign-in service's Cloud Run service have a stage of
 their own. FAST has no GitHub stage. Its name in FAST's pattern is `2-github`, a stage-2 peer of
 `2-networking` and `2-security`: an organization-wide area with its own credentials. Its state
-place is the managed folder `2-github/` in `iac-stage-state`; the directory, today
-`2-workloads`, is renamed when the stage moves (tackler#174).
+place is the managed folder `2-github/` in `iac-stage-state`.
 
 The stage is for the GitHub organization's configuration (labels, repository settings,
 rulesets, which Apps exist and where they are installed). The sign-in service is the part FAST
 would place elsewhere: by FAST's logic it is an application, a project-factory project with its
-own automation accounts and state. It stays in the GitHub stage until it moves out (an issue
-under tackler#153).
+own automation accounts and state. It stays in the GitHub stage until it moves out
+(tackler#201), so `iac-github-rw` holds what deploys it (push to its image repository, act as
+`tackler-web`, two custom Cloud Run roles), grants that go with it when it leaves.
 
 ### No CI/CD service accounts
 
@@ -107,8 +107,10 @@ no counterpart.
 ### Handed-on files as JSON
 
 What a stage hands on is a JSON file read by Tackler's own commands. FAST writes
-`<stage>.auto.tfvars` and `<stage>-providers.tf` for people to copy. Only the files' place
-follows FAST: the bucket for handed-on files.
+`<stage>.auto.tfvars` and `<stage>-providers.tf` for people to copy. The files' place and
+name follow FAST: stage 0's is `tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs`
+(tackler#241). Its content keeps Tackler's keys, only what a later stage reads (`units_folder`,
+`units`), not FAST's `folder_ids` and the rest of its `org-setup` outputs.
 
 A stage's state place is likewise not a generated `<stage>-providers.tf` in `iac-outputs`: it is
 committed beside the stage's code, `tofu/<stage>/state-place.json` (the bucket by its
@@ -146,6 +148,7 @@ proposed on its own with its cost. Until done, they are what Tackler does today.
 
 | Thing | Tackler today | FAST |
 |---|---|---|
-| Stages 0 and 1 | `0-bootstrap`, `1-resman` | one stage, `0-org-setup` |
-| IaC service accounts | `tackler-<stage>-rw`/`-ro` (FAST's `iac-org-*`, `iac-pf-*` and `iac-github-*` exist beside them, with their stage's key, state places and, for `-rw`, the configured roles of the `tackler-*-rw` they stand for, kept under the `tackler-*` keys in `config/gcp/org-setup/`, until each stage moves) | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
-| State | stage 0 in `iac-org-state` and the project factory in its managed folder of `iac-stage-state`, as FAST; stage 2 still in the old state bucket under its prefix (its place comes when it moves, tackler#174) | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |
+| Stages 0 and 1 | one stage, `0-org-setup` (stage 1 folded in; its key stays until tackler#176) | one stage, `0-org-setup` |
+| Stage 2 | `2-github` | none; the name follows FAST's pattern (above) |
+| IaC service accounts | `iac-org-*`, `iac-pf-*` and `iac-github-*`, as FAST | `iac-<stage>-rw`/`-ro` (`iac-pf-rw`/`-ro`) |
+| State | stage 0 in `iac-org-state` and the later stages in a managed folder each of `iac-stage-state`, as FAST; the old state bucket, whose files delete themselves (tackler#311), stays until tackler#176 | a bucket for stage 0, one for later stages with a managed folder each, one for the handed-on files (opaque names kept) |

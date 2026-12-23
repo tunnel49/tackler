@@ -1,6 +1,6 @@
 // Behaviour tests for the rules every stage's code follows, one per scenario of the stage-code
 // spec (openspec/specs/stage-code/spec.md): with stand-in providers
-// (stages_test.go) and, where the scenario is about the code itself, by reading tofu/0-bootstrap/
+// (stages_test.go) and, where the scenario is about the code itself, by reading tofu/0-org-setup/
 // as text (design.md, Decision 7).
 package stages_test
 
@@ -24,7 +24,7 @@ var liveData = regexp.MustCompile(`^(google|google-beta|github|tackler)_`)
 // Scenario: Stage 0 has no data source
 func TestStage0HasNoDataSource(t *testing.T) {
 	t.Parallel()
-	noLiveDataSource(t, "0-bootstrap")
+	noLiveDataSource(t, "0-org-setup")
 }
 
 // noLiveDataSource fails the test for each data source of a provider that reads a live object
@@ -40,17 +40,17 @@ func noLiveDataSource(t *testing.T, stage string) {
 
 // Scenario: Stage 2 reads only what stage 0 hands on
 // (read from the code: the one live data source reads the object's content, named by a fixed
-// `name`, from the bucket the stage's input state_bucket names, once: no count or for_each; its
+// `name`, from the bucket the stage's input outputs_bucket names (iac-outputs), once: no count or for_each; its
 // modules included, since readStage reads modules/ too; Tackler's own provider's data sources
 // are github_*, its local name in stage 2, which liveData matches.)
 func TestStage2ReadsOnlyWhatStage0HandsOn(t *testing.T) {
 	t.Parallel()
-	readsOnlyHandedOn(t, "2-project-factory", "outputs/0-bootstrap.json")
+	readsOnlyHandedOn(t, "2-project-factory", "tfvars/0-org-setup.auto.tfvars.json")
 }
 
 // readsOnlyHandedOn fails the test unless tofu/<stage>/'s one live data source is a
 // google_storage_bucket_object_content reading object, by its fixed name, once, from the bucket
-// the stage's input state_bucket names.
+// the stage's input outputs_bucket names.
 func readsOnlyHandedOn(t *testing.T, stage, object string) {
 	t.Helper()
 	files := readStage(t, stage)
@@ -71,8 +71,8 @@ func readsOnlyHandedOn(t *testing.T, stage, object string) {
 		if !regexp.MustCompile(`(?m)^\s*name\s*=\s*"` + regexp.QuoteMeta(object) + `"\s*$`).MatchString(body) {
 			t.Errorf("%s:%d: data %q %q reads an object other than %s", b.file, b.line, b.typ, b.name, object)
 		}
-		if !regexp.MustCompile(`(?m)^\s*bucket\s*=\s*var\.state_bucket\s*$`).MatchString(body) {
-			t.Errorf("%s:%d: data %q %q reads from a bucket other than the one var.state_bucket names", b.file, b.line, b.typ, b.name)
+		if !regexp.MustCompile(`(?m)^\s*bucket\s*=\s*var\.outputs_bucket\s*$`).MatchString(body) {
+			t.Errorf("%s:%d: data %q %q reads from a bucket other than the one var.outputs_bucket names", b.file, b.line, b.typ, b.name)
 		}
 	}
 	if reads != 1 {
@@ -85,7 +85,7 @@ func TestTheSeedProjectsNumberComesFromAnInput(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The seed project's number comes from an input",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "seed-number-from-input.tftest.hcl",
 	})
 }
@@ -95,7 +95,7 @@ func TestAMissingInputStopsThePlan(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A missing input stops the plan",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "missing-input.tftest.hcl",
 		failingRun: "missing_input_stops_the_plan",
 		want:       []string{"seed_project_number"},
@@ -121,7 +121,7 @@ func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 	name := "Keys, ring, bucket and project come from the inputs"
 	runScenario(t, scenario{
 		name:    name,
-		stage:   "0-bootstrap",
+		stage:   "0-org-setup",
 		file:    "named-from-inputs.tftest.hcl",
 		planRun: "kept_objects_are_named_from_the_inputs",
 		check: func(t *testing.T, plan string) {
@@ -154,7 +154,7 @@ func TestKeysRingBucketAndProjectComeFromTheInputs(t *testing.T) {
 // state buckets' names, the change fast-state-buckets).
 func TestKeysRingBucketAndProjectComeFromTheInputsNotFromRandom(t *testing.T) {
 	t.Parallel()
-	for _, b := range blocks(readStage(t, "0-bootstrap")) {
+	for _, b := range blocks(readStage(t, "0-org-setup")) {
 		if strings.HasPrefix(b.typ, "random_") && !slices.Contains([]string{"resource random_string.logs", "resource random_string.state_key", "resource random_string.bucket"}, b.kind+" "+b.typ+"."+b.name) {
 			t.Errorf("%s:%d: %s %q %q generates a name: kept objects are named from inputs", b.file, b.line, b.kind, b.typ, b.name)
 		}
@@ -169,7 +169,7 @@ func TestTheLogsProjectsIDIsTheOnlyRandomName(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:    "The logs project's ID is the only random name",
-		stage:   "0-bootstrap",
+		stage:   "0-org-setup",
 		file:    "logs-id-only-random.tftest.hcl",
 		planRun: "apply_with_the_test_inputs",
 		check: func(t *testing.T, state string) {
@@ -191,7 +191,7 @@ func TestAStateKeyTheInputsDontNameIsNamedAnew(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "A state key the inputs don't name is named anew",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "key-named-anew.tftest.hcl",
 	})
 }
@@ -201,12 +201,29 @@ func TestAStateKeyTheInputsDontNameIsNamedAnew(t *testing.T) {
 var randomObject = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?random_[a-z_]+\.[^:\s]+):`)
 
 // Scenario: Accounts, pool, provider and secrets have main's names
+// (every planned service account, whatever its address, is read from the plan `tofu test
+// -verbose` prints.)
 func TestAccountsPoolProviderAndSecretsHaveMainsNames(t *testing.T) {
 	t.Parallel()
+	name := "Accounts, pool, provider and secrets have main's names"
 	runScenario(t, scenario{
-		name:  "Accounts, pool, provider and secrets have main's names",
-		stage: "0-bootstrap",
-		file:  "main-names.tftest.hcl",
+		name:    name,
+		stage:   "0-org-setup",
+		file:    "main-names.tftest.hcl",
+		planRun: "accounts_pool_provider_and_secrets_have_mains_names",
+		check: func(t *testing.T, plan string) {
+			var accounts []string
+			for _, o := range plannedObjects(plan) {
+				if strings.HasPrefix(o.addr, "google_service_account.") {
+					accounts = append(accounts, o.attrs["account_id"])
+				}
+			}
+			slices.Sort(accounts)
+			want := []string{"iac-github-ro", "iac-github-rw", "iac-org-ro", "iac-org-rw", "iac-pf-ro", "iac-pf-rw", "tackler-web"}
+			if !slices.Equal(accounts, want) {
+				t.Errorf("Scenario %q: the planned service accounts are %q, want %q", name, accounts, want)
+			}
+		},
 	})
 }
 
@@ -215,7 +232,7 @@ func TestTheBaselinesObjectsHaveMainsNames(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The baseline's objects have main's names",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "baseline-names.tftest.hcl",
 	})
 }
@@ -225,7 +242,7 @@ func TestAKeyNameThatIsNotOpaqueIsRefused(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A key name that is not opaque is refused",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "key-name-not-opaque.tftest.hcl",
 		failingRun: "key_name_that_is_not_opaque_is_refused",
 		want:       []string{"state_keys"},
@@ -238,7 +255,7 @@ func TestStage0sOwnKeyMustBeNamed(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Stage 0's own key must be named",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "own-key-must-be-named.tftest.hcl",
 	})
 }
@@ -248,7 +265,7 @@ func TestObjectsAreMarkedAsStage0s(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Objects are marked as stage 0's",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "marked-as-stage-0.tftest.hcl",
 	})
 }
@@ -262,10 +279,10 @@ func TestObjectsAreMarkedAsStage0sByTheProvider(t *testing.T) {
 }
 
 // markedByTheProvider checks that stage 0's provider "google" labels every object
-// managed-by=tackler and tackler-stage=0-bootstrap, and that no code names tackler-root.
+// managed-by=tackler and tackler-stage=0-org-setup, and that no code names tackler-root.
 func markedByTheProvider(t *testing.T) {
 	t.Helper()
-	files := readStage(t, "0-bootstrap")
+	files := readStage(t, "0-org-setup")
 	var text strings.Builder
 	for _, f := range files {
 		text.WriteString(strings.Join(f.lines, "\n"))
@@ -273,19 +290,19 @@ func markedByTheProvider(t *testing.T) {
 	}
 	code := text.String()
 	if strings.Contains(code, "tackler-root") {
-		t.Errorf("tofu/0-bootstrap/ still names the label tackler-root")
+		t.Errorf("tofu/0-org-setup/ still names the label tackler-root")
 	}
 	provider := providerBlock(code, "google")
 	if provider == "" {
-		t.Fatalf(`tofu/0-bootstrap/ has no provider "google" block`)
+		t.Fatalf(`tofu/0-org-setup/ has no provider "google" block`)
 	}
 	if !regexp.MustCompile(`\bdefault_labels\s*=`).MatchString(provider) {
 		t.Errorf(`provider "google" sets no default_labels`)
 	}
-	for _, label := range []struct{ key, value string }{{"managed-by", "tackler"}, {"tackler-stage", "0-bootstrap"}} {
+	for _, label := range []struct{ key, value string }{{"managed-by", "tackler"}, {"tackler-stage", "0-org-setup"}} {
 		re := regexp.MustCompile(`"?` + regexp.QuoteMeta(label.key) + `"?\s*=\s*"` + regexp.QuoteMeta(label.value) + `"`)
 		if !re.MatchString(provider) && !re.MatchString(code) {
-			t.Errorf("tofu/0-bootstrap/ does not label its objects %s=%s", label.key, label.value)
+			t.Errorf("tofu/0-org-setup/ does not label its objects %s=%s", label.key, label.value)
 		}
 	}
 }
@@ -321,7 +338,7 @@ func TestDestroyingAKeyOrTheBucketFails(t *testing.T) {
 		t.Parallel()
 		runScenario(t, scenario{
 			name:       "Destroying a key or the bucket fails",
-			stage:      "0-bootstrap",
+			stage:      "0-org-setup",
 			file:       "destroy-state-key.tftest.hcl",
 			failingRun: "plan_with_a_state_key_renamed",
 			wantRE:     []string{`Resource instance google_kms_crypto_key\.state\[[^\]]+\] has prevent_destroy set, but the plan calls for it to be destroyed`},
@@ -331,7 +348,7 @@ func TestDestroyingAKeyOrTheBucketFails(t *testing.T) {
 		t.Parallel()
 		runScenario(t, scenario{
 			name:       "Destroying a key or the bucket fails",
-			stage:      "0-bootstrap",
+			stage:      "0-org-setup",
 			file:       "destroy-bucket.tftest.hcl",
 			failingRun: "plan_with_the_bucket_renamed",
 			wantRE:     []string{`Resource instance google_storage_bucket\.state has prevent_destroy set, but the plan calls for it to be destroyed`},
@@ -344,7 +361,7 @@ func TestReplacingAFASTStateBucketFails(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "Replacing a FAST state bucket fails",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "replace-fast-bucket.tftest.hcl",
 		failingRun: "plan_replacing_iac_org_state",
 		wantRE:     []string{`Resource instance google_storage_bucket\.fast\["iac-org-state"\] has prevent_destroy set, but the plan calls for it to be destroyed`},
@@ -359,8 +376,21 @@ func TestTheThreeBucketsArePlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The three buckets are planned",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "fast-buckets.tftest.hcl",
+	})
+}
+
+// Requirement: The old state bucket empties itself
+
+// Scenario: The old state bucket deletes its files after a kept copy
+// Scenario: FAST's state buckets delete nothing
+func TestOnlyTheOldStateBucketDeletesItsFiles(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The old state bucket deletes its files after a kept copy",
+		stage: "0-org-setup",
+		file:  "old-state-bucket-empties.tftest.hcl",
 	})
 }
 
@@ -371,7 +401,7 @@ func TestTheThreeBucketsArePlanned(t *testing.T) {
 // plan can't show missing.)
 func TestTheManagedFoldersArePlanned(t *testing.T) {
 	t.Parallel()
-	for _, f := range readStage(t, "0-bootstrap") {
+	for _, f := range readStage(t, "0-org-setup") {
 		for i, line := range f.lines {
 			if strings.Contains(line, "storageViewer") {
 				t.Errorf("%s:%d: names the custom role storageViewer, want none planned: %s", f.path, i+1, strings.TrimSpace(line))
@@ -380,7 +410,7 @@ func TestTheManagedFoldersArePlanned(t *testing.T) {
 	}
 	runScenario(t, scenario{
 		name:  "The managed folders are planned",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "fast-iac-state-places.tftest.hcl",
 	})
 }
@@ -392,7 +422,7 @@ func TestTheSixAccountsArePlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The six accounts are planned",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "fast-iac-accounts.tftest.hcl",
 	})
 }
@@ -402,7 +432,7 @@ func TestTheirNamesAreOpaque(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Their names are opaque",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "fast-bucket-names.tftest.hcl",
 	})
 }
@@ -414,7 +444,7 @@ func TestReplacingFoundationOrTheLogsProjectFails(t *testing.T) {
 		t.Parallel()
 		runScenario(t, scenario{
 			name:       "Replacing foundation or the logs project fails",
-			stage:      "0-bootstrap",
+			stage:      "0-org-setup",
 			file:       "replace-foundation.tftest.hcl",
 			failingRun: "plan_replacing_foundation",
 			wantRE:     []string{`Resource instance google_folder\.foundation has prevent_destroy set, but the plan calls for it to be destroyed`},
@@ -424,7 +454,7 @@ func TestReplacingFoundationOrTheLogsProjectFails(t *testing.T) {
 		t.Parallel()
 		runScenario(t, scenario{
 			name:       "Replacing foundation or the logs project fails",
-			stage:      "0-bootstrap",
+			stage:      "0-org-setup",
 			file:       "replace-logs-project.tftest.hcl",
 			failingRun: "plan_replacing_the_logs_project",
 			wantRE:     []string{`Resource instance google_project\.logs has prevent_destroy set, but the plan calls for it to be destroyed`},
@@ -460,7 +490,7 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 			}
 		}
 	}
-	for _, stage := range []string{"0-bootstrap"} {
+	for _, stage := range []string{"0-org-setup"} {
 		t.Run(stage, func(t *testing.T) {
 			runScenario(t, scenario{
 				name:  "The stage tests run without credentials",
@@ -476,38 +506,34 @@ func TestTheStageTestsRunWithoutCredentials(t *testing.T) {
 // (design.md, Decision 3), and the organization baseline's grants
 // (openspec/changes/archive/2026-12-13-stage-0-organization-baseline), each with the spec whose grants it holds.
 var grantAddresses = map[string]string{
-	"google_service_account_iam_member.act_as_web":        "stage-access",
-	"google_service_account_iam_member.impersonate":       "stage-access",
-	"google_kms_crypto_key_iam_member.state":              "stage-access",
-	"google_kms_crypto_key_iam_member.app_sign":           "stage-access",
-	"google_kms_crypto_key_iam_member.app_import":         "stage-access",
-	"google_storage_bucket_iam_member.state":              "stage-access",
-	"google_storage_bucket_iam_member.outputs":            "stage-access",
-	"google_storage_bucket_iam_member.handed_on":          "stage-access",
-	"google_storage_bucket_iam_member.iac":                "stage-access",
-	"google_storage_managed_folder_iam_member.iac":        "stage-access",
-	"google_kms_key_ring_iam_member.find_keys":            "stage-access",
-	"google_kms_key_ring_iam_member.app_import":           "stage-access",
-	"google_kms_key_ring_iam_member.list_keys":            "stage-access",
-	"google_kms_key_ring_iam_member.web_list_keys":        "stage-access",
-	"google_secret_manager_secret_iam_member.gandi":       "stage-access",
-	"google_secret_manager_secret_iam_member.signin":      "stage-access",
-	"google_secret_manager_secret_iam_member.web":         "stage-access",
-	"google_artifact_registry_repository_iam_member.push": "stage-access",
-	"google_project_iam_member.stage":                     "stage-access",
-	"google_project_iam_member.run_deployer":              "stage-access",
-	"google_project_iam_member.run_lister":                "stage-access",
-	"google_project_iam_member.project_updater":           "stage-access",
-	"google_project_iam_member.iac_org_seed_updater":      "stage-access",
-	"google_project_iam_member.iac_org_logs_updater":      "stage-access",
-	"google_project_iam_member.iac_org_logs_role_viewer":  "stage-access",
-	"google_project_iam_member.bucket_lister":             "stage-access",
-	"google_organization_iam_member.stage":                "stage-access",
-	"google_folder_iam_member.stage":                      "stage-access",
-	"google_billing_account_iam_member.stage":             "stage-access",
-	"google_project_iam_member.audit_sink":                "organization-baseline",
-	"google_organization_iam_member.groups":               "organization-baseline",
-	"google_billing_account_iam_member.groups":            "organization-baseline",
+	"google_service_account_iam_member.impersonate":                  "stage-access",
+	"google_kms_crypto_key_iam_member.state":                         "stage-access",
+	"google_kms_crypto_key_iam_member.app_sign":                      "stage-access",
+	"google_kms_crypto_key_iam_member.app_import":                    "stage-access",
+	"google_storage_bucket_iam_member.iac":                           "stage-access",
+	"google_storage_managed_folder_iam_member.iac":                   "stage-access",
+	"google_kms_key_ring_iam_member.find_keys":                       "stage-access",
+	"google_kms_key_ring_iam_member.app_import":                      "stage-access",
+	"google_kms_key_ring_iam_member.list_keys":                       "stage-access",
+	"google_kms_key_ring_iam_member.web_list_keys":                   "stage-access",
+	"google_secret_manager_secret_iam_member.gandi":                  "stage-access",
+	"google_secret_manager_secret_iam_member.signin":                 "stage-access",
+	"google_secret_manager_secret_iam_member.web":                    "stage-access",
+	"google_project_iam_member.stage":                                "stage-access",
+	"google_project_iam_member.iac_org_seed_updater":                 "stage-access",
+	"google_project_iam_member.iac_org_logs_updater":                 "stage-access",
+	"google_project_iam_member.iac_org_logs_role_viewer":             "stage-access",
+	"google_project_iam_member.bucket_lister":                        "stage-access",
+	"google_organization_iam_member.stage":                           "stage-access",
+	"google_folder_iam_member.stage":                                 "stage-access",
+	"google_billing_account_iam_member.stage":                        "stage-access",
+	"google_artifact_registry_repository_iam_member.iac_github_push": "stage-access",
+	"google_service_account_iam_member.iac_github_act_as_web":        "stage-access",
+	"google_project_iam_member.iac_github_run_deployer":              "stage-access",
+	"google_project_iam_member.iac_github_run_lister":                "stage-access",
+	"google_project_iam_member.audit_sink":                           "organization-baseline",
+	"google_organization_iam_member.groups":                          "organization-baseline",
+	"google_billing_account_iam_member.groups":                       "organization-baseline",
 }
 
 // Scenario: The stage tests run without credentials
@@ -516,7 +542,7 @@ var grantAddresses = map[string]string{
 func TestTheStageTestsRunWithoutCredentialsCoverEveryGrant(t *testing.T) {
 	t.Parallel()
 	grant := regexp.MustCompile(`^google_.+_iam_(member|binding|policy|audit_config)$`)
-	for _, b := range blocks(readStage(t, "0-bootstrap")) {
+	for _, b := range blocks(readStage(t, "0-org-setup")) {
 		if b.kind != "resource" || !grant.MatchString(b.typ) {
 			continue
 		}
@@ -543,27 +569,27 @@ func TestNoStageUsesAnAuthoritativeIAMOrACLResource(t *testing.T) {
 func TestNoStageUsesAnAuthoritativeIAMOrACLResourceRefusesAPlantedOne(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, file, code, want string }{
-		{"a whole policy", "0-bootstrap/planted.tf",
+		{"a whole policy", "0-org-setup/planted.tf",
 			`resource "google_project_iam_policy" "planted" {}`, "google_project_iam_policy"},
-		{"a whole policy, google-beta", "0-bootstrap/planted.tf",
+		{"a whole policy, google-beta", "0-org-setup/planted.tf",
 			`resource "google-beta_folder_iam_policy" "planted" {}`, "google-beta_folder_iam_policy"},
-		{"every member of a role", "0-bootstrap/planted.tf",
+		{"every member of a role", "0-org-setup/planted.tf",
 			`resource "google_project_iam_binding" "planted" {}`, "google_project_iam_binding"},
-		{"every member of a role, google-beta", "0-bootstrap/planted.tf",
+		{"every member of a role, google-beta", "0-org-setup/planted.tf",
 			`resource "google-beta_organization_iam_binding" "planted" {}`, "google-beta_organization_iam_binding"},
-		{"a whole audit-log configuration", "0-bootstrap/planted.tf",
+		{"a whole audit-log configuration", "0-org-setup/planted.tf",
 			`resource "google_organization_iam_audit_config" "planted" {}`, "google_organization_iam_audit_config"},
-		{"the google_iam_policy data source", "0-bootstrap/planted.tf",
+		{"the google_iam_policy data source", "0-org-setup/planted.tf",
 			`data "google_iam_policy" "planted" {}`, "google_iam_policy"},
-		{"a whole bucket ACL", "0-bootstrap/planted.tf",
+		{"a whole bucket ACL", "0-org-setup/planted.tf",
 			`resource "google_storage_bucket_acl" "planted" {}`, "google_storage_bucket_acl"},
-		{"a whole object ACL", "0-bootstrap/planted.tf",
+		{"a whole object ACL", "0-org-setup/planted.tf",
 			`resource "google_storage_object_acl" "planted" {}`, "google_storage_object_acl"},
-		{"a whole default object ACL", "0-bootstrap/planted.tf",
+		{"a whole default object ACL", "0-org-setup/planted.tf",
 			`resource "google_storage_default_object_acl" "planted" {}`, "google_storage_default_object_acl"},
-		{"in a module", "0-bootstrap/modules/planted/main.tf",
+		{"in a module", "0-org-setup/modules/planted/main.tf",
 			`resource "google_kms_key_ring_iam_binding" "planted" {}`, "google_kms_key_ring_iam_binding"},
-		{"in another stage", "2-workloads/modules/planted/main.tf",
+		{"in another stage", "2-github/modules/planted/main.tf",
 			`resource "google_secret_manager_secret_iam_policy" "planted" {}`, "google_secret_manager_secret_iam_policy"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -581,7 +607,7 @@ func TestNoStageUsesAnAuthoritativeIAMOrACLResourceRefusesAPlantedOne(t *testing
 		t.Parallel()
 		copied := t.TempDir()
 		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
-		plant(t, filepath.Join(copied, "tofu", "0-bootstrap", "planted.tf"), "# resource \"google_project_iam_binding\" \"planted\" {}\n")
+		plant(t, filepath.Join(copied, "tofu", "0-org-setup", "planted.tf"), "# resource \"google_project_iam_binding\" \"planted\" {}\n")
 		if problems := authoritativeAccess(copied); len(problems) != 0 {
 			t.Errorf("the check found %q in a comment, want nothing", problems)
 		}
@@ -590,17 +616,17 @@ func TestNoStageUsesAnAuthoritativeIAMOrACLResourceRefusesAPlantedOne(t *testing
 
 // Scenario: No stage uses an authoritative IAM or ACL resource
 // (its "AND it declares at least one grant, each of type google_*_iam_member": a check that read
-// no grant in 0-bootstrap fails; design.md of no-whole-object-overwrites, Decision 2.)
+// no grant in 0-org-setup fails; design.md of no-whole-object-overwrites, Decision 2.)
 func TestNoStageUsesAnAuthoritativeIAMOrACLResourceFailsWithoutAGrant(t *testing.T) {
 	t.Parallel()
-	t.Run("0-bootstrap holds no _iam_member", func(t *testing.T) {
+	t.Run("0-org-setup holds no _iam_member", func(t *testing.T) {
 		t.Parallel()
 		copied := t.TempDir()
-		plant(t, filepath.Join(copied, "tofu", "0-bootstrap", "main.tf"),
+		plant(t, filepath.Join(copied, "tofu", "0-org-setup", "main.tf"),
 			"resource \"google_service_account\" \"only\" {}\n# resource \"google_project_iam_member\" \"commented\" {}\n")
 		problems := authoritativeAccess(copied)
 		if !mentions(problems, "_iam_member") {
-			t.Errorf("the check found %q, want a problem saying 0-bootstrap declares no _iam_member grant", problems)
+			t.Errorf("the check found %q, want a problem saying 0-org-setup declares no _iam_member grant", problems)
 		}
 	})
 	t.Run("no stage at all", func(t *testing.T) {
@@ -633,7 +659,7 @@ var stageDirRE = regexp.MustCompile(`^[0-9]+-[a-z0-9-]+$`)
 // authoritativeAccess reads every tofu/<n>-<name>/ under repo (modules included; .terraform/ and
 // the stage's own tests/ left out) as text, comments blanked out, and returns a problem for each
 // authoritative IAM or whole-ACL block, plus one when it read no stage, a stage with no .tf
-// file, or no google_*_iam_member grant in 0-bootstrap.
+// file, or no google_*_iam_member grant in 0-org-setup.
 func authoritativeAccess(repo string) []string {
 	var problems []string
 	entries, err := os.ReadDir(filepath.Join(repo, "tofu"))
@@ -663,7 +689,7 @@ func authoritativeAccess(repo string) []string {
 				problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q sets a whole ACL", b.file, b.line, b.typ, b.name))
 			case b.kind == "data" && b.typ == "google_iam_policy":
 				problems = append(problems, fmt.Sprintf("%s:%d: data %q %q builds a whole policy", b.file, b.line, b.typ, b.name))
-			case b.kind == "resource" && e.Name() == "0-bootstrap" && strings.HasSuffix(b.typ, "_iam_member"):
+			case b.kind == "resource" && e.Name() == "0-org-setup" && strings.HasSuffix(b.typ, "_iam_member"):
 				members++
 			}
 		}
@@ -672,7 +698,7 @@ func authoritativeAccess(repo string) []string {
 		problems = append(problems, "tofu/ holds no <n>-<name>/ stage directory")
 	}
 	if members == 0 {
-		problems = append(problems, "tofu/0-bootstrap/ declares no google_*_iam_member grant: the check read no grant")
+		problems = append(problems, "tofu/0-org-setup/ declares no google_*_iam_member grant: the check read no grant")
 	}
 	return problems
 }
@@ -702,60 +728,43 @@ func readStageAt(repo, stage string) ([]codeFile, error) {
 	return files, err
 }
 
-// Requirement: Stage 0 hands on the `units` folder's ID
+// Requirement: Stage 0 hands on the folders' IDs in iac-outputs
 
-// Scenario: The units folder's ID is handed on
-func TestTheUnitsFoldersIDIsHandedOn(t *testing.T) {
+// Scenario: The handed-on values are written to iac-outputs
+func TestTheHandedOnValuesAreWrittenToIacOutputs(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The units folder's ID is handed on",
-		stage: "0-bootstrap",
-		file:  "units-folder-handed-on.tftest.hcl",
-	})
-}
-
-// Scenario: The unit folders' IDs are handed on with it
-func TestTheUnitFoldersIDsAreHandedOnWithIt(t *testing.T) {
-	t.Parallel()
-	runScenario(t, scenario{
-		name:  "The unit folders' IDs are handed on with it",
-		stage: "0-bootstrap",
-		file:  "unit-folders-handed-on.tftest.hcl",
+		name:  "The handed-on values are written to iac-outputs",
+		stage: "0-org-setup",
+		file:  "iac-outputs-handed-on.tftest.hcl",
 	})
 }
 
 // Scenario: Stage 0 hands on nothing else
 // (read from the code, since `tofu test` can't list every planned object: each
-// google_storage_bucket_object stage 0 declares is one planned object, named by its `name`; the
-// one under outputs/ must be outputs/0-bootstrap.json, and a check that finds no handed-on object
-// at all fails, so it can't rot into reading nothing.)
+// google_storage_bucket_object stage 0 declares is one planned object, named by its `name`, and
+// it must be tfvars/0-org-setup.auto.tfvars.json in the bucket iac-outputs; a check that finds
+// none fails, so it can't rot into reading nothing.)
 func TestStage0HandsOnNothingElse(t *testing.T) {
 	t.Parallel()
-	files := readStage(t, "0-bootstrap")
+	files := readStage(t, "0-org-setup")
+	inOutputs := regexp.MustCompile(`(?m)^\s*bucket\s*=\s*google_storage_bucket\.fast\["iac-outputs"\]\.name\s*$`)
+	tfvars := regexp.MustCompile(`(?m)^\s*name\s*=\s*"tfvars/0-org-setup\.auto\.tfvars\.json"\s*$`)
+	many := regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`)
 	handedOn := 0
 	for _, b := range blocks(files) {
 		if b.kind != "resource" || b.typ != "google_storage_bucket_object" {
 			continue
 		}
 		body := blockBody(files, b)
-		if regexp.MustCompile(`(?m)^\s*(count|for_each)\s*=`).MatchString(body) {
-			t.Errorf("%s:%d: resource %q %q plans more than one object (count or for_each): stage 0 hands on one object", b.file, b.line, b.typ, b.name)
+		if many.MatchString(body) || !inOutputs.MatchString(body) || !tfvars.MatchString(body) {
+			t.Errorf("%s:%d: resource %q %q plans an object other than the one tfvars/0-org-setup.auto.tfvars.json in iac-outputs", b.file, b.line, b.typ, b.name)
 			continue
 		}
-		m := regexp.MustCompile(`(?m)^\s*name\s*=\s*"([^"$]*)"\s*$`).FindStringSubmatch(body)
-		if m == nil {
-			t.Errorf("%s:%d: resource %q %q names its object with no fixed name: can't tell it isn't under outputs/", b.file, b.line, b.typ, b.name)
-			continue
-		}
-		switch {
-		case m[1] == "outputs/0-bootstrap.json":
-			handedOn++
-		case strings.HasPrefix(m[1], "outputs/"):
-			t.Errorf("%s:%d: resource %q %q plans %s: stage 0 hands on nothing but outputs/0-bootstrap.json", b.file, b.line, b.typ, b.name, m[1])
-		}
+		handedOn++
 	}
 	if handedOn != 1 {
-		t.Errorf("stage 0 plans %d objects outputs/0-bootstrap.json, want exactly 1", handedOn)
+		t.Errorf("stage 0 plans %d objects tfvars/0-org-setup.auto.tfvars.json in iac-outputs, want exactly 1", handedOn)
 	}
 }
 
@@ -826,13 +835,20 @@ func TestTheReposModuleHoldsOnlyTheReposCredential(t *testing.T) {
 	holdsOnlyItsCredential(t, "repos")
 }
 
+// Scenario: The planning module holds only the planning credential
+// (read from the code as the labels module's.)
+func TestThePlanningModuleHoldsOnlyThePlanningCredential(t *testing.T) {
+	t.Parallel()
+	holdsOnlyItsCredential(t, "planning")
+}
+
 // holdsOnlyItsCredential checks that stage 2's module named module is given exactly
 // github.<module>, which no other module is given, whose token is var.token_<module> and owner
 // var.owner, and that the module's source declares no provider configuration of its own.
 func holdsOnlyItsCredential(t *testing.T, module string) {
 	t.Helper()
-	files := readStage(t, "2-workloads")
-	own, inModules := stageOwnFiles(files, "2-workloads")
+	files := readStage(t, "2-github")
+	own, inModules := stageOwnFiles(files, "2-github")
 	alias := "github." + module
 	var called *hclBlock
 	for _, m := range hclBlocks(own, "module") {
@@ -849,7 +865,7 @@ func holdsOnlyItsCredential(t *testing.T, module string) {
 		}
 	}
 	if called == nil {
-		t.Fatalf("tofu/2-workloads/ calls no module %q", module)
+		t.Fatalf("tofu/2-github/ calls no module %q", module)
 	}
 	var config *hclBlock
 	for _, p := range hclBlocks(own, "provider") {
@@ -858,7 +874,7 @@ func holdsOnlyItsCredential(t *testing.T, module string) {
 		}
 	}
 	if config == nil {
-		t.Fatalf(`tofu/2-workloads/ has no provider "github" configuration with alias %q`, module)
+		t.Fatalf(`tofu/2-github/ has no provider "github" configuration with alias %q`, module)
 	}
 	if got := attr(config.body, "token"); got != "var.token_"+module {
 		t.Errorf("%s:%d: %s's token is %q, want var.token_%s", config.file, config.line, alias, got, module)
@@ -870,7 +886,7 @@ func holdsOnlyItsCredential(t *testing.T, module string) {
 	if !strings.HasPrefix(source, "./modules/") {
 		t.Fatalf("%s:%d: module %q has source %q, want a directory under ./modules/", called.file, called.line, module, source)
 	}
-	dir := path.Join("tofu/2-workloads", source) + "/"
+	dir := path.Join("tofu/2-github", source) + "/"
 	read := 0
 	for _, f := range inModules {
 		if !strings.HasPrefix(f.path, dir) {
@@ -936,12 +952,12 @@ func attr(body, name string) string {
 }
 
 // Scenario: Stage 2 has no default GitHub provider configuration
-// (every provider "github" block under tofu/2-workloads/, modules included, has an alias, and
+// (every provider "github" block under tofu/2-github/, modules included, has an alias, and
 // the module of that name is given github.<alias>.)
 func TestStage2HasNoDefaultGitHubProviderConfiguration(t *testing.T) {
 	t.Parallel()
-	files := readStage(t, "2-workloads")
-	own, _ := stageOwnFiles(files, "2-workloads")
+	files := readStage(t, "2-github")
+	own, _ := stageOwnFiles(files, "2-github")
 	given := map[string][]string{}
 	for _, m := range hclBlocks(own, "module") {
 		given[m.name] = githubConfigs(m.body)
@@ -962,13 +978,13 @@ func TestStage2HasNoDefaultGitHubProviderConfiguration(t *testing.T) {
 		}
 	}
 	if configs == 0 {
-		t.Errorf("tofu/2-workloads/ has no provider \"github\" configuration: the check read none")
+		t.Errorf("tofu/2-github/ has no provider \"github\" configuration: the check read none")
 	}
 }
 
 // Scenario: Code that would borrow a credential fails the check
 // (as the authoritative-IAM check: one case per planted violation, each on a copy of
-// tofu/2-workloads/, and the unchanged copy passes, so the check can't rot into reading
+// tofu/2-github/, and the unchanged copy passes, so the check can't rot into reading
 // nothing or refusing everything.)
 func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 	t.Parallel()
@@ -977,7 +993,7 @@ func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 		copied := t.TempDir()
 		copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
 		if problems := borrowedCredentials(copied); len(problems) != 0 {
-			t.Errorf("the check found %q in tofu/2-workloads/ as it is, want nothing", problems)
+			t.Errorf("the check found %q in tofu/2-github/ as it is, want nothing", problems)
 		}
 	})
 	for _, c := range []struct {
@@ -1003,7 +1019,7 @@ func TestCodeThatWouldBorrowACredentialFailsTheCheck(t *testing.T) {
 			t.Parallel()
 			copied := t.TempDir()
 			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
-			c.edit(t, filepath.Join(copied, "tofu", "2-workloads"))
+			c.edit(t, filepath.Join(copied, "tofu", "2-github"))
 			problems := borrowedCredentials(copied)
 			if !mentions(problems, c.want) {
 				t.Errorf("planted %s; the check found %q, want a problem naming %s", c.name, problems, c.want)
@@ -1027,13 +1043,13 @@ func replaceIn(t *testing.T, path, old, new string) {
 	}
 }
 
-// borrowedCredentials reads tofu/2-workloads/ under repo as text and returns a problem for each
+// borrowedCredentials reads tofu/2-github/ under repo as text and returns a problem for each
 // piece of code that would let a GitHub resource borrow a credential: a GitHub resource in the
 // stage's own code, a module holding GitHub resources that is not given exactly its own
 // configuration github.<module>, and a GitHub provider configuration without an alias or whose
 // token is not its module's input token_<alias>.
 func borrowedCredentials(repo string) []string {
-	const stage = "2-workloads"
+	const stage = "2-github"
 	files, err := readStageAt(repo, stage)
 	if err != nil {
 		return []string{fmt.Sprintf("read tofu/%s/: %v", stage, err)}
@@ -1154,12 +1170,12 @@ func providersGiven(body, name string) []string {
 // Requirement: Module tokens are ephemeral inputs
 
 // Scenario: The labels token is ephemeral
-// (every variable "token_*" under tofu/2-workloads/, modules included, and token_labels among
+// (every variable "token_*" under tofu/2-github/, modules included, and token_labels among
 // them.)
 func TestTheLabelsTokenIsEphemeral(t *testing.T) {
 	t.Parallel()
 	missing := map[string]bool{"token_labels": true}
-	for _, v := range hclBlocks(readStage(t, "2-workloads"), "variable") {
+	for _, v := range hclBlocks(readStage(t, "2-github"), "variable") {
 		if !strings.HasPrefix(v.name, "token_") {
 			continue
 		}
@@ -1171,7 +1187,7 @@ func TestTheLabelsTokenIsEphemeral(t *testing.T) {
 		}
 	}
 	for name := range missing {
-		t.Errorf("tofu/2-workloads/ declares no variable %q", name)
+		t.Errorf("tofu/2-github/ declares no variable %q", name)
 	}
 }
 
@@ -1184,7 +1200,7 @@ func TestTheSignInSecretIsPlannedWithoutAValue(t *testing.T) {
 	name := "The sign-in secret is planned without a value"
 	runScenario(t, scenario{
 		name:    name,
-		stage:   "0-bootstrap",
+		stage:   "0-org-setup",
 		file:    "signin-secret-no-value.tftest.hcl",
 		planRun: "the_sign_in_secret_is_planned_without_a_value",
 		check: func(t *testing.T, plan string) {
@@ -1198,7 +1214,7 @@ func TestTheSignInSecretIsPlannedWithoutAValue(t *testing.T) {
 }
 
 // Scenario: Stage code declares no secret version
-// (read from the code of tofu/0-bootstrap/, modules included; seen failing on a copy with a
+// (read from the code of tofu/0-org-setup/, modules included; seen failing on a copy with a
 // planted version, or a planted input for a secret's value, so it can't rot into reading
 // nothing.)
 func TestStageCodeDeclaresNoSecretVersion(t *testing.T) {
@@ -1227,9 +1243,9 @@ func TestStageCodeDeclaresNoSecretVersion(t *testing.T) {
 			t.Parallel()
 			copied := t.TempDir()
 			copyTree(t, filepath.Join(root, "tofu"), filepath.Join(copied, "tofu"))
-			plant(t, filepath.Join(copied, "tofu", "0-bootstrap", filepath.FromSlash(c.file)), "\n"+c.code+"\n")
+			plant(t, filepath.Join(copied, "tofu", "0-org-setup", filepath.FromSlash(c.file)), "\n"+c.code+"\n")
 			if problems := secretValues(copied); !mentions(problems, c.want) {
-				t.Errorf("planted %s in tofu/0-bootstrap/%s; the check found %q, want a problem naming %s", c.code, c.file, problems, c.want)
+				t.Errorf("planted %s in tofu/0-org-setup/%s; the check found %q, want a problem naming %s", c.code, c.file, problems, c.want)
 			}
 		})
 	}
@@ -1243,16 +1259,16 @@ var secretVersion = regexp.MustCompile(`^google(-beta)?_secret_manager_(regional
 // name keys, they hold no key material).
 var secretInput = regexp.MustCompile(`secret|token|password|passphrase|private`)
 
-// secretValues reads tofu/0-bootstrap/ under repo (modules included) as text, comments blanked
+// secretValues reads tofu/0-org-setup/ under repo (modules included) as text, comments blanked
 // out, and returns a problem for each secret version resource and each input named for a
 // secret's value, plus one when it read no .tf file.
 func secretValues(repo string) []string {
-	files, err := readStageAt(repo, "0-bootstrap")
+	files, err := readStageAt(repo, "0-org-setup")
 	if err != nil {
-		return []string{fmt.Sprintf("read tofu/0-bootstrap/: %v", err)}
+		return []string{fmt.Sprintf("read tofu/0-org-setup/: %v", err)}
 	}
 	if len(files) == 0 {
-		return []string{"tofu/0-bootstrap/ has no .tf file"}
+		return []string{"tofu/0-org-setup/ has no .tf file"}
 	}
 	var problems []string
 	for _, b := range blocks(files) {
@@ -1277,7 +1293,7 @@ func TestTheSeedProjectIsPlannedWithFASTsDisplayName(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "The seed project is planned with FAST's display name",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "seed-project-planned.tftest.hcl",
 	})
 	markedByTheProvider(t)
@@ -1288,7 +1304,7 @@ func TestReplacingTheSeedProjectFails(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "Replacing the seed project fails",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "replace-seed-project.tftest.hcl",
 		failingRun: "plan_replacing_the_seed_project",
 		wantRE:     []string{`Resource instance google_project\.seed has prevent_destroy set, but the plan calls for it to be destroyed`},

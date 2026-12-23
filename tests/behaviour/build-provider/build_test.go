@@ -3,7 +3,7 @@
 // Decision 1; spec plan-run). They call providerbuild.Main in-process with a runner that starts
 // only the real Go toolchain (the build fetches Go modules, as the workflow's step does before
 // the Google sign-in), then real
-// OpenTofu on a copy of tofu/2-workloads/ with the settings the command handed on through
+// OpenTofu on a copy of tofu/2-github/ with the settings the command handed on through
 // GITHUB_ENV, a mirror standing in for the registry for every other provider, and every proxy
 // pointing at a closed port. No Google, GitHub or Gandi credential is given to either.
 package buildprovider_test
@@ -64,13 +64,13 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 	// Build the provider as the Plan workflow's step does.
 	runnerTemp, settings := build(t, goBin, root)
 
-	// Initialise a copy of tofu/2-workloads/ (with config/, which its code reads) with only
+	// Initialise a copy of tofu/2-github/ (with config/, which its code reads) with only
 	// those settings, and every proxy pointing at a closed port.
 	tree := t.TempDir()
-	for _, d := range []string{"tofu/2-workloads", "config"} {
+	for _, d := range []string{"tofu/2-github", "config"} {
 		copyTree(t, filepath.Join(root, filepath.FromSlash(d)), filepath.Join(tree, filepath.FromSlash(d)))
 	}
-	stage := filepath.Join(tree, "tofu", "2-workloads")
+	stage := filepath.Join(tree, "tofu", "2-github")
 	committedLock, err := os.ReadFile(filepath.Join(stage, ".terraform.lock.hcl"))
 	if err != nil {
 		t.Fatal(err)
@@ -113,9 +113,9 @@ func TestStage2IsInitialisedWithTheBuiltProviderAndNothingFetched(t *testing.T) 
 		}
 	}
 
-	// AND nothing in .terraform/ links outside tofu/2-workloads/.
+	// AND nothing in .terraform/ links outside tofu/2-github/.
 	for _, l := range linksOutside(t, stage) {
-		t.Errorf("%s links outside tofu/2-workloads/", l)
+		t.Errorf("%s links outside tofu/2-github/", l)
 	}
 
 	// AND every other provider is installed at the version the committed lock names, with the
@@ -324,7 +324,7 @@ func buildInputs(t *testing.T, root string) {
 	t.Helper()
 	cachekey.Files(t, filepath.Join(root, "go.mod"), filepath.Join(root, "go.sum"),
 		filepath.Join(root, "cmd"), filepath.Join(root, "internal"),
-		filepath.Join(root, "tofu", "2-workloads"), filepath.Join(root, "config"))
+		filepath.Join(root, "tofu", "2-github"), filepath.Join(root, "config"))
 	cachekey.Getenv("TF_CLI_CONFIG_FILE", "CI")
 }
 

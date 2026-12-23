@@ -1,4 +1,0 @@
-# Test configuration for the scenario "Configured roles reach the read-write identities":
-# bootstrap-rw gets one role on the seed project, one on the organization and one on the
-# billing account, resman-rw one on the units folder.
-approver_github_id: '424242'

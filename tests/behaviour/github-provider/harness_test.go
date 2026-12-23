@@ -187,11 +187,11 @@ func (w *workDir) at(api *githubapi.Server) *workDir {
 	return w
 }
 
-// writes are the requests that aren't GET.
+// writes are the requests that don't only read: neither GET nor a GraphQL query.
 func writes(requests []githubapi.Request) []githubapi.Request {
 	var out []githubapi.Request
 	for _, r := range requests {
-		if r.Method != http.MethodGet {
+		if !r.IsRead() {
 			out = append(out, r)
 		}
 	}
@@ -201,12 +201,31 @@ func writes(requests []githubapi.Request) []githubapi.Request {
 // issueLabelsPath is an issue's whole set of labels, which a write names all at once.
 var issueLabelsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/issues/[0-9]+/labels/?$`)
 
+// rulesetPath is one repository ruleset, by its ID: GitHub's one call that changes a ruleset is
+// a PUT here, holding the ruleset whole (spec object-writes).
+var rulesetPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/rulesets/[0-9]+$`)
+
+// topicsPath is one repository's topics: GitHub's one call that changes them is a PUT here, holding
+// them all (spec object-writes).
+var topicsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/topics$`)
+
+// viewsPath is where a POST makes one view of a project, naming its one group-by field in a list.
+var viewsPath = regexp.MustCompile(`^/orgs/[^/]+/projectsV2/[0-9]+/views$`)
+
+// rulesetsPath is where a POST makes one ruleset of a repository, its rules in a list.
+var rulesetsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/rulesets$`)
+
 // wholeObjectWrites are the requests that replace a whole object: every PUT, and every write
 // that names more than one label, as one to an issue's whole set of labels or one whose JSON
-// body holds a list.
+// body holds a list. A PUT of one ruleset by its ID or of one repository's topics is GitHub's
+// only update of either, and isn't one; nor is a POST that makes one project view or one ruleset,
+// which replaces nothing.
 func wholeObjectWrites(requests []githubapi.Request) []githubapi.Request {
 	var out []githubapi.Request
 	for _, r := range writes(requests) {
+		if r.Method == http.MethodPut && (rulesetPath.MatchString(r.Path) || topicsPath.MatchString(r.Path)) || r.Method == http.MethodPost && (viewsPath.MatchString(r.Path) || rulesetsPath.MatchString(r.Path)) {
+			continue
+		}
 		if r.Method == http.MethodPut || issueLabelsPath.MatchString(r.Path) || holdsList(r.Body) {
 			out = append(out, r)
 		}
@@ -285,6 +304,10 @@ type planChange struct {
 		AfterUnknown map[string]any `json:"after_unknown"`
 		// ReplacePaths are the attributes that force a replacement, each as a path.
 		ReplacePaths [][]any `json:"replace_paths"`
+		// Importing is set when the change imports the object, with the import's id.
+		Importing *struct {
+			ID string `json:"id"`
+		} `json:"importing"`
 	} `json:"change"`
 }
 
@@ -311,4 +334,30 @@ func (w *workDir) proposed(plan string) []planChange {
 		}
 	}
 	return proposed
+}
+
+// stateValues are the attribute values the state records for address, from `tofu show
+// -json`; nil when the state doesn't hold it.
+func (w *workDir) stateValues(address string) map[string]any {
+	w.t.Helper()
+	out := w.must("show", "-json")
+	var doc struct {
+		Values struct {
+			RootModule struct {
+				Resources []struct {
+					Address string         `json:"address"`
+					Values  map[string]any `json:"values"`
+				} `json:"resources"`
+			} `json:"root_module"`
+		} `json:"values"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		w.t.Fatalf("tofu show -json is not a state document: %v\n%s", err, out)
+	}
+	for _, r := range doc.Values.RootModule.Resources {
+		if r.Address == address {
+			return r.Values
+		}
+	}
+	return nil
 }

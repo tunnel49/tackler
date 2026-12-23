@@ -9,11 +9,11 @@ import (
 	"github.com/tunnel49/tackler/internal/providerbuild"
 )
 
-// repoWith is a repository whose tofu/2-workloads/versions.tf is versions.
+// repoWith is a repository whose tofu/2-github/versions.tf is versions.
 func repoWith(t *testing.T, versions string) string {
 	t.Helper()
 	repo := t.TempDir()
-	dir := filepath.Join(repo, "tofu", "2-workloads")
+	dir := filepath.Join(repo, "tofu", "2-github")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestVersionWithoutARequirementIsAnError(t *testing.T) {
   }
 }
 `)
-	if v, err := providerbuild.Version(repo); err == nil || !strings.Contains(err.Error(), "tofu/2-workloads/versions.tf") {
-		t.Errorf("Version = %q, %v; want an error naming tofu/2-workloads/versions.tf", v, err)
+	if v, err := providerbuild.Version(repo); err == nil || !strings.Contains(err.Error(), "tofu/2-github/versions.tf") {
+		t.Errorf("Version = %q, %v; want an error naming tofu/2-github/versions.tf", v, err)
 	}
 }

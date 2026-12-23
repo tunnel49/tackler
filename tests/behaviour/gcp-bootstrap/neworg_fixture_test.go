@@ -1,10 +1,10 @@
 package gcpbootstrap_test
 
-// The fixture of the new-organization run (`gcp-bootstrap` with no argument; change
+// The fixture of the new-organization run (change
 // bootstrap-runs-stage-0, design.md Decisions 2 to 11). Each run gets:
 //
-//   - a fixture clone as its working directory: the repository's own tofu/0-bootstrap/ and
-//     config/, and .github/actions/install-toolchain/action.yaml with
+//   - a fixture clone as its working directory: the repository's own tofu/0-org-setup/ and
+//     config/, tofu/2-project-factory/ with its state place only, and .github/actions/install-toolchain/action.yaml with
 //     TOFU_SHA256 replaced by the SHA-256 of the stand-in release (Decision 3, 11);
 //   - HOME, a temporary directory that a test may share between runs (a stopped run picked up
 //     by running it again);
@@ -16,7 +16,7 @@ package gcpbootstrap_test
 //
 // gcloud answers are what `--format=value(...)` prints (one name per line, nothing when there
 // is none), except the pool, which is JSON; tofu answers write the local state on apply where
-// Decision 6 puts it (the work directory, three levels above code/tofu/0-bootstrap/).
+// Decision 6 puts it (the work directory, three levels above code/tofu/0-org-setup/).
 
 import (
 	"crypto/sha256"
@@ -45,13 +45,22 @@ const (
 	newSeed   = "t49-abc123"
 	newNumber = "123456789012"
 	otherSeed = "t49-def456"
-	repoID    = "900000000001"
-	ownerID   = "900000000002"
+	// orgState and stageState are the buckets stage 0 labels tackler-role=iac-org-state and
+	// iac-stage-state, whose names it picks.
+	orgState   = "t49-orgsta"
+	stageState = "t49-stgsta"
+	repoID     = "900000000001"
+	ownerID    = "900000000002"
 	// alertEmail is ALERT_EMAIL, the essential contacts' address.
 	alertEmail  = "alerts@example.com"
 	newRepo     = "example/tackler"
 	accessToken = "ya29.fake-operator-access-token"
 	planMarker  = "Plan: 23 to add, 0 to change, 0 to destroy."
+	orgID       = "100000000001"
+	billing     = "AAAAAA-BBBBBB-CCCCCC"
+	location    = "europe-north1"
+	// bucket is the state bucket of an organization that already has Tackler's objects.
+	bucket      = "t49-tackler-state-aaaaaa"
 	applyMarker = "Apply complete! Resources: 23 added, 0 changed, 0 destroyed."
 )
 
@@ -98,7 +107,7 @@ func readRepo(t *testing.T, rel string) string {
 	return string(data)
 }
 
-// copyTree copies the repository's directory rel into dst/rel, without .terraform/.
+// copyTree copies the repository's directory or file rel into dst/rel, without .terraform/.
 func copyTree(t testing.TB, root, rel, dst string) {
 	t.Helper()
 	src := filepath.Join(root, filepath.FromSlash(rel))
@@ -117,6 +126,9 @@ func copyTree(t testing.TB, root, rel, dst string) {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -132,8 +144,10 @@ func copyTree(t testing.TB, root, rel, dst string) {
 func prepareClone(root, sum string) func(t testing.TB, dir string) {
 	return func(t testing.TB, dir string) {
 		t.Helper()
-		copyTree(t, root, "tofu/0-bootstrap", dir)
+		copyTree(t, root, "tofu/0-org-setup", dir)
 		copyTree(t, root, "config", dir)
+		copyTree(t, root, "tofu/2-project-factory/state-place.json", dir)
+		copyTree(t, root, "tofu/2-github/state-place.json", dir)
 		action := ".github/actions/install-toolchain/action.yaml"
 		data, err := os.ReadFile(filepath.Join(root, action))
 		if err != nil {
@@ -197,7 +211,7 @@ type newOrg struct {
 	env     map[string]string
 	unset   []string
 	found   found
-	// bucket is what gs://<bucket>/0-bootstrap/default.tfstate is.
+	// bucket is what gs://<orgState>/0-org-setup/default.tfstate is.
 	bucket inBucket
 	fail   stopAt
 	// first are rules tried before the fixture's.
@@ -207,6 +221,8 @@ type newOrg struct {
 	serve []byte
 	// plant are files written into the clone (path from its top -> content).
 	plant map[string]string
+	// lack are files left out of the clone.
+	lack []string
 }
 
 // newRun is what a new-organization run gave.
@@ -227,6 +243,13 @@ func gcloudReads(r newOrg, project string) []fakecli.Rule {
 		fakecli.Prefix(ok(accessToken+"\n"), "gcloud", "auth", "print-access-token"),
 		fakecli.Prefix(ok(newNumber+"\n"), "gcloud", "projects", "describe"),
 	)
+	// Stage 0 makes the labelled buckets, so a preview of a new organization finds none.
+	for label, name := range map[string]string{"iac-org-state": orgState, "iac-stage-state": stageState} {
+		if r.preview && !r.found.bucket {
+			name = ""
+		}
+		rules = append(rules, fakecli.Prefix(ok(name+"\n"), "gcloud", "storage", "buckets", "list", "--project="+project, "--filter=labels.tackler-role="+label))
+	}
 	if r.found.bucket {
 		rules = append(rules, fakecli.Prefix(ok(bucket+"\n"), "gcloud", "storage", "buckets", "list"))
 	} else {
@@ -257,9 +280,9 @@ func gcloudReads(r newOrg, project string) []fakecli.Rule {
 	} else {
 		rules = append(rules, fakecli.Prefix(ok(""), "gcloud", "iam", "service-accounts", "list"))
 	}
-	stateFound := ok(`{"name": "0-bootstrap/default.tfstate", "size": 4096}` + "\n")
+	stateFound := ok(`{"name": "0-org-setup/default.tfstate", "size": 4096}` + "\n")
 	notFound := fakecli.Answer{
-		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/0-bootstrap/default.tfstate not found: 404.\n",
+		Stderr: "ERROR: (gcloud.storage.objects.describe) gs://bucket/0-org-setup/default.tfstate not found: 404.\n",
 		Exit:   1,
 	}
 	// The other stages' states are not in the bucket unless a test's first rules say so (the
@@ -291,12 +314,12 @@ const planText = "OpenTofu will perform the following actions:\n\n" +
 
 // stage0Dir is where the run's copy of stage 0's code ends: only an apply there writes the
 // local state.
-const stage0Dir = "code/tofu/0-bootstrap"
+const stage0Dir = "code/tofu/0-org-setup"
 
 // tofuRules are the fake tofu's answers: r's failure, then success for every step.
 func tofuRules(r newOrg) []fakecli.Rule {
 	ok := func(out string) fakecli.Answer { return fakecli.Answer{Stdout: out} }
-	// The local state, where Decision 6 puts it, relative to code/tofu/0-bootstrap/.
+	// The local state, where Decision 6 puts it, relative to code/tofu/0-org-setup/.
 	state := map[string]string{"../../../terraform.tfstate": encryptedState}
 	var rules []fakecli.Rule
 	switch r.fail {
@@ -323,9 +346,8 @@ func tofuRules(r newOrg) []fakecli.Rule {
 		fakecli.Prefix(ok(planText), "tofu", "show"),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyMarker + "\n", Files: state}, "tofu", "apply").In(stage0Dir),
 		// A started state of another stage holds no resource; stage 0's state holds its own.
-		fakecli.Prefix(ok(""), "tofu", "state", "list").In("1-resman"),
 		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-project-factory"),
-		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-workloads"),
+		fakecli.Prefix(ok(""), "tofu", "state", "list").In("2-github"),
 		fakecli.Prefix(ok("google_storage_bucket.state\ngoogle_kms_key_ring.tackler\n"), "tofu", "state", "list"),
 		fakecli.Prefix(ok("OpenTofu v1.13.11\non linux_amd64\n"), "tofu", "version"),
 		// Any other tofu call (mechanics the specs leave open) succeeds quietly.
@@ -339,7 +361,7 @@ func tofuRules(r newOrg) []fakecli.Rule {
 const afterMoveDir = "after-move"
 
 // stageObjectsDir is the working directory in which the fixture's runner runs the fake gcloud to
-// look up the state of a stage other than 0-bootstrap, so that a rule .In(stageObjectsDir)
+// look up any state but stage 0's at its place, so that a rule .In(stageObjectsDir)
 // answers for the objects of a bucket whose name the run draws.
 const stageObjectsDir = "stage-objects"
 
@@ -383,7 +405,7 @@ func (f *fixtureRunner) Run(c cmdrun.Command) (cmdrun.Result, error) {
 		}
 	}
 	if f.objectDirs && c.Name == "gcloud" && len(c.Args) > 3 && c.Args[0] == "storage" && c.Args[1] == "objects" && c.Args[2] == "describe" {
-		if strings.HasSuffix(c.Args[3], "/0-bootstrap/default.tfstate") {
+		if c.Args[3] == stageObject(orgState, "0-org-setup") {
 			if f.migrated() {
 				c.Dir = f.moved
 			}
@@ -479,6 +501,11 @@ func runNew(t *testing.T, r newOrg) newRun {
 		Unset: append([]string{"GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"}, r.unset...),
 		Prepare: func(t testing.TB, dir string) {
 			prepareClone(root, sum)(t, dir)
+			for _, rel := range r.lack {
+				if err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for rel, content := range r.plant {
 				p := filepath.Join(dir, filepath.FromSlash(rel))
 				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -700,7 +727,7 @@ func (n names) all() []string {
 
 // stateKey is the full name of stage 0's state key.
 func (n names) stateKey(project string) string {
-	return "projects/" + project + "/locations/" + location + "/keyRings/" + n.ring + "/cryptoKeys/" + n.state["0-bootstrap"]
+	return "projects/" + project + "/locations/" + location + "/keyRings/" + n.ring + "/cryptoKeys/" + n.state["0-org-setup"]
 }
 
 // planNames are the names given to the first plan of res.

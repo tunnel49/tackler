@@ -1,0 +1,47 @@
+{
+  "to": "module.planning.github_project_status_options.this[\"weave\"]",
+  "id": "2",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "id": "2",
+    "project": 2,
+    "options": [
+      {
+        "name": "Backlog",
+        "color": "gray",
+        "description": "Not planned for now"
+      },
+      {
+        "name": "Todo",
+        "color": "blue",
+        "description": "Ready to be worked on"
+      },
+      {
+        "name": "In progress",
+        "color": "yellow",
+        "description": "Being worked on"
+      },
+      {
+        "name": "In review",
+        "color": "orange",
+        "description": "A pull request is waiting for review"
+      },
+      {
+        "name": "Done",
+        "color": "green",
+        "description": "Finished"
+      },
+      {
+        "name": "Not planned",
+        "color": "gray",
+        "description": "Closed without doing it"
+      },
+      {
+        "name": "Duplicate",
+        "color": "gray",
+        "description": "Closed as a duplicate"
+      }
+    ]
+  }
+}

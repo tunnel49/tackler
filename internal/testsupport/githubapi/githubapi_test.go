@@ -36,6 +36,7 @@ var planRun = githubapi.Run{
 	Path:       ".github/workflows/plan.yaml",
 	HeadBranch: "main",
 	HeadSHA:    "aaaabbbbccccddddeeeeffff0000111122223333",
+	HeadTree:   "bbbbccccddddeeeeffff00001111222233334444",
 	Event:      "push",
 	Status:     "completed",
 	Conclusion: "success",
@@ -54,6 +55,10 @@ func TestServesARunAsGitHubDoes(t *testing.T) {
 		Path       string `json:"path"`
 		HeadBranch string `json:"head_branch"`
 		HeadSHA    string `json:"head_sha"`
+		HeadCommit struct {
+			ID     string `json:"id"`
+			TreeID string `json:"tree_id"`
+		} `json:"head_commit"`
 		Event      string `json:"event"`
 		Status     string `json:"status"`
 		Conclusion string `json:"conclusion"`
@@ -66,7 +71,7 @@ func TestServesARunAsGitHubDoes(t *testing.T) {
 	}
 	if got.ID != 555 || got.Path != planRun.Path || got.HeadBranch != "main" || got.HeadSHA != planRun.HeadSHA ||
 		got.Event != "push" || got.Status != "completed" || got.Conclusion != "success" ||
-		got.Repository.FullName != "tunnel49/tackler" {
+		got.HeadCommit.ID != planRun.HeadSHA || got.HeadCommit.TreeID != planRun.HeadTree || got.Repository.FullName != "tunnel49/tackler" {
 		t.Errorf("run = %+v", got)
 	}
 }

@@ -1,6 +1,0 @@
-groups:
-  user:alice@example.com:
-  - roles/browser
-stages:
-  bootstrap-rw:
-  - roles/resourcemanager.organizationAdmin

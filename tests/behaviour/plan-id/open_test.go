@@ -183,7 +183,7 @@ func TestAnEmptyOrMissingDirectoryIsRefused(t *testing.T) {
 
 // Scenario: A file outside the seal is refused
 func TestAFileOutsideTheSealIsRefused(t *testing.T) {
-	for _, rel := range []string{"2-project-factory/main.tf", "0-bootstrap/plan.tfplan", "README.md"} {
+	for _, rel := range []string{"2-project-factory/main.tf", "0-org-setup/plan.tfplan", "README.md"} {
 		t.Run(rel, func(t *testing.T) {
 			o := runOpen(t, open{change: add(rel)})
 			msg := refused(t, o.Result, "", o.before)
@@ -236,9 +236,9 @@ func TestTheFilesOfAnotherRun(t *testing.T) {
 
 // Scenario: Apply runs at another commit
 func TestApplyRunsAtAnotherCommit(t *testing.T) {
-	o := runOpen(t, open{env: map[string]string{"GITHUB_SHA": otherCommit}})
+	o := runOpen(t, open{git: rule(treeIs(otherTree))})
 	msg := refused(t, o.Result, "", o.before)
-	mentions(t, msg, "planned at aaaabbbbcccc", "main is now at 111122223333", "run Setup · Plan again")
+	mentions(t, msg, "planned from files bbbbccccdddd", "main now has 222233334444", "run Setup · Plan again")
 }
 
 // --- Requirement: An opened plan tells Apply its stage, state generation and modules and is
@@ -324,22 +324,22 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 // Scenario: A stage 2 plan's modules
 func TestAStage2PlansModules(t *testing.T) {
 	o := runOpen(t, open{
-		seal:  seal{stage: "2-workloads", changes: []moduleChange{{"", "update"}}},
-		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
+		seal:  seal{stage: "2-github", changes: []moduleChange{{"", "update"}}},
+		files: map[string]string{"tofu/2-github/main.tf": mainTF},
 	})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=", "imports=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-github", "state-generation=1700000000000003", "modules=", "untaint=", "imports=")
 }
 
 // Scenario: An opened plan's objects to untaint
 func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
 	service, bug := "google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`
 	o := runOpen(t, open{
-		seal:  seal{stage: "2-workloads", changes: []moduleChange{}, untaint: []string{service, bug}},
-		files: map[string]string{"tofu/2-workloads/main.tf": mainTF},
+		seal:  seal{stage: "2-github", changes: []moduleChange{}, untaint: []string{service, bug}},
+		files: map[string]string{"tofu/2-github/main.tf": mainTF},
 	})
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug, "imports=")
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-github", "state-generation=1700000000000003", "modules=", "untaint="+service+" "+bug, "imports=")
 }
 
 // The objects to import of change import-declared-state, and their descriptions in the
@@ -347,16 +347,16 @@ func TestAnOpenedPlansObjectsToUntaint(t *testing.T) {
 const (
 	serviceAddr = "google_cloud_run_v2_service.tackler"
 	projectAddr = `module.unit["weave"].module.project["example"].google_project.this`
-	serviceDesc = "tofu/2-workloads/imports/2026-12-14-signin-service.json"
-	projectDesc = "tofu/2-workloads/imports/2026-12-14-weave-example.json"
+	serviceDesc = "tofu/2-github/imports/2026-12-14-signin-service.json"
+	projectDesc = "tofu/2-github/imports/2026-12-14-weave-example.json"
 )
 
 // importCheckout is a stage 2 checkout holding the two descriptions.
 func importCheckout() map[string]string {
 	return map[string]string{
-		"tofu/2-workloads/main.tf": mainTF,
-		serviceDesc:                `{"to": "google_cloud_run_v2_service.tackler"}` + "\n",
-		projectDesc:                `{"to": "module.unit[\"weave\"].module.project[\"example\"].google_project.this"}` + "\n",
+		"tofu/2-github/main.tf": mainTF,
+		serviceDesc:             `{"to": "google_cloud_run_v2_service.tackler"}` + "\n",
+		projectDesc:             `{"to": "module.unit[\"weave\"].module.project[\"example\"].google_project.this"}` + "\n",
 	}
 }
 
@@ -377,7 +377,7 @@ func importRecord(checkout map[string]string) []any {
 // with their descriptions as checkout holds them.
 func importSeal(t *testing.T, checkout map[string]string) (dir, id string) {
 	t.Helper()
-	return resealedOf(t, seal{stage: "2-workloads", changes: []moduleChange{}},
+	return resealedOf(t, seal{stage: "2-github", changes: []moduleChange{}},
 		func(r map[string]any) { r["imports"] = importRecord(checkout) })
 }
 
@@ -387,7 +387,7 @@ func TestAnOpenedPlansObjectsToImport(t *testing.T) {
 	dir, id := importSeal(t, checkout)
 	o := runOpenOf(t, open{files: checkout}, dir, id)
 	succeeded(t, o.Result)
-	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=", "untaint=",
+	sameLines(t, "GITHUB_OUTPUT", o.Output, "stage=2-github", "state-generation=1700000000000003", "modules=", "untaint=",
 		"imports="+serviceAddr+" "+projectAddr)
 }
 
@@ -477,9 +477,9 @@ func TestARecordWithABadUntaintAddressIsRefused(t *testing.T) {
 func TestARefusedOpenNamesNoObjectToUntaint(t *testing.T) {
 	service, bug := "google_cloud_run_v2_service.tackler", `module.labels.github_label.this["tackler/bug"]`
 	o := runOpen(t, open{
-		seal:   seal{stage: "2-workloads", changes: []moduleChange{}, untaint: []string{service, bug}},
-		files:  map[string]string{"tofu/2-workloads/main.tf": mainTF},
-		change: changeByte("2-workloads/plan.tfplan"),
+		seal:   seal{stage: "2-github", changes: []moduleChange{}, untaint: []string{service, bug}},
+		files:  map[string]string{"tofu/2-github/main.tf": mainTF},
+		change: changeByte("2-github/plan.tfplan"),
 	})
 	refused(t, o.Result, "", o.before)
 	for name, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
@@ -528,9 +528,9 @@ func TestARecordWithAMalformedImportListIsRefused(t *testing.T) {
 		"an ID that is not a string":   changed("id", 7),
 		"no path":                      without("description"),
 		"a path in another stage":      changed("description", "tofu/2-project-factory/imports/2026-12-14-signin-service.json"),
-		"a path outside imports/":      changed("description", "tofu/2-workloads/2026-12-14-signin-service.json"),
-		"a path out of imports/ by ..": changed("description", "tofu/2-workloads/imports/../main.tf"),
-		"an absolute path":             changed("description", "/tofu/2-workloads/imports/2026-12-14-signin-service.json"),
+		"a path outside imports/":      changed("description", "tofu/2-github/2026-12-14-signin-service.json"),
+		"a path out of imports/ by ..": changed("description", "tofu/2-github/imports/../main.tf"),
+		"an absolute path":             changed("description", "/tofu/2-github/imports/2026-12-14-signin-service.json"),
 		"no SHA-256":                   without("sha256"),
 		"a SHA-256 that is not one":    changed("sha256", "abc"),
 		"a SHA-256 in upper case":      changed("sha256", strings.ToUpper(good()["sha256"].(string))),
@@ -541,7 +541,7 @@ func TestARecordWithAMalformedImportListIsRefused(t *testing.T) {
 		"the same address twice":       []any{good(), good()},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dir, id := resealedOf(t, seal{stage: "2-workloads", changes: []moduleChange{}}, func(r map[string]any) {
+			dir, id := resealedOf(t, seal{stage: "2-github", changes: []moduleChange{}}, func(r map[string]any) {
 				if list == nil {
 					delete(r, "imports")
 					return
@@ -559,7 +559,7 @@ func TestARecordWithAMalformedImportListIsRefused(t *testing.T) {
 func TestARefusedOpenNamesNoObjectToImport(t *testing.T) {
 	checkout := importCheckout()
 	dir, id := importSeal(t, checkout)
-	o := runOpenOf(t, open{files: checkout, change: changeByte("2-workloads/plan.tfplan")}, dir, id)
+	o := runOpenOf(t, open{files: checkout, change: changeByte("2-github/plan.tfplan")}, dir, id)
 	refused(t, o.Result, "", o.before)
 	for name, text := range map[string]string{"stdout": o.Stdout, "stderr": o.Stderr} {
 		if strings.Contains(text, serviceAddr) {

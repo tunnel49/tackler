@@ -2,8 +2,10 @@
 
 ## Purpose
 
-Stage `2-workloads`' repository settings: `config/github/repos.yaml` lists repositories with
-their settings (so far `delete_branch_on_merge`), and stage 2 sets them on those existing
+Stage `2-github`'s repository settings: `config/github/repos.yaml` lists repositories with
+their settings (deleting merged branches, who may open pull requests, what merge commits take, the
+wiki, merge methods, auto-merge, who may open issues), and
+stage 2 sets them on those existing
 repositories through Tackler's own provider, never creating a repository, leaving a repository
 taken out of the configuration as it is, and planning without calling GitHub.
 
@@ -11,19 +13,23 @@ taken out of the configuration as it is, and planning without calling GitHub.
 
 ### Requirement: Stage 2 plans the configured repository settings
 For each repository that `config/github/repos.yaml` lists, the `repos` module of stage 2 SHALL
-plan exactly one `github_repository_settings` with the listed `delete_branch_on_merge`, and no
-other. (In the scenarios, "the test inputs" are `github-labels`' with `none` as the `repos`
-token too; "the test repositories" list `tackler` with it `true` and `loom` with it `false`;
+plan exactly one `github_repository_settings` with the listed settings, and no other. (In the scenarios, "the test inputs" are `github-labels`' with
+`none` as the `repos` token too; "the test repositories" list `tackler` with
+`delete_branch_on_merge` `true` and `loom` with it `false`;
 "planned" and "applied" use a stand-in GitHub provider unless a scenario says otherwise.)
 
 #### Scenario: Each configured repository's settings are planned
 - **WHEN** stage 2 is planned with the test inputs and the test repositories
 - **THEN** exactly two repository settings are planned: for `tackler` with `delete_branch_on_merge` true, and for `loom` with `delete_branch_on_merge` false
-- **AND** each sets only its repository and `delete_branch_on_merge`
+- **AND** each sets only its repository and `delete_branch_on_merge`, and no `pull_request_creation_policy`
 
 #### Scenario: Every repository deletes merged branches
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
 - **THEN** exactly three repository settings are planned, for `tackler`, `loom` and `temple`, each with `delete_branch_on_merge` true
+
+#### Scenario: Every repository takes pull requests from collaborators only
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom` and `temple` each have `pull_request_creation_policy` `collaborators_only`
 
 ### Requirement: A changed setting is corrected in place
 When a configured repository's setting changes, stage 2 SHALL plan to update that repository's
@@ -54,3 +60,35 @@ Tackler's own provider, with the placeholder token `none`, sending no request to
 - **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs, the repository's `config/github/repos.yaml`, `config/github/labels.yaml` and `config/gcp/project-factory/`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
 - **THEN** the plan succeeds and proposes creating the settings of `tackler`, `loom` and `temple`, each with `delete_branch_on_merge` true
 - **AND** the fake GitHub API received no request
+
+### Requirement: Merge commits take the pull request's title and description
+On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan squash and merge
+commits that take the pull request's title and description.
+
+#### Scenario: Every repository's merge commits take the pull request's title and description
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom` and `temple` each have both titles `PR_TITLE` and both messages `PR_BODY`
+
+### Requirement: Repositories have no wiki, every merge method and no auto-merge
+On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan the wiki off,
+squash, merge and rebase merges allowed, and auto-merge off.
+
+#### Scenario: Every repository has no wiki, every merge method and no auto-merge
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom` and `temple` each have `has_wiki` and `allow_auto_merge` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
+
+### Requirement: Only collaborators open issues
+On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan that only
+collaborators may open issues.
+
+#### Scenario: Every repository takes issues from collaborators only
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom` and `temple` each have `issue_creation_policy` `collaborators_only`
+
+### Requirement: Loom's repositories have the topic loom
+Stage 2 SHALL plan the topic `loom`, and no other, on loom and temple, and no topic on tackler,
+which loom's own setup must not take for one of its repositories.
+
+#### Scenario: Only Loom's repositories have the topic loom
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `loom` and `temple` each have `topics` holding `loom` only, and those for `tackler` have `topics` empty

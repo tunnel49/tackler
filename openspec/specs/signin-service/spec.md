@@ -18,7 +18,7 @@ region" is stage 0's location, `europe-north1`. "The sign-in secret" is the secr
 ### Requirement: Stage 0 makes the image repository
 Stage 0 SHALL make one Artifact Registry repository for Docker images, named `tackler`, in the
 seed project and the region. The repository and every grant on it SHALL be made only after the
-grant of `roles/artifactregistry.admin` on the seed project to `tackler-bootstrap-rw`, which
+grant of `roles/artifactregistry.admin` on the seed project to `iac-org-rw`, which
 applies stage 0 and may receive that role in the same run.
 
 #### Scenario: The image repository is planned
@@ -27,7 +27,7 @@ applies stage 0 and may receive that role in the same run.
 
 #### Scenario: The repository waits for stage 0's own Artifact Registry role
 - **WHEN** stage 0's dependency graph is read with the test inputs
-- **THEN** the repository `tackler` and every grant on it come after the grant of `roles/artifactregistry.admin` on the seed project to `tackler-bootstrap-rw`
+- **THEN** the repository `tackler` and every grant on it come after the grant of `roles/artifactregistry.admin` on the seed project to `iac-org-rw`
 
 ### Requirement: Stage 0 makes the service's own account
 Stage 0 SHALL make the service account `tackler-web` in the seed project, for the sign-in
@@ -96,11 +96,11 @@ value.
 - **THEN** no setting of the service's container takes its value from a secret, and the service mounts no volume
 
 ### Requirement: The service is marked as stage 2's
-The service SHALL carry the labels `managed-by=tackler` and `tackler-stage=2-workloads`.
+The service SHALL carry the labels `managed-by=tackler` and `tackler-stage=2-github`.
 
 #### Scenario: The service's labels
 - **WHEN** stage 2 is planned with the stage 2 test inputs
-- **THEN** the service carries `managed-by=tackler` and `tackler-stage=2-workloads`
+- **THEN** the service carries `managed-by=tackler` and `tackler-stage=2-github`
 
 ### Requirement: The service keeps its CPU while it runs
 The service's instance SHALL keep its CPU between requests, so its own timed work (the sweep that

@@ -44,8 +44,8 @@ const (
 
 // The other stages' read-write accounts, which Apply of 2-project-factory must never act as.
 var otherRWAccounts = []string{
-	"tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com",
-	"tackler-workloads-rw@example-seed.iam.gserviceaccount.com",
+	"tackler-org-setup-rw@example-seed.iam.gserviceaccount.com",
+	"tackler-github-rw@example-seed.iam.gserviceaccount.com",
 }
 
 // sealedFiles are what `plan-id open` lays over tofu/<stage>/ (the saved plan, the dependency
@@ -138,6 +138,7 @@ func applyRules(a apply) []fakecli.Rule {
 		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-project-factory"}}, "tofu", "plan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stageDir),
 		listing(validRing()),
+		bucketListing,
 	}
 	return append(rules, accessRules()...)
 }
@@ -155,6 +156,7 @@ func startApply(t *testing.T, a apply) inproc.Result {
 	for k, v := range a.files {
 		files[k] = v
 	}
+	withPlaces(files)
 	for _, f := range a.remove {
 		delete(files, f)
 	}
@@ -308,7 +310,7 @@ func TestPlansThatAgreeAreApplied(t *testing.T) {
 func TestWrongArgumentsToApply(t *testing.T) {
 	for name, args := range map[string][]string{
 		"no stage":        {"apply"},
-		"two stages":      {"apply", stage, "2-workloads"},
+		"two stages":      {"apply", stage, "2-github"},
 		"a flag":          {"apply", "-auto-approve"},
 		"a flag as stage": {"apply", "--stage=2-project-factory"},
 	} {
@@ -370,7 +372,7 @@ func TestMainsStateKeySettingsHaveNoEffectOnApply(t *testing.T) {
 		return out
 	}
 	other := "projects/x/locations/y/keyRings/z/cryptoKeys/other"
-	settings := []string{"STATE_KEY_0_BOOTSTRAP", "STATE_KEY_1_RESMAN", "STATE_KEY_2_WORKLOADS"}
+	settings := []string{"STATE_KEY_0_BOOTSTRAP", "STATE_KEY_1_RESMAN", "STATE_KEY_2_GITHUB"}
 	without := startApply(t, apply{})
 	// The apply without them must be a valid apply, or comparing proves nothing.
 	wantApplied(t, without)
@@ -422,7 +424,7 @@ func TestTheStageIsAppliedWithItsReadWriteAccess(t *testing.T) {
 	res := startApply(t, apply{})
 	wantApplied(t, res)
 
-	reads := calls(res, "gcloud", "storage")
+	reads := calls(res, "gcloud", "storage", "objects")
 	if len(reads) == 0 {
 		t.Errorf("the state of stage 2-project-factory was not read; calls:\n%s", callList(res))
 	}
@@ -518,7 +520,7 @@ func TestOnlyTheApproversOwnFirstRunCanActAsTheStage(t *testing.T) {
 			res := startApply(t, apply{answers: []fakecli.Rule{refuse(rwAccount, empty)}})
 			msg := applyStopped(t, res)
 			mentions(t, msg, "can't act as "+rwAccount, "only the approver's own first attempt of Setup · Apply")
-			for _, c := range calls(res, "gcloud", "storage") {
+			for _, c := range calls(res, "gcloud", "storage", "objects") {
 				t.Errorf("the state is read: %s", c.Line())
 			}
 			noTofu(t, res)
@@ -917,7 +919,7 @@ func TestTheStateRecordsTheLiveObjects(t *testing.T) {
 		t.Errorf("the live objects were not recorded after the new plan; calls:\n%s", callList(res.Result))
 	}
 	for _, l := range errorLines(res.Stderr) {
-		mentions(t, l, "nothing live was changed", "the state of stage 2-workloads now records the live objects", "Setup · Plan")
+		mentions(t, l, "nothing live was changed", "the state of stage 2-github now records the live objects", "Setup · Plan")
 	}
 }
 
@@ -1255,7 +1257,7 @@ func rwObtainedAt(res inproc.Result, account string) int {
 
 // Scenario: Apply finds the key by its label
 func TestApplyFindsTheKeyByItsLabel(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-org-setup"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-github"}}
 	res := startApply(t, apply{answers: []fakecli.Rule{listing(ring)}})
 	wantApplied(t, res)
 	want := encryptionWith("t49-k3y1rs")
@@ -1317,7 +1319,7 @@ func TestStage0sApplyGetsTheNamesOfItsKeys(t *testing.T) {
 
 // stage0Dir and stage0Gen are the directory and state generation of startStage0Apply.
 const (
-	stage0Dir = "tofu/0-bootstrap"
+	stage0Dir = "tofu/0-org-setup"
 	stage0Gen = "1700000000000001"
 )
 
@@ -1349,18 +1351,18 @@ func startStage0Apply(t *testing.T, env, files map[string]string) inproc.Result 
 // the outcome.
 func startStage0ApplyWith(t *testing.T, env, files map[string]string, rules []fakecli.Rule) inproc.Result {
 	t.Helper()
-	const account = "tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com"
+	const account = "tackler-org-setup-rw@example-seed.iam.gserviceaccount.com"
 	if env == nil {
 		env = map[string]string{}
 	}
 	env["PLANNED_GENERATION"] = stage0Gen
-	all := sealedFiles("0-bootstrap")
+	all := sealedFiles("0-org-setup")
 	for name, content := range files {
 		all[name] = content
 	}
 	plan := validPlan()
 	res := startApply(t, apply{
-		args:  []string{"apply", "0-bootstrap"},
+		args:  []string{"apply", "0-org-setup"},
 		env:   env,
 		files: all,
 		answers: append(rules,
@@ -1368,7 +1370,7 @@ func startStage0ApplyWith(t *testing.T, env, files map[string]string, rules []fa
 			fakecli.Prefix(fakecli.Answer{Stdout: stage0Gen + "\n"}, "gcloud", "storage", "objects", "describe"),
 			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(stage0Dir),
 			fakecli.Exact(fakecli.Answer{Stdout: plan.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(stage0Dir),
-			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-bootstrap"}}, "tofu", "plan").In(stage0Dir),
+			fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 0-org-setup"}}, "tofu", "plan").In(stage0Dir),
 			fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stage0Dir),
 		),
 	})
@@ -1392,15 +1394,15 @@ func TestOtherStagesNeedNoGitHubSettings(t *testing.T) {
 // (openspec/changes/apply-starts-missing-states/specs/stage-apply/spec.md) ---
 
 const (
-	workloadsRW      = "tackler-workloads-rw@example-seed.iam.gserviceaccount.com"
-	workloadsRWToken = "ya29.token-workloads-rw"
-	workloadsState   = "gs://example-state/2-workloads/default.tfstate"
+	workloadsRW      = "tackler-github-rw@example-seed.iam.gserviceaccount.com"
+	workloadsRWToken = "ya29.token-github-rw"
+	workloadsState   = "gs://example-state/2-github/default.tfstate"
 )
 
 // laterStages are the later stages' directories, beside stage 0's.
-var laterStages = map[string]string{"tofu/2-project-factory/main.tf": applyMainTF, "tofu/2-workloads/main.tf": applyMainTF}
+var laterStages = map[string]string{"tofu/2-project-factory/main.tf": applyMainTF, "tofu/2-github/main.tf": applyMainTF}
 
-// noWorkloadsState answers that stage 2-workloads has no state, and gives its read-write
+// noWorkloadsState answers that stage 2-github has no state, and gives its read-write
 // account's token.
 func noWorkloadsState() []fakecli.Rule {
 	return []fakecli.Rule{
@@ -1414,7 +1416,7 @@ func noWorkloadsState() []fakecli.Rule {
 // 50035017280 got it for 2-project-factory's state (the object name URL-encoded).
 func gcloudNotFound(object string) string {
 	bucket, name, _ := strings.Cut(strings.TrimPrefix(object, "gs://"), "/")
-	return "WARNING: This command is using service account impersonation. All API calls will be executed as [tackler-bootstrap-rw@example-seed.iam.gserviceaccount.com].\n" +
+	return "WARNING: This command is using service account impersonation. All API calls will be executed as [tackler-org-setup-rw@example-seed.iam.gserviceaccount.com].\n" +
 		"ERROR: (gcloud.storage.objects.describe) gs://" + bucket + "/" + strings.ReplaceAll(name, "/", "%2F") + " not found: 404.\n"
 }
 
@@ -1447,7 +1449,7 @@ func TestALaterStagesMissingStateIsStarted(t *testing.T) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	started := startCalls(res, "2-workloads")
+	started := startCalls(res, "2-github")
 	var inits, applied int
 	for _, c := range started {
 		switch c.Args[0] {
@@ -1471,7 +1473,7 @@ func TestALaterStagesMissingStateIsStarted(t *testing.T) {
 		}
 	}
 	if inits != 1 || applied != 1 {
-		t.Errorf("the state of 2-workloads was started with %d inits and %d applies, want one each; calls:\n%s", inits, applied, callList(res))
+		t.Errorf("the state of 2-github was started with %d inits and %d applies, want one each; calls:\n%s", inits, applied, callList(res))
 	}
 	for _, c := range started {
 		if c.Args[0] == "init" || c.Args[0] == "apply" {
@@ -1480,8 +1482,8 @@ func TestALaterStagesMissingStateIsStarted(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(res.Summary, "empty state of stage 2-workloads") {
-		t.Errorf("the run page doesn't say the empty state of stage 2-workloads was started:\n%s", res.Summary)
+	if !strings.Contains(res.Summary, "empty state of stage 2-github") {
+		t.Errorf("the run page doesn't say the empty state of stage 2-github was started:\n%s", res.Summary)
 	}
 }
 
@@ -1498,8 +1500,8 @@ func TestALaterStagesStateGcloudSaysIsNotFoundIsStarted(t *testing.T) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	if len(startCalls(res, "2-workloads")) == 0 {
-		t.Errorf("the state of 2-workloads was not started; calls:\n%s", callList(res))
+	if len(startCalls(res, "2-github")) == 0 {
+		t.Errorf("the state of 2-github was not started; calls:\n%s", callList(res))
 	}
 }
 
@@ -1511,7 +1513,7 @@ func TestAnExistingStateIsLeftAlone(t *testing.T) {
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	for _, prefix := range []string{"2-project-factory", "2-workloads"} {
+	for _, prefix := range []string{"2-project-factory", "2-github"} {
 		if started := startCalls(res, prefix); len(started) > 0 {
 			t.Errorf("a state is started: %s", started[0].Line())
 		}
@@ -1548,7 +1550,7 @@ func TestOnlyStage0sApplyStartsAState(t *testing.T) {
 	if actsAs(res, workloadsRW) {
 		t.Errorf("%s's access is obtained", workloadsRW)
 	}
-	if started := startCalls(res, "2-workloads"); len(started) > 0 {
+	if started := startCalls(res, "2-github"); len(started) > 0 {
 		t.Errorf("a state is started: %s", started[0].Line())
 	}
 }
@@ -1566,9 +1568,9 @@ func TestAStartThatKeepsFailingStopsTheRun(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("want one ::error:: line, got %d\nstderr:\n%s", len(lines), res.Stderr)
 	}
-	mentions(t, lines[0], "stage 0-bootstrap was applied", "2-workloads", "Error 403: denied")
+	mentions(t, lines[0], "stage 0-org-setup was applied", "2-github", "Error 403: denied")
 	var inits int
-	for _, c := range startCalls(res, "2-workloads") {
+	for _, c := range startCalls(res, "2-github") {
 		if c.Args[0] == "init" {
 			inits++
 		}
@@ -1596,7 +1598,7 @@ func TestAFailedStartIsTriedAgain(t *testing.T) {
 			tokens++
 		}
 	}
-	for _, c := range startCalls(res, "2-workloads") {
+	for _, c := range startCalls(res, "2-github") {
 		if c.Args[0] == "apply" {
 			applied++
 		}
@@ -1604,7 +1606,7 @@ func TestAFailedStartIsTriedAgain(t *testing.T) {
 	if tokens != 2 || applied != 1 {
 		t.Errorf("%s's access was asked for %d times and the state applied %d times, want 2 and 1; calls:\n%s", workloadsRW, tokens, applied, callList(res))
 	}
-	if !strings.Contains(res.Summary, "empty state of stage 2-workloads") {
-		t.Errorf("the run page doesn't say the empty state of stage 2-workloads was started:\n%s", res.Summary)
+	if !strings.Contains(res.Summary, "empty state of stage 2-github") {
+		t.Errorf("the run page doesn't say the empty state of stage 2-github was started:\n%s", res.Summary)
 	}
 }

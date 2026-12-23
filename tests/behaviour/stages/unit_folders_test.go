@@ -13,7 +13,7 @@ func TestEachUnitGetsAFolderInsideUnits(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Each unit gets a folder inside units",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "unit-folders.tftest.hcl",
 		units: "weave-and-lab.project-factory",
 	})
@@ -24,7 +24,7 @@ func TestMainsUnitStays(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:  "Main's unit stays",
-		stage: "0-bootstrap",
+		stage: "0-org-setup",
 		file:  "main-unit-stays.tftest.hcl",
 	})
 }
@@ -38,7 +38,7 @@ func TestAUnitTakenOutOfTheConfiguration(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
 		name:       "A unit taken out of the configuration",
-		stage:      "0-bootstrap",
+		stage:      "0-org-setup",
 		file:       "unit-taken-out.tftest.hcl",
 		units:      "weave-and-lab.project-factory",
 		failingRun: "plan_with_weave_only",

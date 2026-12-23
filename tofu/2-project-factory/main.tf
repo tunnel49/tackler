@@ -19,11 +19,11 @@ locals {
   not_handed_on = sort(setsubtract(keys(local.units), keys(local.unit_folders)))
 }
 
-# What stage 0 hands on (tofu/0-bootstrap/organization.tf: the unit folders' IDs under units),
-# read from the state bucket.
+# What stage 0 hands on (tofu/0-org-setup/organization.tf: the unit folders' IDs under units),
+# read from FAST's iac-outputs.
 data "google_storage_bucket_object_content" "handed_on" {
-  bucket = var.state_bucket
-  name   = "outputs/0-bootstrap.json"
+  bucket = var.outputs_bucket
+  name   = "tfvars/0-org-setup.auto.tfvars.json"
 }
 
 # Each unit's projects, in its folder: only the units stage 0 has handed on.

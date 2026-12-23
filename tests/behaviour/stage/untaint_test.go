@@ -98,7 +98,7 @@ const (
 	projectAddr = `module.unit["weave"].module.project["example"].google_project.this`
 )
 
-// stage2Settings are the settings plan-run adds for the repository's own tofu/2-workloads/.
+// stage2Settings are the settings plan-run adds for the repository's own tofu/2-github/.
 func stage2Settings() map[string]string {
 	return map[string]string{
 		"GITHUB_REPOSITORY_OWNER": owner,
@@ -188,7 +188,7 @@ func copyRules(r planRun) []fakecli.Rule {
 }
 
 // untaintRun is an untaint run (the spec's conventions) changed by r: the repository's own
-// tofu/2-workloads/ with its settings, and the untaint inputs stage and addresses; r's env
+// tofu/2-github/ with its settings, and the untaint inputs stage and addresses; r's env
 // wins, so a test can unset or change them.
 func untaintRun(t *testing.T, r planRun, stage, addresses string) inproc.Result {
 	t.Helper()
@@ -307,7 +307,7 @@ func TestTheUntaintInputsCantAddLinesToTheLog(t *testing.T) {
 func TestAnEarlierStageHasChanges(t *testing.T) {
 	res := untaintRun(t, planRun{changes: factory.name, files: map[string]string{sealed + "/" + record: "{}\n"}}, workloads.name, serviceAddr)
 	msg := runStopped(t, res)
-	mentions(t, msg, "can't untaint in stage 2-workloads before stage 2-project-factory is applied", "Setup · Plan")
+	mentions(t, msg, "can't untaint in stage 2-github before stage 2-project-factory is applied", "Setup · Plan")
 	wantPlanned(t, res, bootstrap.name, factory.name)
 	notUsed(t, res, workloads, workloads.key)
 	if res.Exists(sealed) {
@@ -321,7 +321,7 @@ func TestAnEarlierStageHasChanges(t *testing.T) {
 func TestAnUntaintAddressNotInTheState(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, "google_cloud_run_v2_service.missing")
 	msg := runStopped(t, res)
-	mentions(t, msg, "google_cloud_run_v2_service.missing", "is not in the state of stage 2-workloads")
+	mentions(t, msg, "google_cloud_run_v2_service.missing", "is not in the state of stage 2-github")
 	wantPlanned(t, res, bootstrap.name, factory.name)
 }
 
@@ -338,7 +338,7 @@ func TestEveryRefusedUntaintAddressIsNamed(t *testing.T) {
 	missing := "google_cloud_run_v2_service.missing"
 	res := untaintRun(t, planRun{}, workloads.name, missing+" "+projectAddr+" "+serviceAddr)
 	msg := runStopped(t, res)
-	mentions(t, msg, missing+" is not in the state of stage 2-workloads", projectAddr+" is not tainted")
+	mentions(t, msg, missing+" is not in the state of stage 2-github", projectAddr+" is not tainted")
 	if strings.Contains(msg, serviceAddr) {
 		t.Errorf("the message names %s, which is tainted in the state: %q", serviceAddr, msg)
 	}
@@ -369,7 +369,7 @@ func TestOpenTofusErrorReachesPlansLogWhenTheStateCantBeRead(t *testing.T) {
 		fakecli.Prefix(fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}, "tofu", "state", "pull").In(workloads.dir()),
 	}}, workloads.name, serviceAddr)
 	msg := runStopped(t, res)
-	mentions(t, msg, "stage 2-workloads", "Error: example failure")
+	mentions(t, msg, "stage 2-github", "Error: example failure")
 	noCopyLeft(t, res)
 }
 
@@ -404,9 +404,9 @@ func TestTheStateIsNeverShownByPlanWhenItStops(t *testing.T) {
 func TestAnUntaintWithNoOtherChangesIsSealed(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr)
 	succeeded(t, res)
-	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=", "state-generation=1700000000000003")
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-github", "changes=true", "modules=", "state-generation=1700000000000003")
 	if !res.Exists(sealed+"/"+workloads.name+"/plan.tfplan") || !res.Exists(sealed+"/"+record) {
-		t.Errorf("stage 2-workloads is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
+		t.Errorf("stage 2-github is not sealed; %s/ holds %q", sealed, files(t, res.Path(sealed)))
 	}
 	planIDOf(t, res)
 }
@@ -483,7 +483,7 @@ func TestThePlanIsMadeAgainstTheUntaintedCopy(t *testing.T) {
 	succeeded(t, res)
 	wantPlanned(t, res, bootstrap.name, factory.name, workloads.name)
 	if plan := stagePlan(t, res); !slices.Contains(plan.Args, "-refresh=false") {
-		t.Errorf("stage 2-workloads is planned with refresh on: %s", plan.Line())
+		t.Errorf("stage 2-github is planned with refresh on: %s", plan.Line())
 	}
 	sameState(t, plannedAgainst(t, res), pulledState(untainted(serviceAddr, bugAddr)))
 }
@@ -503,7 +503,7 @@ func copyPlannedWithOnlyStage2(t *testing.T, res inproc.Result) {
 	plannedWithOnly(t, res, workloads)
 	copyDir := stagePlan(t, res).Dir
 	if res.Rel(copyDir) == workloads.dir() {
-		t.Fatalf("stage 2-workloads was planned in its own directory, not against a copy")
+		t.Fatalf("stage 2-github was planned in its own directory, not against a copy")
 	}
 	var forCopy int
 	for _, c := range calls(res, "tofu") {
@@ -587,7 +587,7 @@ func stateLeftAsItWas(t *testing.T, start func(observe func(cmdrun.Command)) inp
 			if !slices.Contains(c.Args, "-lock=false") {
 				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
 			}
-		case c.Is("tofu", "show"), c.Is("tofu", "state", "pull"), c.Is("tofu", "providers", "schema"):
+		case c.Is("tofu", "show"), c.Is("tofu", "state", "pull"), c.Is("tofu", "providers", "schema"), c.Is("git", "rev-parse"):
 		case c.Is("tofu", "state", "push"):
 			if !slices.Contains(c.Args, "-lock=false") {
 				t.Errorf("[%s] %s may hold the state lock", res.Rel(c.Dir), c.Line())
@@ -610,7 +610,7 @@ func TestNoCopyOfTheStageIsLeft(t *testing.T) {
 }
 
 // onlyStage2sOwnFilesLeft checks that tofu/ holds only the stages' directories, and stage 2's
-// only its own files (own), its .terraform/, its dependency lock and the copy's saved plan.
+// only its own files (own), its state place, its .terraform/, its dependency lock and the copy's saved plan.
 func onlyStage2sOwnFilesLeft(t *testing.T, res inproc.Result, own map[string]string) {
 	t.Helper()
 	entries, err := os.ReadDir(res.Path("tofu"))
@@ -624,7 +624,7 @@ func onlyStage2sOwnFilesLeft(t *testing.T, res inproc.Result, own map[string]str
 	}
 	for _, f := range files(t, res.Path(workloads.dir())) {
 		switch {
-		case own[workloads.dir()+"/"+f] != "", f == "plan.tfplan", f == lockFile, strings.HasPrefix(f, ".terraform/"):
+		case own[workloads.dir()+"/"+f] != "", f == "state-place.json", f == "plan.tfplan", f == lockFile, strings.HasPrefix(f, ".terraform/"):
 		default:
 			t.Errorf("%s/ holds %s after the run", workloads.dir(), f)
 		}
@@ -641,7 +641,7 @@ var failing = fakecli.Answer{Stderr: "Error: example failure\n", Exit: 1}
 func TestTheCopyIsRemovedWhenTheRunStops(t *testing.T) {
 	res := untaintRun(t, planRun{fallback: []fakecli.Rule{fakecli.Prefix(failing, "tofu", "plan")}}, workloads.name, serviceAddr)
 	msg := runStopped(t, res)
-	mentions(t, msg, "tofu plan failed for stage 2-workloads")
+	mentions(t, msg, "tofu plan failed for stage 2-github")
 	noCopyLeft(t, res)
 }
 
@@ -652,7 +652,7 @@ func TestOpenTofusErrorReachesPlansLogWhenTheCopyFails(t *testing.T) {
 		t.Run(strings.Join(step, " "), func(t *testing.T) {
 			res := untaintRun(t, planRun{fallback: []fakecli.Rule{fakecli.Prefix(failing, "tofu", step...)}}, workloads.name, serviceAddr)
 			msg := runStopped(t, res)
-			mentions(t, msg, "stage 2-workloads", "Error: example failure")
+			mentions(t, msg, "stage 2-github", "Error: example failure")
 			noCopyLeft(t, res)
 		})
 	}
@@ -672,9 +672,9 @@ var labelsUpdate = showJSON([]change{{"module.labels", []string{"update"}}}, fal
 func TestThePlansOtherChangesAreSealedWithTheUntaint(t *testing.T) {
 	res := untaintRun(t, planRun{changes: workloads.name, show: labelsUpdate}, workloads.name, serviceAddr)
 	succeeded(t, res)
-	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-workloads", "changes=true", "modules=labels", "state-generation=1700000000000003")
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "stage=2-github", "changes=true", "modules=labels", "state-generation=1700000000000003")
 	if !res.Exists(sealed + "/" + workloads.name + "/plan.tfplan") {
-		t.Errorf("stage 2-workloads is not sealed")
+		t.Errorf("stage 2-github is not sealed")
 	}
 }
 
@@ -707,11 +707,11 @@ func TestUntaintInTheFirstStage(t *testing.T) {
 		fallback: copyRules(planRun{}),
 	})
 	succeeded(t, res)
-	if !hasLine(res.Output, "stage=0-bootstrap") {
-		t.Errorf("GITHUB_OUTPUT has no line stage=0-bootstrap:\n%s", res.Output)
+	if !hasLine(res.Output, "stage=0-org-setup") {
+		t.Errorf("GITHUB_OUTPUT has no line stage=0-org-setup:\n%s", res.Output)
 	}
 	if !res.Exists(sealed + "/" + bootstrap.name + "/plan.tfplan") {
-		t.Errorf("stage 0-bootstrap is not sealed")
+		t.Errorf("stage 0-org-setup is not sealed")
 	}
 	notUsed(t, res, factory, factory.key)
 	notUsed(t, res, workloads, workloads.key)
@@ -719,7 +719,7 @@ func TestUntaintInTheFirstStage(t *testing.T) {
 
 // --- Requirement: The untaint is sealed with the plan ---
 
-// openSeal runs `plan-id open` of the run's seal with its plan ID, at the run's commit, and
+// openSeal runs `plan-id open` of the run's seal with its plan ID, in a checkout with the run's tree, and
 // returns its result. checkout adds files to the checkout it runs in (beside stage 2's main.tf).
 func openSeal(t *testing.T, run inproc.Result, checkout ...map[string]string) inproc.Result {
 	t.Helper()
@@ -729,14 +729,14 @@ func openSeal(t *testing.T, run inproc.Result, checkout ...map[string]string) in
 		maps.Copy(files, more)
 	}
 	return inproc.Invoke(t, inproc.Invocation{
-		Env:   map[string]string{"PLAN_ID": id, "GITHUB_SHA": commit},
+		Env:   map[string]string{"PLAN_ID": id},
 		Dirs:  []string{bootstrap.dir(), factory.dir(), workloads.dir()},
 		Files: files,
 		Prepare: func(t testing.TB, dir string) {
 			copyTree(t, run.Path(sealed), filepath.Join(dir, "fetched"))
 		},
 	}, func(dir string, env []string, stdout, stderr io.Writer) int {
-		return planid.Main(dir, []string{"open", "fetched"}, env, stdout, stderr)
+		return planid.Main(gitCheckout(t, tree), dir, []string{"open", "fetched"}, env, stdout, stderr)
 	})
 }
 
@@ -748,7 +748,7 @@ func TestTheRecordTellsApplyWhatToUntaint(t *testing.T) {
 	if res.Code != 0 {
 		t.Fatalf("plan-id open: exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	sameLines(t, "plan-id open's GITHUB_OUTPUT", res.Output, "stage=2-workloads", "state-generation=1700000000000003", "modules=",
+	sameLines(t, "plan-id open's GITHUB_OUTPUT", res.Output, "stage=2-github", "state-generation=1700000000000003", "modules=",
 		"untaint="+serviceAddr+" "+bugAddr, "imports=")
 }
 
@@ -792,14 +792,14 @@ func listsUntaint(t *testing.T, sec string, addresses ...string) {
 func TestTheObjectsToUntaintAboveThePlan(t *testing.T) {
 	res := untaintRun(t, planRun{}, workloads.name, serviceAddr+" "+bugAddr)
 	succeeded(t, res)
-	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	sec := sectionFrom(res.Summary, "## Stage 2-github")
 	if !hasLine(sec, "Changes: untaint only") {
 		t.Errorf("the section has no line `Changes: untaint only`:\n%s", sec)
 	}
 	listsUntaint(t, sec, serviceAddr, bugAddr)
 	last := lastSection(res.Summary)
-	if !strings.HasPrefix(last, "## Stage to apply: 2-workloads\n") || !hasLine(last, "Modules that need write access at Apply: none") {
-		t.Errorf("the last section is not stage 2-workloads's to apply, with no module:\n%s", last)
+	if !strings.HasPrefix(last, "## Stage to apply: 2-github\n") || !hasLine(last, "Modules that need write access at Apply: none") {
+		t.Errorf("the last section is not stage 2-github's to apply, with no module:\n%s", last)
 	}
 	if ids := planIDs(last); len(ids) != 1 {
 		t.Errorf("the last section shows %d plan IDs, want 1:\n%s", len(ids), last)
@@ -810,7 +810,7 @@ func TestTheObjectsToUntaintAboveThePlan(t *testing.T) {
 func TestTheUntaintBesideOtherChanges(t *testing.T) {
 	res := untaintRun(t, planRun{changes: workloads.name, show: labelsUpdate}, workloads.name, serviceAddr)
 	succeeded(t, res)
-	sec := sectionFrom(res.Summary, "## Stage 2-workloads")
+	sec := sectionFrom(res.Summary, "## Stage 2-github")
 	if !hasLine(sec, "Changes: yes (modules: labels)") {
 		t.Errorf("the section has no line `Changes: yes (modules: labels)`:\n%s", sec)
 	}

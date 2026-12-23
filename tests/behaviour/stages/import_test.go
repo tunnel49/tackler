@@ -12,16 +12,16 @@ import (
 	"testing"
 )
 
-// importInputs are the test inputs (as tofu/0-bootstrap/tests/*.tftest.hcl give them), with
+// importInputs are the test inputs (as tofu/0-org-setup/tests/*.tftest.hcl give them), with
 // alert_email.
 const importInputs = `seed_project        = "t49-seedaa"
 seed_project_number = "123456789012"
 state_bucket        = "t49-tackler-state-aaaaaa"
 kms_key_ring        = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa"
 state_keys = {
-  "0-bootstrap" = "t49-st0aaa"
+  "0-org-setup" = "t49-st0aaa"
   "1-resman"    = "t49-st1aaa"
-  "2-workloads" = "t49-st2aaa"
+  "2-github" = "t49-st2aaa"
 }
 app_keys = {
   readonly = "t49-apprdo"
@@ -43,7 +43,7 @@ alert_email     = "alerts@example.com"
 // needs an import into an empty state to get past configuration evaluation.
 func TestStage0ImportsIntoAnEmptyStatePastConfigurationEvaluation(t *testing.T) {
 	t.Parallel()
-	dir := buildTree(t, stageDir(t, "0-bootstrap"), t.TempDir(), "0-bootstrap")
+	dir := buildTree(t, stageDir(t, "0-org-setup"), t.TempDir(), "0-org-setup")
 	// An empty local state instead of the bucket: `tofu import` needs an initialized backend,
 	// which `init -backend=false` doesn't give.
 	if err := os.WriteFile(filepath.Join(dir, "backend_override.tf"), []byte("terraform {\n  backend \"local\" {}\n}\n"), 0o644); err != nil {

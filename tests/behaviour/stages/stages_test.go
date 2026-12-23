@@ -79,7 +79,7 @@ plan {
 type scenario struct {
 	// name is the spec scenario; the .tftest.hcl file names it on a `# Scenario:` line.
 	name string
-	// stage is the stage directory under tofu/, such as "0-bootstrap".
+	// stage is the stage directory under tofu/, such as "0-org-setup".
 	stage string
 	// file is the .tftest.hcl under tests/behaviour/stages/<stage>/.
 	file string
@@ -99,6 +99,9 @@ type scenario struct {
 	// repos is the repositories file under tests/behaviour/stages/<stage>/ that replaces
 	// config/github/repos.yaml; "" keeps the repository's.
 	repos string
+	// projects is the projects file under tests/behaviour/stages/<stage>/ that replaces
+	// config/github/projects.yaml; "" keeps the repository's.
+	projects string
 	// failingRun, when set, is the run that must fail; "" means `tofu test` must pass.
 	failingRun string
 	// planRun, when set (with failingRun ""), is a run whose plan want and wantRE check:
@@ -478,6 +481,15 @@ func prepare(t *testing.T, sc scenario) string {
 			t.Fatal(err)
 		}
 	}
+	if sc.projects != "" {
+		data, err := os.ReadFile(filepath.Join(sc.stage, sc.projects))
+		if err != nil {
+			t.Fatalf("test projects: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, "config", "github", "projects.yaml"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +531,7 @@ func buildTree(t *testing.T, src, tree, stage string) string {
 	if _, err := os.Stat(filepath.Join(root, "config")); err == nil {
 		copyTree(t, filepath.Join(root, "config"), filepath.Join(tree, "config"))
 	}
-	if stage == "2-workloads" {
+	if stage == "2-github" {
 		withTestCallback(t, filepath.Join(tree, "config", "github", "apps", "signin.json"))
 	}
 	withoutLiveImports(t, dir)
@@ -855,8 +867,8 @@ const backendOverride = `terraform {
 
 // newLiveStage copies the stage and config/ into a temporary tree and runs `tofu init` there
 // with the fake GitHub API (none when api is nil) and, for a stage that configures no Google
-// provider itself (all but 0-bootstrap), a stand-in Google whose state bucket serves handedOn as
-// every object (2-project-factory reads outputs/0-bootstrap.json; "" for a stage that reads none).
+// provider itself (all but 0-org-setup), a stand-in Google whose state bucket serves handedOn as
+// every object (2-project-factory reads tfvars/0-org-setup.auto.tfvars.json; "" for a stage that reads none).
 func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn string) *liveStage {
 	t.Helper()
 	initialized := initStage(t, stage) // fills the plugin cache once, so this init only reads it
@@ -873,7 +885,7 @@ func newLiveStage(t *testing.T, stage string, api *githubapi.Server, handedOn st
 	if err := os.WriteFile(filepath.Join(s.dir, "backend_override.tf"), []byte(backendOverride), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if stage != "0-bootstrap" {
+	if stage != "0-org-setup" {
 		gcs := standInStorage(t, handedOn)
 		if err := os.WriteFile(filepath.Join(s.dir, "stand_in_google.tf"), []byte(fmt.Sprintf(standInGoogle, gcs)), 0o644); err != nil {
 			t.Fatal(err)
@@ -929,7 +941,7 @@ func standInStorage(t *testing.T, content string) string {
 }
 
 // plant copies tests/behaviour/stages/<stage>/<name> into the tree at path (relative to the
-// tree, such as config/github/labels.yaml or tofu/2-workloads/maintenance.tf), replacing what is
+// tree, such as config/github/labels.yaml or tofu/2-github/maintenance.tf), replacing what is
 // there: a scenario's own configuration, or a scenario's own `.tf` file added to the stage
 // copy, as a rename note.
 func (s *liveStage) plant(stage, name, path string) {

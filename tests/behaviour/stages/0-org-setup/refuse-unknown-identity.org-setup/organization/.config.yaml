@@ -1,0 +1,5 @@
+stages:
+  audit-rw:
+  - roles/browser
+  iac-org-rw:
+  - roles/resourcemanager.organizationAdmin

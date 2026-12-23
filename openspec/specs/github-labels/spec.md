@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Stage `2-workloads`' issue labels: `config/github/labels.yaml` lists each repository's labels,
+Stage `2-github`'s issue labels: `config/github/labels.yaml` lists each repository's labels,
 and stage 2 makes them match it through Tackler's own provider, deleting only a label it
 manages that left the configuration, renaming in place with a rename note, and planning without
 calling GitHub.
@@ -64,7 +64,7 @@ without one.
 
 #### Scenario: The configuration says how to rename
 - **WHEN** `config/github/labels.yaml` is read as text
-- **THEN** it says that renaming a label needs a `moved` block in `tofu/2-workloads/` in the same change, and that without one the label is deleted and created again and comes off every issue
+- **THEN** it says that renaming a label needs a `moved` block in `tofu/2-github/` in the same change, and that without one the label is deleted and created again and comes off every issue
 
 ### Requirement: Stage 2 is planned without GitHub
 Stage 2 SHALL plan its labels from the configuration and the state alone with Tackler's own
@@ -72,5 +72,5 @@ provider, with the placeholder token `none`, sending no request to GitHub.
 
 #### Scenario: Stage 2 is planned with Tackler's provider and no network
 - **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs and `none` as the `repos` module's token, the repository's `config/github/labels.yaml`, `config/github/repos.yaml` and `config/gcp/project-factory/`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
-- **THEN** the plan succeeds and proposes creating `tackler:smoke` and `tackler:manual` in `tackler`, the repository settings that `config/github/repos.yaml` lists, and nothing else
+- **THEN** the plan succeeds and proposes creating `tackler:smoke` and `tackler:manual` in `tackler`, the repository settings that `config/github/repos.yaml` lists, the projects that `config/github/projects.yaml` lists with their Status options and views, and nothing else
 - **AND** the fake GitHub API received no request

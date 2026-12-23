@@ -1,7 +1,10 @@
 package githubapi
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sort"
@@ -19,6 +22,7 @@ type Label struct {
 // issues carry, by name; a hidden one answers not found, as GitHub does for a repository the
 // token can't see.
 type repository struct {
+	nodeID   string // GitHub's global ID, given by the fake
 	labels   []Label
 	issues   map[int][]string // issue number -> names of the labels it carries
 	full     map[int]Issue    // issue number -> the issue (issues.go), its labels in issues
@@ -27,10 +31,19 @@ type repository struct {
 	// mergeHidden leaves the merge settings out of the repository's answer, as GitHub does for
 	// a token without the contents permissions.
 	mergeHidden bool
+	// issuePolicyHidden leaves out who may open issues (issuepolicy.go).
+	issuePolicyHidden bool
+	topics            []string   // topics.go
+	repository        Repository // repositories.go
+	// rulesets by ID (rulesets.go).
+	rulesets map[int64]Ruleset
+	// Branches and pull requests (branches.go).
+	branches []Branch
+	pulls    []Pull
 }
 
 // HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its
-// merge settings (delete_branch_on_merge), as GitHub does for a token without the contents
+// merge settings (delete_branch_on_merge and what merge commits take), as GitHub does for a token without the contents
 // permissions; the settings are kept, and RepoSettings still shows them.
 func (s *Server) HideMergeSettings(repo string) {
 	s.mu.Lock()
@@ -41,6 +54,18 @@ func (s *Server) HideMergeSettings(repo string) {
 // RepoSettings are the repository settings the fake keeps.
 type RepoSettings struct {
 	DeleteBranchOnMerge bool
+	// PullRequestCreationPolicy says who may open pull requests: all (also when empty, as a new
+	// repository has it) or collaborators_only.
+	PullRequestCreationPolicy string
+	// What squash and merge commits take; GitHub's defaults when empty.
+	SquashMergeCommitTitle, SquashMergeCommitMessage string
+	MergeCommitTitle, MergeCommitMessage             string
+	// What a new repository has on, turned off, and auto-merge, which it has off.
+	NoWiki, NoSquashMerge, NoMergeCommit, NoRebaseMerge bool
+	AutoMerge                                           bool
+	// IssueCreationPolicy says who may open issues, as PullRequestCreationPolicy does; only
+	// GraphQL shows and changes it (issuepolicy.go).
+	IssueCreationPolicy string
 }
 
 // SetRepoSettings gives repo ("<owner>/<name>"), which it makes exist, settings, without a
@@ -189,7 +214,8 @@ func (s *Server) repoLocked(repo string) *repository {
 	key := strings.ToLower(repo)
 	r, ok := s.repos[key]
 	if !ok {
-		r = &repository{}
+		s.reposMade++
+		r = &repository{nodeID: fmt.Sprintf("R_kgfake%04d", s.reposMade)}
 		s.repos[key] = r
 	}
 	return r
@@ -228,6 +254,15 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 		}
 		return true
 	}
+	if m := topicsPath.FindStringSubmatch(r.URL.Path); m != nil {
+		if r.Method != http.MethodPut {
+			w.Header().Set("Allow", "PUT")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return true
+		}
+		s.putTopics(w, m[1], body)
+		return true
+	}
 	if m := labelsPath.FindStringSubmatch(r.URL.Path); m != nil {
 		switch r.Method {
 		case http.MethodGet:
@@ -260,24 +295,34 @@ func (s *Server) serveLabels(w http.ResponseWriter, r *http.Request, body []byte
 func (s *Server) getRepo(w http.ResponseWriter, owner, name string) {
 	s.mu.Lock()
 	repo, ok := s.visibleLocked(owner + "/" + name)
-	var settings RepoSettings
-	var hidden bool
+	var answer map[string]any
 	if ok {
-		settings, hidden = repo.settings, repo.mergeHidden
+		answer = repoJSON(owner, name, repo)
 	}
 	s.mu.Unlock()
 	if !ok {
 		notFound(w)
 		return
 	}
-	answer := repoJSON(owner, name, settings)
-	if hidden {
-		delete(answer, "delete_branch_on_merge")
+	if repo.mergeHidden {
+		for _, setting := range []string{"delete_branch_on_merge", "squash_merge_commit_title", "squash_merge_commit_message", "merge_commit_title", "merge_commit_message",
+			"allow_squash_merge", "allow_merge_commit", "allow_rebase_merge", "allow_auto_merge"} {
+			delete(answer, setting)
+		}
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// editRepo changes the settings a PATCH names; it refuses any field the fake doesn't keep, so
+// errUnknownField is a field of a PATCH the fake doesn't keep.
+var errUnknownField = errors.New("unknown field")
+
+// errMessageAlone is a merge commit message sent without its title.
+var errMessageAlone = errors.New("a commit message without its title")
+
+// errUnknownPolicy is a pull_request_creation_policy GitHub doesn't have.
+var errUnknownPolicy = errors.New("unknown pull request creation policy")
+
+// editRepo changes the settings, visibility and name (a rename) a PATCH names; it refuses any field the fake doesn't keep, so
 // a request that would change more than asked shows up.
 func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte) {
 	var fields map[string]json.RawMessage
@@ -292,23 +337,101 @@ func (s *Server) editRepo(w http.ResponseWriter, owner, name string, body []byte
 		notFound(w)
 		return
 	}
-	edited := repo.settings
+	edited, made, newName := repo.settings, repo.repository, name
 	for field, raw := range fields {
-		if field != "delete_branch_on_merge" || json.Unmarshal(raw, &edited.DeleteBranchOnMerge) != nil {
+		var err error
+		switch field {
+		case "delete_branch_on_merge":
+			err = json.Unmarshal(raw, &edited.DeleteBranchOnMerge)
+		case "pull_request_creation_policy":
+			err = json.Unmarshal(raw, &edited.PullRequestCreationPolicy)
+			if p := edited.PullRequestCreationPolicy; err == nil && p != "all" && p != "collaborators_only" {
+				err = errUnknownPolicy
+			}
+		case "has_wiki":
+			err = unmarshalOff(raw, &edited.NoWiki)
+		case "allow_squash_merge":
+			err = unmarshalOff(raw, &edited.NoSquashMerge)
+		case "allow_merge_commit":
+			err = unmarshalOff(raw, &edited.NoMergeCommit)
+		case "allow_rebase_merge":
+			err = unmarshalOff(raw, &edited.NoRebaseMerge)
+		case "allow_auto_merge":
+			err = json.Unmarshal(raw, &edited.AutoMerge)
+		case "squash_merge_commit_title":
+			err = json.Unmarshal(raw, &edited.SquashMergeCommitTitle)
+		case "merge_commit_title":
+			err = json.Unmarshal(raw, &edited.MergeCommitTitle)
+		case "squash_merge_commit_message", "merge_commit_message":
+			// GitHub refuses a message sent without its title.
+			if _, ok := fields[strings.TrimSuffix(field, "message")+"title"]; !ok {
+				err = errMessageAlone
+			} else if field == "merge_commit_message" {
+				err = json.Unmarshal(raw, &edited.MergeCommitMessage)
+			} else {
+				err = json.Unmarshal(raw, &edited.SquashMergeCommitMessage)
+			}
+		case "visibility":
+			err = json.Unmarshal(raw, &made.Visibility)
+		case "name":
+			err = json.Unmarshal(raw, &newName)
+		default:
+			err = errUnknownField
+		}
+		if err != nil {
 			validationFailed(w, "invalid", field)
 			return
 		}
 	}
-	repo.settings = edited
-	writeJSON(w, http.StatusOK, repoJSON(owner, name, edited))
+	if !strings.EqualFold(newName, name) {
+		if _, taken := s.repos[strings.ToLower(owner+"/"+newName)]; taken {
+			validationFailed(w, "already_exists", "name")
+			return
+		}
+		delete(s.repos, strings.ToLower(owner+"/"+name))
+		s.repos[strings.ToLower(owner+"/"+newName)] = repo
+	}
+	repo.settings, repo.repository = edited, made
+	writeJSON(w, http.StatusOK, repoJSON(owner, newName, repo))
 }
 
-func repoJSON(owner, name string, settings RepoSettings) map[string]any {
+// unmarshalOff takes whether raw, an on/off setting, is off.
+func unmarshalOff(raw json.RawMessage, off *bool) error {
+	var on bool
+	err := json.Unmarshal(raw, &on)
+	*off = !on
+	return err
+}
+
+func repoJSON(owner, name string, r *repository) map[string]any {
+	vis := r.repository.Visibility
+	if vis == "" {
+		vis = "public"
+	}
+	policy := r.settings.PullRequestCreationPolicy
+	if policy == "" {
+		policy = "all"
+	}
 	return map[string]any{
-		"name":                   name,
-		"full_name":              owner + "/" + name,
-		"owner":                  map[string]any{"login": owner},
-		"delete_branch_on_merge": settings.DeleteBranchOnMerge,
+		"node_id":                      r.nodeID,
+		"name":                         name,
+		"full_name":                    owner + "/" + name,
+		"owner":                        map[string]any{"login": owner},
+		"visibility":                   vis,
+		"private":                      vis == "private",
+		"is_template":                  r.repository.IsTemplate,
+		"delete_branch_on_merge":       r.settings.DeleteBranchOnMerge,
+		"pull_request_creation_policy": policy,
+		"squash_merge_commit_title":    cmp.Or(r.settings.SquashMergeCommitTitle, "COMMIT_OR_PR_TITLE"),
+		"squash_merge_commit_message":  cmp.Or(r.settings.SquashMergeCommitMessage, "COMMIT_MESSAGES"),
+		"merge_commit_title":           cmp.Or(r.settings.MergeCommitTitle, "MERGE_MESSAGE"),
+		"merge_commit_message":         cmp.Or(r.settings.MergeCommitMessage, "PR_TITLE"),
+		"has_wiki":                     !r.settings.NoWiki,
+		"allow_squash_merge":           !r.settings.NoSquashMerge,
+		"allow_merge_commit":           !r.settings.NoMergeCommit,
+		"allow_rebase_merge":           !r.settings.NoRebaseMerge,
+		"allow_auto_merge":             r.settings.AutoMerge,
+		"topics":                       append([]string{}, r.topics...),
 	}
 }
 

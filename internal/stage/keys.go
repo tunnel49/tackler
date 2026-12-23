@@ -12,10 +12,10 @@ import (
 
 // bootstrap is the stage that is given the names of every key (its inputs state_keys and
 // app_keys).
-const bootstrap = "0-bootstrap"
+const bootstrap = "0-org-setup"
 
 // Keys are the keys a stage needs, found on the key ring by their labels: the stage's state key
-// (its full resource name) and, for stage 0-bootstrap only, the OpenTofu inputs naming every key
+// (its full resource name) and, for stage 0-org-setup only, the OpenTofu inputs naming every key
 // (TF_VAR_state_keys and TF_VAR_app_keys, as NAME=value).
 type Keys struct {
 	State  string
@@ -29,7 +29,7 @@ type ringEntry struct {
 }
 
 // FindKeys finds stage's keys in listing, the output of the key ring's listing (ListArgs): for
-// each label the stage needs, the one key labelled tackler-role=<label>. Stage 0-bootstrap
+// each label the stage needs, the one key labelled tackler-role=<label>. Stage 0-org-setup
 // needs its own key and every App's key, and gets every other stage's key that is on the ring
 // (a later stage's key that isn't is left out: stage 0 names it), its own first, then the other
 // stages', then the Apps'.

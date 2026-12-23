@@ -7,6 +7,7 @@ package behaviour_test
 import (
 	"encoding/json"
 	"os"
+	"path"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ const (
 	pfDir     = "tofu/2-project-factory"
 	placeFile = "tofu/2-project-factory/state-place.json"
 	movePlace = `{"bucket": "iac-stage-state", "prefix": "2-project-factory", "accounts": "iac-pf",
- "from": {"bucket": "state", "prefix": "2-project-factory", "accounts": "tackler-project-factory"}}
+ "from": {"bucket": "example-state", "prefix": "2-project-factory", "accounts": "tackler-project-factory"}}
 `
 )
 
@@ -37,8 +38,27 @@ const (
 )
 
 // bucketListing answers the listing of the seed project's buckets with their labels.
-var bucketListing = fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state"}, {"name": "t49-orgxyz", "labels": {"tackler-role": "iac-org-state"}}, {"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
+var bucketListing = fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state", "labels": {"tackler-role": "example-state"}}, {"name": "t49-orgxyz", "labels": {"tackler-role": "iac-org-state"}}, {"name": "t49-stgabc", "labels": {"tackler-role": "iac-stage-state"}}, {"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]` + "\n"},
 	"gcloud", "storage", "buckets", "list")
+
+// withPlaces adds to files the state place of each stage that has a directory in dirs or a file in
+// files and names none: the bucket example-state, under the stage's name, with the accounts
+// tackler-<name> (the conventions of the specs stage-plan, plan-run and stage-apply).
+func withPlaces(files map[string]string, dirs ...string) {
+	for name := range files {
+		dirs = append(dirs, path.Dir(name))
+	}
+	for _, dir := range dirs {
+		parent, stage := path.Split(dir)
+		_, name, ok := strings.Cut(stage, "-")
+		if parent != "tofu/" || !ok {
+			continue
+		}
+		if _, named := files[dir+"/state-place.json"]; !named {
+			files[dir+"/state-place.json"] = `{"bucket": "example-state", "prefix": "` + stage + `", "accounts": "tackler-` + name + `"}` + "\n"
+		}
+	}
+}
 
 // moveRules answer as in the example: the new place's read-only account has a token; the new
 // place holds no state unless moved, and the old one holds generation oldGen.
@@ -112,6 +132,24 @@ func TestAMalformedPlaceStopsApplyBeforeAnyCall(t *testing.T) {
 	res := startApply(t, apply{files: map[string]string{stageDir + "/state-place.json": `{"bucket": "iac-org-state", "prefix": "2-project-factory", "accounts": "iac-org", "extra": 1}`}})
 	msg := applyStopped(t, res)
 	mentions(t, msg, stageDir+"/state-place.json")
+	if len(res.Calls) != 0 {
+		t.Errorf("programs were called:\n%s", callList(res))
+	}
+}
+
+// Scenario: A stage that names no place stops the plan before any call
+func TestAStageThatNamesNoPlaceStopsThePlan(t *testing.T) {
+	res := start(t, run{args: []string{"plan", pfStage}, dirs: []string{pfDir}, remove: []string{placeFile}})
+	mentions(t, stopped(t, res, savedPlan), placeFile)
+	if len(res.Calls) != 0 {
+		t.Errorf("programs were called:\n%s", callList(res))
+	}
+}
+
+// Scenario: A stage that names no place stops the apply before any call
+func TestAStageThatNamesNoPlaceStopsTheApply(t *testing.T) {
+	res := startApply(t, apply{remove: []string{placeFile}})
+	mentions(t, applyStopped(t, res), placeFile)
 	if len(res.Calls) != 0 {
 		t.Errorf("programs were called:\n%s", callList(res))
 	}
@@ -327,7 +365,7 @@ func TestALabelOnTwoBucketsStopsThePlan(t *testing.T) {
 // Decision 5: Apply makes only the sealed move; a place that now resolves elsewhere stops it
 // before anything is copied.
 func TestASealedMoveToAnotherPlaceStopsApply(t *testing.T) {
-	moved := fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state"}, {"name": "t49-stgdef", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
+	moved := fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state", "labels": {"tackler-role": "example-state"}}, {"name": "t49-stgdef", "labels": {"tackler-role": "iac-stage-state"}}]` + "\n"},
 		"gcloud", "storage", "buckets", "list")
 	res := moveApply(t, moved)
 	msg := moveStopped(t, res)

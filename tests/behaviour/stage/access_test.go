@@ -41,7 +41,7 @@ var roStages = func() []roStage {
 	for _, s := range []struct {
 		n          int
 		short, tag string
-	}{{0, "bootstrap", "0"}, {2, "project-factory", "pf"}, {2, "workloads", "2"}} {
+	}{{0, "org-setup", "0"}, {2, "project-factory", "pf"}, {2, "github", "2"}} {
 		out = append(out, roStage{
 			n:       s.n,
 			name:    fmt.Sprintf("%d-%s", s.n, s.short),
@@ -262,6 +262,7 @@ var readOnlyGcloud = [][]string{
 	{"kms", "keys", "versions", "list"},
 	{"storage", "objects", "describe"},
 	{"storage", "objects", "list"},
+	{"storage", "buckets", "list"}, // the seed project's buckets by label (spec stage-plan)
 	{"storage", "ls"},
 	{"storage", "cat"},
 	{"config", "list"},
@@ -279,6 +280,8 @@ func onlyReads(t *testing.T, res inproc.Result) {
 		// providers' schema for a description (design.md Decisions 2 and 3 of
 		// import-declared-state, spec stage-plan "No writing command is called").
 		"tofu": {{"init"}, {"plan"}, {"show"}, {"state", "pull"}, {"providers", "schema"}},
+		// The checkout's git tree, for the seal (change bind-plan-to-tree).
+		"git": {{"rev-parse"}},
 	}
 	for _, c := range res.Calls {
 		// The seeded copy is written only to the scratch copy's own state, never in a stage's
@@ -355,6 +358,9 @@ func (s scratch) noFileWritten(t *testing.T, res inproc.Result, before []string)
 			continue
 		}
 		if strings.HasPrefix(f, "config/github/apps/") { // the valid run's App files (apps_test.go)
+			continue
+		}
+		if strings.HasSuffix(f, "/state-place.json") { // the valid run's state places (move_test.go)
 			continue
 		}
 		if strings.HasPrefix(f, "tofu/") && strings.HasSuffix(f, "/plan.tfplan") && strings.Count(f, "/") == 2 {

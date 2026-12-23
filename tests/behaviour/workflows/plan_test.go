@@ -75,8 +75,8 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 				}
 				value = "[" + strings.Join(items, ",") + "]"
 			}
-			if value != "[main]" {
-				t.Errorf("push branches are %s, want [main]", value)
+			if value != "[**]" {
+				t.Errorf("push branches are %s, want ['**'] (any branch)", value)
 			}
 		}
 	}
@@ -156,7 +156,6 @@ func TestTheWorkflowRunsTheCommandOnce(t *testing.T) {
 	}
 
 	env := false
-	group := false
 	for i, l := range lines {
 		switch l.key {
 		case "environment":
@@ -166,20 +165,10 @@ func TestTheWorkflowRunsTheCommandOnce(t *testing.T) {
 			for _, c := range direct(children(lines, i)) {
 				env = env || (c.key == "name" && c.value == "plan")
 			}
-		case "concurrency":
-			if l.value == "tackler-state" {
-				group = true
-			}
-			for _, c := range direct(children(lines, i)) {
-				group = group || (c.key == "group" && c.value == "tackler-state")
-			}
 		}
 	}
 	if !env {
 		t.Errorf("the job has no `environment: plan`")
-	}
-	if !group {
-		t.Errorf("no concurrency group tackler-state")
 	}
 }
 
@@ -224,8 +213,8 @@ func TestTheWorkflowSignsInOnceAsThePlanEnvironment(t *testing.T) {
 
 var pinnedUpload = regexp.MustCompile(`^actions/upload-artifact@[0-9a-f]{40}$`)
 
-// Scenario: The workflow keeps the sealed plan for a day
-func TestTheWorkflowKeepsTheSealedPlanForADay(t *testing.T) {
+// Scenario: The workflow keeps the sealed plan for seven days
+func TestTheWorkflowKeepsTheSealedPlanForSevenDays(t *testing.T) {
 	_, lines := read(t, planWorkflow)
 	ss := steps(lines)
 	run := planRunStep(t, ss)
@@ -258,7 +247,7 @@ func TestTheWorkflowKeepsTheSealedPlanForADay(t *testing.T) {
 		"name":                 "plan",
 		"path":                 "sealed-plan/",
 		"include-hidden-files": "true",
-		"retention-days":       "1",
+		"retention-days":       "7",
 		"if-no-files-found":    "ignore",
 	} {
 		if v, ok := s.with(key); !ok || strings.TrimSpace(v) != want {
@@ -268,6 +257,22 @@ func TestTheWorkflowKeepsTheSealedPlanForADay(t *testing.T) {
 	for _, l := range s.lines {
 		if l.key == "if" && l.indent == s.lines[0].indent {
 			t.Errorf("line %d: the upload step has an if:", l.n)
+		}
+	}
+}
+
+// caches are the actions that restore a GitHub Actions cache.
+var caches = regexp.MustCompile(`^actions/(cache|setup-go|setup-node)(/restore)?@`)
+
+// Scenario: The workflow restores no cache
+// (an earlier push to a branch could have filled it, and Apply runs what the sealed plan holds)
+func TestTheWorkflowRestoresNoCache(t *testing.T) {
+	for _, file := range []string{planWorkflow, "../actions/install-toolchain/action.yaml"} {
+		_, lines := read(t, file)
+		for _, l := range lines {
+			if l.key == "uses" && caches.MatchString(l.value) {
+				t.Errorf("%s line %d restores a cache: %s", file, l.n, l.value)
+			}
 		}
 	}
 }

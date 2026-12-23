@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/tunnel49/tackler/internal/run"
+	"github.com/tunnel49/tackler/internal/stage"
 )
 
 // TofuReleases is where OpenTofu's releases are downloaded from, unless TACKLER_TOFU_RELEASES
@@ -20,7 +21,7 @@ import (
 const TofuReleases = "https://github.com/opentofu/opentofu/releases/download"
 
 // NewOrgSettings are the new-organization run's settings (change bootstrap-runs-stage-0,
-// design.md Decision 2): the sweep's, plus the repository's and owner's GitHub IDs and the
+// design.md Decision 2): Settings, plus the repository's and owner's GitHub IDs and the
 // essential contacts' address (change bootstrap-whole-stage), which is never printed.
 type NewOrgSettings struct {
 	Settings
@@ -90,7 +91,7 @@ func getenv(environ []string, name string) string {
 	return value
 }
 
-// newOrgMain is the new-organization run (gcp-bootstrap with no argument).
+// newOrgMain is the new-organization run.
 func newOrgMain(runner run.Runner, dir string, environ []string, stdout, stderr io.Writer) int {
 	s, err := NewOrgSettingsFrom(environ)
 	if err != nil {
@@ -104,8 +105,11 @@ func newOrgMain(runner run.Runner, dir string, environ []string, stdout, stderr 
 	return 0
 }
 
-// startedStages are the stages whose empty states the run starts: every stage but stage 0.
-var startedStages = StateKeyStages[1:]
+// stage0 is the stage the run applies; startedStages are those whose empty states it starts.
+// Stage 1, 1-resman, folded into stage 0: only its key is still made (StateKeyStages).
+const stage0 = "0-org-setup"
+
+var startedStages = []string{"2-project-factory", "2-github"}
 
 // WorkDir is the run's work directory for a seed project under home (design.md Decision 6).
 func WorkDir(home, project string) string {
@@ -128,11 +132,15 @@ type newRun struct {
 	token       string
 	tofu        string
 	passphrase  string
+	// places are the stages' state places, as Plan reads them; buckets the names of the
+	// labelled buckets found so far, by label.
+	places  map[string]stage.Place
+	buckets map[string]string
 }
 
 func (r *newRun) path(name string) string { return filepath.Join(r.work, name) }
 
-func (r *newRun) code() string { return filepath.Join(r.work, "code", "tofu", "0-bootstrap") }
+func (r *newRun) code() string { return filepath.Join(r.work, "code", "tofu", stage0) }
 
 func exists(path string) bool {
 	_, err := os.Stat(path)
@@ -151,6 +159,12 @@ func (r *newRun) run() error {
 		return err
 	}
 	r.work = WorkDir(r.s.Home, r.s.Project)
+	r.places, r.buckets = map[string]stage.Place{}, map[string]string{}
+	for _, st := range append([]string{stage0}, startedStages...) {
+		if r.places[st], err = stage.ReadPlace(filepath.Join(r.clone, "tofu", st), st); err != nil {
+			return err
+		}
+	}
 
 	// Decision 9: what the work directory and the bucket hold.
 	if exists(r.path("done")) {
@@ -167,7 +181,7 @@ func (r *newRun) run() error {
 		if r.names, err = r.keptNames(); err != nil {
 			return err
 		}
-		if inBucket, err = r.stateInBucket(); err != nil {
+		if inBucket, err = r.objectInBucket(stage0); err != nil {
 			return err
 		}
 	} else if err := r.checkNewOrganization(); err != nil {
@@ -210,40 +224,100 @@ func (r *newRun) run() error {
 			return err
 		}
 	} else {
-		fmt.Fprintln(r.stdout, "\nThe state is already in "+r.destination()+": it is not moved again, only read back.")
-		if err := r.tofuStep("reading the state in "+r.destination()+" with the state key", StageEncryption(r.stateKey()),
-			"init", "-input=false", "-no-color", "-reconfigure", "-backend-config=bucket="+r.names.Bucket); err != nil {
+		fmt.Fprintln(r.stdout, "\nThe state is already in "+r.where(stage0)+": it is not moved again, only read back.")
+		backend, err := r.backend(stage0)
+		if err != nil {
+			return err
+		}
+		if err := r.tofuStep("reading the state in "+r.where(stage0)+" with the state key", StageEncryption(r.stateKey()),
+			append([]string{"init", "-input=false", "-no-color", "-reconfigure"}, backend...)...); err != nil {
 			return err
 		}
 	}
 	if err := r.readBack(); err != nil {
 		return err
 	}
-	for _, stage := range startedStages {
-		there, err := r.objectInBucket(stage)
+	for _, st := range startedStages {
+		there, err := r.objectInBucket(st)
 		if err != nil {
 			return err
 		}
 		if there {
-			fmt.Fprintln(r.stdout, "\nThe state of "+stage+" is already in gs://"+r.names.Bucket+"/"+stage+"/: it is left as it is.")
+			fmt.Fprintln(r.stdout, "\nThe state of "+st+" is already in "+r.where(st)+": it is left as it is.")
 			continue
 		}
-		if err := r.startState(stage); err != nil {
+		if err := r.startState(st); err != nil {
 			return err
 		}
 	}
 	if err := r.cleanUp(); err != nil {
 		return err
 	}
-	fmt.Fprintln(r.stdout, "\nState moved into "+r.destination()+".")
+	fmt.Fprintln(r.stdout, "\nState moved into "+r.where(stage0)+".")
 	r.printVariables()
 	fmt.Fprintln(r.stdout, "\nNext: set the variables above, then run Setup · Plan for stage 0 (docs/bootstrap.md).")
 	return nil
 }
 
-func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names, "0-bootstrap") }
+func (r *newRun) stateKey() string { return StateKeyPath(r.s.Project, r.names, stage0) }
 
-func (r *newRun) destination() string { return "gs://" + r.names.Bucket + "/0-bootstrap/" }
+// bucketsLabelled are the seed project's buckets labelled tackler-role=label.
+func (r *newRun) bucketsLabelled(label string) ([]string, error) {
+	out, err := r.g.call("storage", "buckets", "list", "--project="+r.s.Project, "--filter=labels.tackler-role="+label, "--format=value(name)")
+	if err != nil {
+		return nil, fmt.Errorf("reading the seed project's buckets: %v", err)
+	}
+	return strings.Fields(out), nil
+}
+
+// bucketOf is the name of the bucket of st's state place, "" when stage 0 hasn't made it yet:
+// the one bucket with the place's label.
+func (r *newRun) bucketOf(st string) (string, error) {
+	label := r.places[st].Bucket
+	if name := r.buckets[label]; name != "" {
+		return name, nil
+	}
+	found, err := r.bucketsLabelled(label)
+	if err != nil {
+		return "", err
+	}
+	switch len(found) {
+	case 0:
+		return "", nil
+	case 1:
+		r.buckets[label] = found[0]
+		return found[0], nil
+	}
+	return "", r.wrongBuckets(st, len(found))
+}
+
+func (r *newRun) wrongBuckets(st string, n int) error {
+	return fmt.Errorf("the place of stage %s's state: the seed project %s has %d buckets labelled tackler-role=%s, want exactly one; %s",
+		st, r.s.Project, n, r.places[st].Bucket, r.keptNote())
+}
+
+// backend are tofu init's arguments that name st's state place, whose bucket must exist.
+func (r *newRun) backend(st string) ([]string, error) {
+	bucket, err := r.bucketOf(st)
+	if err != nil {
+		return nil, err
+	}
+	if bucket == "" {
+		return nil, r.wrongBuckets(st, 0)
+	}
+	return []string{"-backend-config=bucket=" + bucket, "-backend-config=prefix=" + r.places[st].Prefix}, nil
+}
+
+// where names st's state place for the operator: by its bucket's label until the bucket is
+// found.
+func (r *newRun) where(st string) string {
+	p := r.places[st]
+	bucket := r.buckets[p.Bucket]
+	if bucket == "" {
+		return p.Prefix + "/ in the bucket labelled tackler-role=" + p.Bucket
+	}
+	return "gs://" + bucket + "/" + p.Prefix + "/"
+}
 
 func (r *newRun) keptNames() (Names, error) {
 	var n Names
@@ -268,7 +342,11 @@ func (r *newRun) finished() error {
 		return fmt.Errorf("reading the seed project's number: %v", err)
 	}
 	r.number = strings.TrimSpace(number)
-	fmt.Fprintln(r.stdout, "Already set up: stage 0's state is in "+r.destination()+" ("+r.path("done")+"). Nothing to do.")
+	done, err := os.ReadFile(r.path("done"))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(r.stdout, "Already set up: "+strings.TrimSpace(string(done))+" ("+r.path("done")+"). Nothing to do.")
 	r.printVariables()
 	return nil
 }
@@ -278,11 +356,11 @@ func (r *newRun) finished() error {
 func (r *newRun) checkNewOrganization() error {
 	p := "--project=" + r.s.Project
 	var found []string
-	buckets, err := r.g.call("storage", "buckets", "list", p, "--filter=labels.tackler-role=state", "--format=value(name)")
+	buckets, err := r.bucketsLabelled("state")
 	if err != nil {
-		return fmt.Errorf("reading the seed project's buckets: %v", err)
+		return err
 	}
-	for _, b := range strings.Fields(buckets) {
+	for _, b := range buckets {
 		found = append(found, "state bucket "+b+" (labelled tackler-role=state)")
 	}
 	pool, err := r.g.call("iam", "workload-identity-pools", "describe", "github", p, "--location=global", "--format=json")
@@ -317,13 +395,14 @@ func (r *newRun) checkNewOrganization() error {
 	return nil
 }
 
-// stateInBucket reports whether stage 0's state is in the bucket.
-func (r *newRun) stateInBucket() (bool, error) { return r.objectInBucket("0-bootstrap") }
-
-// objectInBucket reports whether the stage's state is in the bucket.
-func (r *newRun) objectInBucket(stage string) (bool, error) {
-	object := "gs://" + r.names.Bucket + "/" + stage + "/default.tfstate"
-	_, err := r.g.call("storage", "objects", "describe", object, "--format=json")
+// objectInBucket reports whether st's state is at its place.
+func (r *newRun) objectInBucket(st string) (bool, error) {
+	bucket, err := r.bucketOf(st)
+	if err != nil || bucket == "" {
+		return false, err
+	}
+	object := r.where(st) + "default.tfstate"
+	_, err = r.g.call("storage", "objects", "describe", object, "--format=json")
 	var ge gcloudError
 	switch {
 	case err == nil:
@@ -378,7 +457,7 @@ func (r *newRun) copyCode(local bool) error {
 	if err := os.RemoveAll(code); err != nil {
 		return err
 	}
-	for _, rel := range []string{"tofu/0-bootstrap", "config"} {
+	for _, rel := range []string{"tofu/0-org-setup", "config"} {
 		if err := copyDir(filepath.Join(r.clone, filepath.FromSlash(rel)), filepath.Join(code, filepath.FromSlash(rel))); err != nil {
 			return fmt.Errorf("copying %s: %v", rel, err)
 		}
@@ -478,17 +557,17 @@ func (r *newRun) preview(local, inBucket bool) error {
 	fmt.Fprintln(r.stdout)
 	switch {
 	case !local:
-		fmt.Fprintln(r.stdout, "A run applies that plan, then moves the state into "+r.destination()+",")
+		fmt.Fprintln(r.stdout, "A run applies that plan, then moves the state into "+r.where(stage0)+",")
 	case !inBucket:
-		fmt.Fprintln(r.stdout, "A run stopped before the state moved: the plan above is from the kept local state. Left to do: the apply, then the move of the state into "+r.destination()+",")
+		fmt.Fprintln(r.stdout, "A run stopped before the state moved: the plan above is from the kept local state. Left to do: the apply, then the move of the state into "+r.where(stage0)+",")
 	default:
-		fmt.Fprintln(r.stdout, "A run stopped after the state moved into "+r.destination()+": only the read-back and the clean-up are left. The state is read there")
+		fmt.Fprintln(r.stdout, "A run stopped after the state moved into "+r.where(stage0)+": only the read-back and the clean-up are left. The state is read there")
 	}
-	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-bootstrap).")
+	fmt.Fprintln(r.stdout, "  encrypted with the key "+r.stateKey()+" (labelled tackler-role=state-0-org-setup).")
 	fmt.Fprintln(r.stdout, "\nA run starts an empty state for each of the other stages:")
-	for _, stage := range startedStages {
+	for _, st := range startedStages {
 		if inBucket {
-			there, err := r.objectInBucket(stage)
+			there, err := r.objectInBucket(st)
 			if err != nil {
 				return err
 			}
@@ -496,8 +575,8 @@ func (r *newRun) preview(local, inBucket bool) error {
 				continue
 			}
 		}
-		fmt.Fprintln(r.stdout, "  gs://"+r.names.Bucket+"/"+stage+"/, encrypted with the key "+
-			StateKeyPath(r.s.Project, r.names, stage)+" (labelled tackler-role=state-"+stage+").")
+		fmt.Fprintln(r.stdout, "  "+r.where(st)+", encrypted with the key "+
+			StateKeyPath(r.s.Project, r.names, st)+" (labelled tackler-role=state-"+st+").")
 	}
 	r.printVariables()
 	fmt.Fprintln(r.stdout, "\nRun it again without PLAN=1 to apply.")
@@ -520,9 +599,13 @@ func (r *newRun) applyAndMove() error {
 	if err := os.Remove(filepath.Join(r.code(), "bootstrap_override.tf")); err != nil {
 		return err
 	}
-	fmt.Fprintln(r.stdout, "\nMoving the state into "+r.destination()+" under the key "+r.stateKey()+".")
-	return r.tofuStep("moving the state into "+r.destination(), MoveEncryption(r.passphrase, r.stateKey()),
-		"init", "-input=false", "-no-color", "-migrate-state", "-force-copy", "-backend-config=bucket="+r.names.Bucket)
+	backend, err := r.backend(stage0)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(r.stdout, "\nMoving the state into "+r.where(stage0)+" under the key "+r.stateKey()+".")
+	return r.tofuStep("moving the state into "+r.where(stage0), MoveEncryption(r.passphrase, r.stateKey()),
+		append([]string{"init", "-input=false", "-no-color", "-migrate-state", "-force-copy"}, backend...)...)
 }
 
 // readBack reads the state in the bucket with the state key alone and checks the object is
@@ -531,41 +614,44 @@ func (r *newRun) readBack() error {
 	if err := r.tofuStep("reading the moved state back with the state key", StageEncryption(r.stateKey()), "state", "list"); err != nil {
 		return err
 	}
-	in, err := r.stateInBucket()
+	in, err := r.objectInBucket(stage0)
 	if err != nil {
 		return err
 	}
 	if !in {
-		return fmt.Errorf("reading the moved state back: no %s0-bootstrap/default.tfstate; %s", strings.TrimSuffix(r.destination(), "0-bootstrap/"), r.keptNote())
+		return fmt.Errorf("reading the moved state back: no %sdefault.tfstate; %s", r.where(stage0), r.keptNote())
 	}
 	return nil
 }
 
 // startState writes the stage's state as an empty state: a configuration with no resource,
-// applied with the gcs backend at the stage's prefix and the encryption Plan gives that stage
+// applied with the gcs backend at the stage's place and the encryption Plan gives that stage
 // (design.md of bootstrap-starts-stage-states).
-func (r *newRun) startState(stage string) error {
-	dir := filepath.Join(r.work, "code", "states", stage)
+func (r *newRun) startState(st string) error {
+	backend, err := r.backend(st)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(r.work, "code", "states", st)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("terraform {\n  backend \"gcs\" {}\n}\n"), 0o600); err != nil {
 		return err
 	}
-	enc := StageEncryption(StateKeyPath(r.s.Project, r.names, stage))
-	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu init", enc, nil, "init", "-input=false", "-no-color",
-		"-backend-config=bucket="+r.names.Bucket, "-backend-config=prefix="+stage); err != nil {
+	enc := StageEncryption(StateKeyPath(r.s.Project, r.names, st))
+	if err := r.tofuStepIn(dir, "starting the state of "+st+": tofu init", enc, nil, append([]string{"init", "-input=false", "-no-color"}, backend...)...); err != nil {
 		return err
 	}
-	if err := r.tofuStepIn(dir, "starting the state of "+stage+": tofu apply", enc, nil, "apply", "-input=false", "-no-color", "-auto-approve"); err != nil {
+	if err := r.tofuStepIn(dir, "starting the state of "+st+": tofu apply", enc, nil, "apply", "-input=false", "-no-color", "-auto-approve"); err != nil {
 		return err
 	}
-	held, err := r.tofuOutputIn(dir, "reading the state of "+stage+" back with its stage's key", enc, nil, "state", "list")
+	held, err := r.tofuOutputIn(dir, "reading the state of "+st+" back with its stage's key", enc, nil, "state", "list")
 	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(held) != "" {
-		return fmt.Errorf("reading the state of %s back: it holds resources, where a started state holds none; %s", stage, r.keptNote())
+		return fmt.Errorf("reading the state of %s back: it holds resources, where a started state holds none; %s", st, r.keptNote())
 	}
 	return nil
 }
@@ -578,7 +664,7 @@ func (r *newRun) cleanUp() error {
 			return err
 		}
 	}
-	return os.WriteFile(r.path("done"), []byte("stage 0's state is in "+r.destination()+"\n"), 0o600)
+	return os.WriteFile(r.path("done"), []byte("stage 0's state is in "+r.where(stage0)+"\n"), 0o600)
 }
 
 func (r *newRun) printNames() {

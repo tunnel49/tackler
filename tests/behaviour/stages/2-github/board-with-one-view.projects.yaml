@@ -1,0 +1,13 @@
+# The test projects with board's Status options and its view open taken out.
+board:
+  number: 7
+  title: Board
+  short_description: What is next
+  views:
+    lanes:
+      name: Lanes
+      layout: board
+      vertical_group_by: Status
+plain:
+  number: 8
+  title: Plain

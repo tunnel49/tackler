@@ -1,0 +1,4 @@
+name: t49-prod-iac-core-0
+stages:
+  iac-github-rw:
+  - roles/secretmanager.admin

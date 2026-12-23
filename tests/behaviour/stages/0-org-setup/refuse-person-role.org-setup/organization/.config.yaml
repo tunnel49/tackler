@@ -1,0 +1,6 @@
+groups:
+  user:alice@example.com:
+  - roles/browser
+stages:
+  iac-org-rw:
+  - roles/resourcemanager.organizationAdmin

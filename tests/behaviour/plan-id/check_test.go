@@ -56,16 +56,17 @@ func TestWrongArgumentsToPlanID(t *testing.T) {
 		t.Run(strings.Join(append([]string{"plan-id"}, args...), " "), func(t *testing.T) {
 			api := githubapi.New(t)
 			api.SetRun(repo, acceptableRun())
+			fake := gitCheckout(t, nil)
 			res := inproc.Invoke(t, inproc.Invocation{
 				Env: map[string]string{
 					"PLAN_ID":           checkID,
 					"GITHUB_REPOSITORY": repo,
-					"GITHUB_SHA":        commit,
 					"GITHUB_API_URL":    api.URL(),
 					"GITHUB_TOKEN":      ghToken,
 				},
 				Files: checkout,
-			}, planIDCommand(args))
+				Fake:  fake,
+			}, planIDCommand(fake.Runner(), args))
 			if res.Code != 2 {
 				t.Errorf("exit code = %d, want 2\nstderr:\n%s", res.Code, res.Stderr)
 			}
@@ -102,10 +103,10 @@ func TestASettingIsMissing(t *testing.T) {
 			noRequest(t, api)
 		})
 	}
-	t.Run("open without GITHUB_SHA", func(t *testing.T) {
-		o := runOpen(t, open{unset: []string{"GITHUB_SHA"}})
+	t.Run("open without GITHUB_OUTPUT", func(t *testing.T) {
+		o := runOpen(t, open{unset: []string{"GITHUB_OUTPUT"}})
 		msg := refused(t, o.Result, "", o.before)
-		mentions(t, msg, "GITHUB_SHA")
+		mentions(t, msg, "GITHUB_OUTPUT")
 		noRequest(t, o.api)
 	})
 }
@@ -176,7 +177,7 @@ func TestOnlyThePlanIDsRunIsRead(t *testing.T) {
 	if r.Token != ghToken {
 		t.Errorf("the request was made with token %q, want %q", r.Token, ghToken)
 	}
-	noProgram(t, res)
+	onlyGit(t, res)
 }
 
 // Scenario: The token is not shown
@@ -242,8 +243,18 @@ func TestTheRunIsNotAPlanRun(t *testing.T) {
 // Scenario: The run did not plan main
 func TestTheRunDidNotPlanMain(t *testing.T) {
 	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.HeadBranch = "feature" })})
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "run=555")
+}
+
+// Scenario: A branch's run planned other files than main has
+func TestABranchsRunPlannedOtherFilesThanMainHas(t *testing.T) {
+	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) {
+		r.HeadBranch, r.HeadSHA, r.HeadTree = "feature", otherCommit, otherTree
+	})})
 	msg := refusedCheck(t, res, "")
-	mentions(t, msg, "run 555 did not plan main", "feature")
+	mentions(t, msg, "main has other files than plan run 555 planned on branch feature", "222233334444", "bbbbccccdddd",
+		"merge the branch first, or apply the plan ID of main's own Setup · Plan run")
 }
 
 // Scenario: The run was not started by a merge or by hand
@@ -252,7 +263,7 @@ func TestTheRunWasNotStartedByAMergeOrByHand(t *testing.T) {
 		t.Run(event, func(t *testing.T) {
 			res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.Event = event })})
 			msg := refusedCheck(t, res, "")
-			mentions(t, msg, "run 555 was not started by a merge to main or by hand", event)
+			mentions(t, msg, "run 555 was not started by a push or by hand", event)
 		})
 	}
 }
@@ -279,11 +290,18 @@ func TestTheRunDidNotSucceed(t *testing.T) {
 	}
 }
 
+// Scenario: Another commit with the same files is accepted
+func TestAnotherCommitWithTheSameFilesIsAccepted(t *testing.T) {
+	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.HeadSHA = otherCommit })})
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "run=555")
+}
+
 // Scenario: Main has moved since the plan
 func TestMainHasMovedSinceThePlan(t *testing.T) {
-	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.HeadSHA = otherCommit })})
+	res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.HeadSHA, r.HeadTree = otherCommit, otherTree })})
 	msg := refusedCheck(t, res, "")
-	mentions(t, msg, "main has moved since plan run 555", "111122223333", "aaaabbbbcccc", "run Setup · Plan again")
+	mentions(t, msg, "main has other files than plan run 555 planned", "222233334444", "bbbbccccdddd", "run Setup · Plan again")
 }
 
 // Scenario: GitHub can't be read
@@ -292,6 +310,7 @@ func TestGitHubCantBeRead(t *testing.T) {
 		"status 500":       {failStatus: http.StatusInternalServerError, failBody: `{"message":"Server Error"}`},
 		"not JSON":         {run: &githubapi.Run{ID: 555, JSON: "<html>unicorn</html>"}},
 		"JSON, not a run":  {run: &githubapi.Run{ID: 555, JSON: `{"message":"hello"}`}},
+		"no tree":          {run: runWith(func(r *githubapi.Run) { r.HeadTree = "" })},
 		"another run's id": {run: &githubapi.Run{ID: 555, JSON: `{"id":556,"path":".github/workflows/plan.yaml","head_branch":"main","head_sha":"` + commit + `","event":"push","status":"completed","conclusion":"success","repository":{"full_name":"tunnel49/tackler"}}`}},
 	}
 	for name, c := range cases {
@@ -303,12 +322,20 @@ func TestGitHubCantBeRead(t *testing.T) {
 	}
 }
 
+// Scenario: Apply's own files can't be read
+func TestApplysOwnFilesCantBeRead(t *testing.T) {
+	res, _ := runCheck(t, check{git: &noTree})
+	mentions(t, refusedCheck(t, res, ""), "fatal: not a git repository")
+	o := runOpen(t, open{git: &noTree})
+	mentions(t, refused(t, o.Result, "", o.before), "fatal: not a git repository")
+}
+
 // --- Requirement: A refused plan tells Apply nothing ---
 
 // Scenario: A refused check reports nothing
 func TestARefusedCheckReportsNothing(t *testing.T) {
 	earlier := "earlier=kept\n"
-	res, _ := runCheck(t, check{output: earlier, run: runWith(func(r *githubapi.Run) { r.HeadSHA = otherCommit })})
+	res, _ := runCheck(t, check{output: earlier, run: runWith(func(r *githubapi.Run) { r.HeadSHA, r.HeadTree = otherCommit, otherTree })})
 	refusedCheck(t, res, earlier)
 	if res.Output != earlier {
 		t.Errorf("GITHUB_OUTPUT = %q, want only %q", res.Output, earlier)

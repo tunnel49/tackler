@@ -6,20 +6,20 @@ change.
 
 ## Stages
 
-The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-bootstrap`,
-`2-project-factory`, `2-workloads`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
-stage 0). Each has its own state, `gs://<bucket>/<stage>/default.tfstate`, its own state
-key in Cloud KMS, and its own read-only and read-write service accounts,
-`tackler-<name>-ro` and `tackler-<name>-rw` in the seed project (`<name>` after the number:
-`tackler-project-factory-rw`). Stage 0 makes a stage's accounts, key and access to its own state
+The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
+`2-project-factory`, `2-github`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
+stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
+service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-github`,
+`iac-github-*`. Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
 `random_string.state_key`, and stage 0's Apply starts its empty state.
 
-A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
-change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
-`2-project-factory/` in `iac-stage-state`, tackler#222; `0-bootstrap` the bucket `iac-org-state`
-under the prefix `0-org-setup`, accounts `iac-org`, tackler#236): a bucket of the seed project by its `tackler-role` label (`state` is
-`STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
+Every stage names its state place in `tofu/<stage>/state-place.json` (spec `state-move`,
+changes `stage-state-move` and `places-always-named`; without the file Plan and Apply stop before any call; `2-project-factory` names its FAST place, the managed folder
+`2-project-factory/` in `iac-stage-state`, tackler#222; `0-org-setup` the bucket `iac-org-state`
+under the prefix `0-org-setup`, accounts `iac-org`, tackler#236; `2-github` the managed folder
+`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label,
+a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
 own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
 as its `-ro` and seals the move (`move`: `from`, `to` in the record; `plan-id open` hands them on
@@ -27,30 +27,19 @@ as `move-from`/`move-to`, Apply's `MOVE_FROM`/`MOVE_TO`). Apply checks the old s
 as the old `-rw`, reads that generation (`gcloud storage cat <object>#<generation>`) and writes
 the bytes, still encrypted under the same key, as the new `-rw` with `--if-generation-match=0`,
 then `tofu init -reconfigure` at the new place before its new plan. Nothing deletes the old
-state (the contract step, tackler#176).
+state (the contract step, tackler#176). A finished move's `from` is taken out.
 
 ## Access (spec: `stage-access`)
 
-Who may do what in Google Cloud is stage 0's code (`tofu/0-bootstrap/access.tf`), and every
+Who may do what in Google Cloud is stage 0's code (`tofu/0-org-setup/access.tf`), and every
 grant there is one of a fixed set of resource addresses that the stage tests read (see "Tests").
 Additive grants (`*_iam_member`) only: what exists outside stage 0's state is left alone.
 
-- **Read-only identities** (`tackler-<name>-ro`, one per stage) hold their own state only: read
-  the objects under the stage's prefix in the state bucket (`roles/storage.objectViewer`, with a
-  condition on `projects/_/buckets/<bucket>/objects/<stage>/` only), list the bucket's object
-  names (a `resource.type == "storage.googleapis.com/Bucket"` clause in the same condition, as
-  the read-write identities have: `tofu init` with the gcs backend lists them, change
-  `ro-lists-state-bucket`) and encrypt and decrypt with the stage's own state key. No role on any project, folder, the organization or the billing account; nothing on the bucket's
-  settings, another stage's state or key; no create, overwrite or delete, so no first state and
-  no lock; no other identity, key or secret.
-  Two exceptions, the values handed on to a stage: `tackler-resman-ro` also reads the one object
-  stage 0 hands on, `outputs/0-bootstrap.json` (`roles/storage.objectViewer`, with a condition on
-  that object's name only), and `tackler-project-factory-ro` reads `outputs/`, where stage 0 hands
-  on the unit folders. So do FAST's `iac-pf-ro` and `iac-pf-rw`, so the project factory stage still finds them once
-  its state has moved to their place (tackler#219), until the values move to `iac-outputs`
-  (tackler#175).
+- **Main's stage accounts are gone** (tackler#280, tackler#303): stage 0 makes only FAST's IaC
+  accounts and `tackler-web`, and grants no one anything on the old state bucket,
+  which empties itself: a file goes after 7 days and its older versions 30 days later (tackler#311).
 - **The `plan` environment** (`principalSet://…/attribute.repo_env/<repo>:plan`) may act as the
-  read-only identities (`tackler-*` and FAST's `iac-*`) and list the key ring's keys with their labels and their versions'
+  read-only identities (FAST's `iac-*-ro`) and list the key ring's keys with their labels and their versions'
   states (custom role `tacklerKeyLister`, only `cloudkms.cryptoKeys.list` and
   `cloudkms.cryptoKeyVersions.list`, on the ring; Plan finds each stage's key by label, and at
   stage 2 whether each App key has an enabled version), and, as approved Apply runs may too, list
@@ -58,58 +47,43 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `storage.buckets.list`, on the seed project; a stage's state place is found by label, spec
   `state-move`), and nothing else: no key material, no use of any key, no App key (the read-only
   App's included), no Gandi secret. Until stage 0's first apply by the rebuild creates and grants
-  `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring; the
-  bootstrap program's access sweep removes that viewer role afterwards (it grants
-  `tacklerKeyLister` first).
+  `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring;
+  that role may still be granted (tackler#94).
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
   named after its environment, and not a reusable workflow it calls; every other run is `none`.
-  The provider accepts only tokens of the repository, its ID and its owner's ID on main.
-  Approved `apply` runs may act as the read-write identities (`tackler-*` and FAST's `iac-*`), list the key ring, sign with
+  The provider accepts only tokens of the repository, its ID and its owner's ID, on main, or in
+  the `plan` environment on any branch (tackler#307; never a tag or a pull request's merge ref).
+  So whoever can push a branch can run code that reads every stage's state, before any review.
+  Approved `apply` runs may act as the read-write identities (FAST's `iac-*-rw`), list the key ring, sign with
   the four App keys and read `gandi-read` and `gandi-write`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
   App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
   (`roles/secretmanager.secretVersionAdder`, which reads none); never a state key, another
   secret or an identity.
-- **Read-write identities** (`tackler-<name>-rw`) keep main's access: read, write and delete
-  their stage's objects (`roles/storage.objectUser`, lock included) and list the bucket's object
-  names (a `resource.type == "storage.googleapis.com/Bucket"` clause) with their own state key;
-  `bootstrap-rw` also writes `outputs/0-bootstrap.json` and nothing else under `outputs/`
-  (`roles/storage.objectUser`, with a condition on that object's name only); `resman-rw` also
-  writes `outputs/1-resman.json`, the values stage 1 hands on, and nothing else under
-  `outputs/` (a clause on that object's name), and reads `outputs/0-bootstrap.json`
-  (`roles/storage.objectViewer`, a condition on that object's name only), as `resman-ro` does;
-  `project-factory-rw` reads `outputs/`; and the roles
-  `config/gcp/org-setup/` gives them under `stages:` (in `projects/core/iac-0.yaml`, the seed
-  project; `organization/.config.yaml`; `folders/units/.config.yaml`, roles on the folder
-  `units` stage 0 makes; `billing-accounts/default.yaml`).
 - **FAST's IaC accounts** (`iac-org-ro`/`-rw` for stage 0, `iac-pf-ro`/`-rw` for
   `2-project-factory`, `iac-github-ro`/`-rw` for the GitHub and sign-in stage; FAST v61.0.0's
-  display names), made beside the `tackler-*` ones until each stage moves to them
-  (tackler#172): the `plan` environment may act as each `-ro` and approved Apply runs as each
+  display names): the `plan` environment may act as each `-ro` and approved Apply runs as each
   `-rw`, and each encrypts and decrypts with its stage's state key (`iac-org-*` with stage 0's).
   Their state places' objects (object roles, not FAST's `storage.admin`; `docs/fast.md`):
   `roles/storage.objectUser` to `iac-org-rw` on `iac-org-state` and to `iac-pf-rw` on the
   managed folder `2-project-factory/` and to `iac-github-rw` on `2-github/`, both in
   `iac-stage-state`, `roles/storage.objectViewer` to `iac-org-ro`, `iac-pf-ro` and
-  `iac-github-ro` there; on `iac-outputs`, `objectViewer` to `iac-pf-ro` and
-  `iac-pf-rw` only (writers come with tackler#173)
+  `iac-github-ro` there; on `iac-outputs`, `objectUser` to `iac-org-rw` (it writes what stage 0
+  hands on) and `objectViewer` to `iac-org-ro`, `iac-pf-ro` and `iac-pf-rw`, no one else
   (`google_storage_bucket_iam_member.iac`, `google_storage_managed_folder_iam_member.iac`).
-  Each `-rw` also holds, on the same object, every role `config/gcp/org-setup/` gives under
-  `stages:` to the `tackler-*-rw` it stands for (`iac-org-rw` for `bootstrap-rw` and
-  `resman-rw`, `iac-pf-rw` for `project-factory-rw`, `iac-github-rw` for `workloads-rw`): the
-  configuration keeps one list per stage, under the `tackler-*` keys, until the contract step
-  (tackler#176); `-ro` holds nothing beyond its state. Not the sign-in service's deploy grants
-  (tackler#201). Before stage 0 runs as `iac-org-rw` (tackler#175), it also gets what
-  `bootstrap-rw` holds outside the configuration: the seed project's `tacklerProjectUpdater`, the
-  logs project's own `tacklerProjectUpdater` on the logs project (`bootstrap-rw` owns that one as
-  its creator) with `roles/iam.roleViewer` there to read that role (Apply 50689285079 got 403
-  without it, tackler#238), and the write of `outputs/0-bootstrap.json` (tackler#234). Grants that go to both
-  kinds of account take them from `local.accounts` (`google_service_account.tackler` and `.iac`
-  by key).
+  Each `-rw` also holds the roles `config/gcp/org-setup/` gives it under `stages:` (in
+  `projects/core/iac-0.yaml`, the seed project; `organization/.config.yaml`;
+  `folders/units/.config.yaml`, roles on the folder `units` stage 0 makes;
+  `billing-accounts/default.yaml`); `-ro` holds nothing beyond its state. Outside the
+  configuration `iac-org-rw`, which applies stage 0 and owns neither project, holds the seed
+  project's `tacklerProjectUpdater`, and on the logs project that project's own
+  `tacklerProjectUpdater` with `roles/iam.roleViewer` to read that role (Apply 50689285079 got
+  403 without it, tackler#238), and `iac-github-rw` the four grants
+  it deploys the sign-in service with (see "The sign-in service").
 - **The configuration can't widen a read-only identity:** an entry under `stages:` for a
-  read-only identity, or for any name that is not one of the three read-write identities, fails
+  read-only identity, or for any name that is not one of FAST's read-write IaC accounts, fails
   the plan before anything is planned (`checks.tf`, a precondition on `terraform_data.config`),
   with a message naming the entry.
 
@@ -117,30 +91,28 @@ Not carried over from main: the `-ro` entries of `roots:` (viewer roles on the s
 organization, `units` folder and billing account, `storage.bucketViewer`), the `-ro` grants for
 a first state and the lock, the `plan` environment's key ring viewer role (only listing the keys
 is kept, through `tacklerKeyLister`), its signer role on
-the read-only App's key and its `gandi-read` access, and stage 1's `-ro` read of all of
-`outputs/` (it reads only `outputs/0-bootstrap.json`).
-Grants main made stay in Google Cloud until removed at the cut-over: those of the three `-ro`
-identities and of the `plan` environment by the bootstrap program's access sweep (below), the rest by the owner
+the read-only App's key and its `gandi-read` access.
+Grants main made stay in Google Cloud until removed: those of the `-ro` identities go with
+the accounts (tackler#280, tackler#303), those of the `plan` environment are tackler#94's, the rest the owner's
 (`docs/owner-review.md`, Changes 5a and 5c).
 
 ## Stage 0 (spec: `stage-code`)
 
-`tofu/0-bootstrap/` holds only what says who may do what: the eight `tackler-*` service accounts and FAST's six
-`iac-*` ones, the
+`tofu/0-org-setup/` holds only what says who may do what: FAST's six `iac-*` service accounts, the
 identity pool `github` and its provider `tackler`, the key ring with the four state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
 and secret; never a version in stage code, so no value is in a plan or state), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization with a folder for
-each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and the organization baseline (spec
+each unit inside it, and the object it hands on in `iac-outputs`; and the organization baseline (spec
 `organization-baseline`, below).
 
 - **FAST's state buckets:** beside the state bucket, `google_storage_bucket.fast` makes FAST's
   `iac-org-state`, `iac-stage-state` and `iac-outputs` (FAST v61.0.0) with the state bucket's
   settings and `prevent_destroy`, each named `t49-` and six random characters
-  (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. No
-  stage uses them yet; the stages move to them in later changes (tackler#173). In
+  (`random_string.bucket`, kept in this state) and labelled `tackler-role=<FAST's name>`. Every
+  stage names its state place there (`state-place.json`). In
   `iac-stage-state`, `google_storage_managed_folder.stage` makes a managed folder per later
   stage, keyed by stage directory: `2-project-factory/` and `2-github/` (the GitHub and sign-in
   stage's name in FAST's pattern, docs/fast.md).
@@ -149,24 +121,22 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   `cloudbilling` and `serviceusage` (`.googleapis.com`), with `disable_on_destroy` and
   `disable_dependent_services` false: no plan turns an API off. Every resource in the seed
   project has `depends_on` on them, so a run on a new seed project turns them on first
-  (checked by `tofu/0-bootstrap/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
+  (checked by `tofu/0-org-setup/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
   `logging` and `essentialcontacts` to the same set, so the first run turns them on too
   (turning an API on creates nothing).
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
-  `resman-rw`'s configured roles are granted on it by reference. Folders take no labels.
+  the roles configured on it are granted on it by reference. Folders take no labels.
 - **Unit folders** (`organization.tf`, spec `unit-folders`; from stage 1, change
   `unit-folders-in-stage-0`, tackler#225): one `google_folder.unit` per unit in
   `config/gcp/project-factory/` (`folders/<unit>/.config.yaml`, read with `fileset()`), directly
   inside `units`, the unit's name as display name, `prevent_destroy`: a unit taken out of the
   configuration fails the plan, naming it; removing one is by hand. The live `weave` was
   imported (`maintenance.tf`, `imports/`) and forgotten by stage 1.
-- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.handed_on`): the
-  JSON object `outputs/0-bootstrap.json` in the state bucket,
+- **What stage 0 hands on** (`organization.tf`, `google_storage_bucket_object.tfvars`): the JSON
+  object `tfvars/0-org-setup.auto.tfvars.json` in `iac-outputs` (FAST's name and place),
   `{"units":{"<unit>":"<folder id>",…},"units_folder":"<id>"}`, the unit folders' and the
-  `units` folder's numeric IDs, and nothing else (nothing secret). Stage 1 needs the ID, which
-  exists only after stage 0's Apply and which Plan may not look up; stage 0's grant resource
-  `handed_on` lets `bootstrap-rw` write it and `resman-ro` and `resman-rw` read it (`resman-rw`
-  for the new plan Apply makes).
+  `units` folder's numeric IDs, and nothing else (nothing secret). The project factory needs the
+  IDs, which exist only after stage 0's Apply and which Plan may not look up.
 - **First run:** the bootstrap program's new-organization run applies the whole of stage 0
   (below; `docs/bootstrap.md`), as Fabric FAST's first run applies `0-org-setup`; Plan and
   Apply take over from the next change (change `bootstrap-whole-stage`, tackler#155).
@@ -183,15 +153,15 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   `roles/logging.bucketWriter` on the logs project (main's grant); the dataset `billing_export`
   (EU, no access entries, so its ACL is Google's default and never written whole); and the
   essential contacts (`contacts:` takes only `alerts`, the address from the input
-  `alert_email`). `tackler-bootstrap-rw` already holds every role this needs.
+  `alert_email`). `iac-org-rw` holds every role this needs.
 - **The seed project:** made by hand before the bootstrap run and taken into stage 0's state
   (the bootstrap run imports it; the live organization's import is in `maintenance.tf` with its
   description in `imports/`). `google_project.seed` sets only its display name (`name` in
   `projects/core/iac-0.yaml`, FAST's `t49-prod-iac-core-0`) and labels (`tackler-role=seed`,
   `integrity-tier=control`, `data-class=internal`); it ignores `folder_id`, `org_id`,
   `billing_account` and `auto_create_network`, so a plan never moves it or changes its billing.
-  `prevent_destroy` and `deletion_policy = "PREVENT"`. `tackler-bootstrap-rw` didn't create it, so
-  it isn't its owner (as it is the logs project's): it holds stage 0's custom role
+  `prevent_destroy` and `deletion_policy = "PREVENT"`. `iac-org-rw` didn't create it, so
+  it isn't its owner: it holds stage 0's custom role
   `tacklerProjectUpdater` (only `resourcemanager.projects.update`) on it, and the project's
   update waits for that grant (tackler#211, after Apply 50311511887 got 403).
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
@@ -235,10 +205,10 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
   project's random ID (above). Keys, the ring and the bucket have `prevent_destroy`, so a plan that would
   destroy or replace one fails.
 - **Marked as stage 0's:** the provider's `default_labels` are `managed-by=tackler`,
-  `tackler-stage=0-bootstrap`; keys and the bucket also carry `tackler-role`.
+  `tackler-stage=0-org-setup`; keys and the bucket also carry `tackler-role`.
 - **Versions:** OpenTofu `~> 1.13`, `hashicorp/google` (8.12.0) and `hashicorp/random` (3.9.1)
   pinned exactly, with the lock
-  file committed; `backend "gcs"` with prefix `0-bootstrap`; enforced encryption of state and
+  file committed; `backend "gcs"` with prefix `0-org-setup`; enforced encryption of state and
   plan, the key and method coming from `TF_ENCRYPTION` (set by `stage`).
 - **Built and tested only:** nothing is imported. Every input but `repo` and `location` (which
   keep their defaults) reaches OpenTofu through the stage command at Plan and Apply: `state_keys`
@@ -252,21 +222,21 @@ each unit inside it, and the object `outputs/0-bootstrap.json` it hands on; and 
 Stage 1, `1-resman`, folded into stage 0 as in FAST's `0-org-setup` (tackler#175): stage 0
 makes and hands on the unit folders, and `tofu/1-resman/` is gone (change `remove-stage-1`).
 Plan plans no stage 1, a sealed plan of it is refused, and it is no stage to untaint in. What
-stage 0 still makes for it stays until tackler#176 (contract): `tackler-resman-ro`/`-rw`, its
+stage 0 still makes for it stays until tackler#176 (contract): its
 state key (stage 0 is still given that key's name in `state_keys`, so it is not renamed; the
-command's `keyStages`), its state at `1-resman/` and `outputs/1-resman.json`, read by nothing,
-and stage 0's grants around them.
+command's `keyStages`), and the old state bucket, whose files (its state at `1-resman/` and `outputs/1-resman.json` among
+them) delete themselves (tackler#311).
 
 ## Stage 2-project-factory
 
 `tofu/2-project-factory/`, FAST's stage for projects (tackler#171), makes each unit's Google
 projects (`modules/unit`, one per unit, calling `modules/project` once per project); they moved
-here from stage `2-workloads` (change `unit-projects-own-stage`) before any existed. Plan plans it
-after `0-bootstrap` and before `2-workloads`; its state was started by stage 0's Apply (Apply). Its
+here from stage `2-github` (change `unit-projects-own-stage`) before any existed. Plan plans it
+after `0-org-setup` and before `2-github`; its state was started by stage 0's Apply (Apply). Its
 read-write identity's roles are configuration: main's four unit roles, `cloudkms.admin` and
 `iam.workloadIdentityPoolAdmin` on the folder `units`
 (`config/gcp/org-setup/folders/units/.config.yaml`, inherited by every unit folder) and
-`billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-workloads`'
+`billing.user` on the billing account (`billing-accounts/default.yaml`). Stage `2-github`'s
 identities hold none of this any more, nor the read of `outputs/` (change
 `workloads-drops-project-roles`).
 
@@ -306,24 +276,25 @@ identities hold none of this any more, nor the read of `outputs/` (change
   direct workload identity federation, no service account in between. The read-write identity
   makes these with `cloudkms.admin` and `iam.workloadIdentityPoolAdmin` on `units`, not as the
   project's creator (change `project-factory-pool-admin`: Apply 50494261166 was refused the pool).
-- **The hand-on:** the unit folders' IDs come only from `outputs/0-bootstrap.json` (`units`),
-  read by a data source (`google_storage_bucket_object_content`, the stage's only one), as stage
-  1 reads it (change `project-factory-reads-stage-0`). A unit not handed on yet gets no projects,
+- **The hand-on:** the unit folders' IDs come only from `tfvars/0-org-setup.auto.tfvars.json`
+  in `iac-outputs` (`units`), read by a data source (`google_storage_bucket_object_content`, the
+  stage's only one; changes `project-factory-reads-stage-0`, `project-factory-reads-iac-outputs`). A unit not handed on yet gets no projects,
   and a `check` names it in the plan's output ("stage 0 has not handed on yet: <units>"), a
   warning, not a failure: the rest of the stage still plans and applies, and the unit's
   projects come in the run after stage 0's Apply. A missing object stops `stage plan` before OpenTofu (see "Plan").
-- **Access:** `tackler-project-factory-ro` and `-rw` read `outputs/`, and `-rw` has its roles
+- **Access:** `iac-pf-ro` and `iac-pf-rw` read `iac-outputs`, and `iac-pf-rw` has its roles
   on the folder `units` (inherited by each unit folder) and the billing account, as
   configuration. The stage has no GitHub provider, so no GitHub credential.
-- **Inputs:** `state_bucket` and `billing_account`.
+- **Inputs:** `outputs_bucket` (iac-outputs' name, found by its label, below) and
+  `billing_account`.
 - **Versions and state:** OpenTofu `~> 1.13`, `hashicorp/google` 8.12.0 and `hashicorp/random`
   3.9.1 with the OpenTofu registry's hashes in the committed lock, `backend "gcs"` with prefix
   `2-project-factory`, enforced encryption as the other stages.
 
-## Stage 2 (specs: `github-labels`, `github-repo-settings`, `stage-code`)
+## Stage 2 (specs: `github-labels`, `github-repo-settings`, `github-projects`, `stage-code`)
 
-`tofu/2-workloads/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
-module per kind of object (so far `modules/labels` and `modules/repos`), and the sign-in service
+`tofu/2-github/` manages GitHub through Tackler's own provider (see "GitHub provider"), one
+module per kind of object (so far `modules/labels`, `modules/repos` and `modules/planning`), and the sign-in service
 in Google (see "Sign-in service"); it reads no handed-on value. DNS at Gandi was
 dropped before it managed anything (change `drop-gandi-dns`): Gandi tokens can only be made by
 hand, so DNS comes back in Cloud DNS under workload identity when it is needed (tackler#101).
@@ -332,24 +303,40 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   read with `file()`; the module keys each label `<repository>/<name>` (main's key) and plans
   only from the state (no data source). Main's one label, `tackler:smoke` on tackler, stays.
   Taking a label out deletes it; a rename needs a `moved` block in the same change
-  (`tofu/2-workloads/maintenance.tf` holds the commented example, `labels.yaml` says so), or the
+  (`tofu/2-github/maintenance.tf` holds the commented example, `labels.yaml` says so), or the
   label is deleted and created again and comes off every issue. Existing labels (Loom's) are
   not adopted: that waits for the adopt mode (tackler#48); main's `imports.tf` is not brought
   over.
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
-  `github_repository_settings` with its `delete_branch_on_merge` (`modules/repos`, keyed by
-  repository): today tackler, loom and temple, all on, so GitHub deletes a PR's branch once it
-  merges (tackler#125). A repository taken out is only forgotten: its settings stay on GitHub.
+  `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
+  `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom and
+  temple, all with the first on, so GitHub deletes a PR's branch once it merges (tackler#125), and
+  all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
+  squash and merge commits that take the pull request's title and description (tackler#289), no
+  wiki, every merge method allowed and no auto-merge (tackler#301; the organization's ruleset
+  decides what the default branch takes), and issues from
+  collaborators only (tackler#304). A
+  repository taken out is only forgotten: its settings stay on GitHub.
+- **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
+  for it, today `weave`, number 2), one `github_project` with its title and short description
+  (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
+  them, also one `github_project_status_options` (`status_options`; taken out, the options stay as
+  they are) and one `github_project_view` per view (`views`, by Tackler's own name, in the address
+  as `weave/board`; taken out, the view is deleted). The live Weave project, its Status options and
+  its views are imported (`maintenance.tf`, `imports/`; tackler#299), `By type` with one
+  replacement, since GitHub doesn't show its grouping by the issue type. Its linked repositories,
+  and the issue types, are still loom's `planning` flow's (tackler#168).
 - **One credential per module:** no default `github` provider configuration; the
-  labels module gets `github.labels`, whose token is `var.token_labels`, and the repos module
-  `github.repos`, whose token is `var.token_repos`, ephemeral inputs
+  labels module gets `github.labels`, whose token is `var.token_labels`, the repos module
+  `github.repos`, whose token is `var.token_repos`, and the planning module `github.planning`,
+  whose token is `var.token_planning`, ephemeral inputs
   (`none` at Plan; at Apply the module's App's token). A text
   check fails code where a module would borrow another's provider or token.
 - **Inputs:** `owner` (from `GITHUB_REPOSITORY_OWNER`, see "Plan"), `seed_project`, `seed_project_number`, `signin_image` (the sign-in
   service, see "Sign-in service"), `location` (stage 0's default) and the module tokens
-  (`token_labels`).
+  (`token_labels`, `token_repos`, `token_planning`).
 - **Versions and state:** OpenTofu `~> 1.13`, `tunnel49.local/tackler/github` at the version in
-  `versions.tf` (its one source) and `hashicorp/google` 8.12.0, `backend "gcs"` with prefix `2-workloads`,
+  `versions.tf` (its one source) and `hashicorp/google` 8.12.0, `backend "gcs"` with prefix `2-github`,
   enforced encryption as the other stages. The committed lock pins Tackler's provider's version
   with no hashes (a hash is of one build, and `tofu init` records the build at hand's, which the
   sealed plan carries), and google with the OpenTofu registry's hashes (from its
@@ -376,7 +363,7 @@ impersonation; the job's sign-in itself is left as it is.
   checked before anything is called, and every problem is reported in one message. `STATE_KEY`
   and `STATE_KEY_<N>_<NAME>` (main's state key settings) are not read and have no effect.
 - **The stage's key, by label:** the stage's state key is the one key on `KEYRING` labelled
-  `tackler-role=state-<stage>` (stage 0 labels them). For stage `0-bootstrap`, OpenTofu also gets
+  `tackler-role=state-<stage>` (stage 0 labels them). For stage `0-org-setup`, OpenTofu also gets
   its inputs `state_keys` and `app_keys` (`TF_VAR_state_keys`, `TF_VAR_app_keys`: HCL object
   literals of the short key names, found by `tackler-role=state-<stage>` and
   `tackler-role=app-<role>`), replacing a caller's; other stages get neither. A later stage's
@@ -392,6 +379,10 @@ impersonation; the job's sign-in itself is left as it is.
   override; `owner` is stage 2's, the owner Apply makes App tokens on), `signin_image` ←
   `SIGNIN_IMAGE` (stage 2's, which the image build hands on; see "Sign-in service"). An input the stage doesn't declare gets
   nothing, and a caller's own `TF_VAR_` value for any input of the table never reaches OpenTofu.
+  One input is found, not set: `outputs_bucket` gets the name of the seed project's one bucket
+  labelled `tackler-role=iac-outputs`, from the same listing that finds a state place's bucket
+  (`foundInputs`, `withFound`; not exactly one such bucket stops before `tofu`); a caller's own
+  value never reaches OpenTofu.
   A declared setting that is missing or empty stops before any call, every such setting named in
   one message; one the stage doesn't declare may be missing. The values' form is checked by the
   stage's own input validations (a malformed one fails `tofu plan`). Apply does the same.
@@ -405,11 +396,14 @@ impersonation; the job's sign-in itself is left as it is.
   the code of stage <stage>: <file>"), both before any `gcloud` or `tofu` call.
 - **External calls, in order:** `gcloud kms keys list --keyring=<r> --location=<l>
   --project=<p> --format=json(name,labels)` with the job's own sign-in (no impersonation), after
-  the `import`-block check, then `gcloud auth print-access-token
+  the `import`-block check, then, when a place, the handed-on object or a found input names a
+  labelled bucket, one `gcloud storage buckets list --project=<seed> --format=json(name,labels)`
+  with the job's own sign-in, then `gcloud auth print-access-token
   --impersonate-service-account=<-ro account>` (masked at once), one `gcloud storage objects
   describe` of the stage's state object (its generation), impersonating the same account, for
-  stage `2-project-factory` one `gcloud storage objects describe` of `gs://<bucket>/outputs/0-bootstrap.json`
-  (what stage 0 hands on), for `2-project-factory` of the same object (it holds the unit folders), impersonating the same account, then
+  stage `2-project-factory` one `gcloud storage objects describe` of
+  `gs://<iac-outputs>/tfvars/0-org-setup.auto.tfvars.json` (what stage 0 hands on: the unit
+  folders; `handedOn`), impersonating the same account, then
   in `tofu/<stage>/` `tofu init`, `tofu state pull` (only when the code has `import` blocks or
   the stage is the one to untaint; never shown), `tofu providers schema -json` (only with a
   description of an object not in the state), then either `tofu plan -refresh=false
@@ -434,7 +428,7 @@ impersonation; the job's sign-in itself is left as it is.
   last two from the listing). Plan holds no GitHub or Gandi credential: every `TF_VAR_token_*`,
   `GANDI_*`, `GITHUB_TOKEN` and `GH_TOKEN` is removed, then `TF_VAR_token_repos`,
   `TF_VAR_token_labels` and `TF_VAR_token_planning` are set to `none`.
-- **Stage 2's Apps** (change `missing-app-blocks-only-its-modules`): planning `2-workloads`, after
+- **Stage 2's Apps** (change `missing-app-blocks-only-its-modules`): planning `2-github`, after
   the ring's listing and before the `-ro` access, the command checks each App (`readonly`,
   `repos`, `labels`, `planning`) as far as it can without signing: its manifest and client ID in
   `config/github/apps/`, exactly one key labelled `tackler-role=app-<role>` in the listing, and
@@ -447,7 +441,7 @@ impersonation; the job's sign-in itself is left as it is.
   Plan can't see whether an App is installed: Apply still finds that.
 - **Results:** `changes`, `modules` (top-level modules the plan changes) and `state-generation` in
   `GITHUB_OUTPUT`; a `## Stage <stage>` section with the plan's text on the run page, and for
-  stage 2, when it left modules out, a section "## Stage 2-workloads: modules left out" with a
+  stage 2, when it left modules out, a section "## Stage 2-github: modules left out" with a
   line per module: the App, what is missing and what to do (the sign-in page's
   `/setup?app=<App>`, `/setup` when the manifest can't be read, for a manifest or client ID;
   `Setup · Import an App key` with the string that page shows for a key). The sign-in page's
@@ -489,20 +483,21 @@ and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 
 ## Plan run (spec: `plan-run`)
 
-`stage plan-run` is the whole Plan run: it plans `0-bootstrap`, `2-project-factory`, `2-workloads`
+`stage plan-run` is the whole Plan run: it plans `0-org-setup`, `2-project-factory`, `2-github`
 in that order, each exactly as `stage plan` does, and stops at the first stage with changes. So at
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
-by hand or on a push to `main`, environment `plan`, concurrency group `tackler-state`) only builds
+by hand or on a push to any branch, environment `plan`, on `main` in concurrency group
+`tackler-state`) only builds
 Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
 inputs but the two optional untaint inputs when started by hand (see "Untaint").
 
 - **Settings:** `SEED_PROJECT`, `STATE_BUCKET`, `KEYRING` (from repository variable
   `GCP_KMS_KEYRING`), `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, and the run's number
-  `GITHUB_RUN_ID` and commit `GITHUB_SHA` (both set by GitHub Actions in every job; checked even
-  when nothing will be applied), all checked first. No state key setting. The workflow also
+  `GITHUB_RUN_ID` (set by GitHub Actions in every job; checked even when nothing will be
+  applied), all checked first; then the checkout's git tree is read, before any stage is used. No state key setting. The workflow also
   passes `SEED_PROJECT_NUMBER`, `ORG_ID`, `BILLING_ACCOUNT`, `ALERT_EMAIL` (repository variables
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, `GCP_ALERT_EMAIL`, the last set
   by a person, not printed by the bootstrap; `SEED_PROJECT`, `STATE_BUCKET`
@@ -519,7 +514,7 @@ inputs but the two optional untaint inputs when started by hand (see "Untaint").
 - **Results:** `stage`, `changes`, `modules`, `state-generation` in `GITHUB_OUTPUT`, for the stage
   to apply or empty when none. The run page has each planned stage's section, then "Stage to
   apply" with the stages not planned (the next run plans them, after it is applied), or, for
-  `2-workloads`, the modules that need write access at Apply, then the plan ID with how to
+  `2-github`, the modules that need write access at Apply, then the plan ID with how to
   apply it (see "Seal and plan ID"): the ID alone in its own fenced code block, so github.com
   shows a copy button on it, and right after it a link to Setup · Apply's workflow page, from
   `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` (GitHub can't fill a dispatch input from a URL, so
@@ -541,24 +536,31 @@ one with changes, read-only App tokens and the Gandi read token in Plan.
 
 The approval of an apply is the approver starting Apply with a plan ID, after reading the plan
 on the Plan run's page. The ID names exactly what was read: the saved plan, the provider
-binaries that made it, the commit and the state generation.
+binaries that made it, the files it was planned from (the git tree) and the state generation.
 
 - **What `stage plan-run` seals, and when:** only when a stage has changes, after the last stage
   is planned and before the results are written, it writes `sealed-plan/` afresh:
-  `plan-meta.json` (the record: `run_id`, `head_sha`, `stage`, `state_generation`, `modules`,
+  `plan-meta.json` (the record: `run_id`, `tree_sha`, `stage`, `state_generation`, `modules`,
   `untaint` (the objects Apply untaints, always present, empty when none; see "Untaint"),
   `imports` (the objects Apply imports, always present, empty when none: `to`, `id`,
   `description` (the file's path) and `sha256` of its bytes, sorted by address; see "Import"),
   as JSON with two-space indent) and, under `<stage>/`, copies of that stage's `plan.tfplan`,
   `.terraform.lock.hcl` and every file under `.terraform/` (links followed), and for
-  `2-workloads`, when it left modules out, `left-out.json` (each module left out with the reason
+  `2-github`, when it left modules out, `left-out.json` (each module left out with the reason
   its run page gave; Decision 3 of `missing-app-blocks-only-its-modules`), written straight into
-  the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-workloads/`. Nothing
+  the seal, so the plan ID covers it and `plan-id open` lays it over `tofu/2-github/`. Nothing
   of an earlier stage. `sealed-plan/` is removed at the start of every run and on every stop, so with
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
-- **Kept one day:** `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
-  as the artifact `plan`, retention one day, in one step with no `if:` and
+- **A plan made on a branch** (tackler#205): Plan runs on every push, so a pull request shows its
+  plan beside ci, and Apply takes that plan ID once `main` has the same files. When the branch was
+  behind `main`, or an Apply changed the stage's state since, Apply refuses it and the plan ID of
+  `main`'s own Plan, which runs after every merge, is used. It is a `push` run, since a
+  `pull_request` run's workflow and files come from a merge commit GitHub's record of the run
+  doesn't name. Plan restores no GitHub Actions cache: an earlier push to the branch could have
+  filled it, and Apply runs the provider binaries of the seal.
+- **Kept seven days,** to outlast a review: `.github/workflows/plan.yaml` uploads `sealed-plan/` (hidden files included)
+  as the artifact `plan`, retention seven days, in one step with no `if:` and
   `if-no-files-found: ignore`; it needs no extra permission.
 - **The plan ID:** `<run number>:<16 hex digits>` (a colon, not a dash: chat tools join digits
   across a dash and redact the ID as a card number; change `plan-id-colon`), the digits being the start of a SHA-256 over
@@ -568,26 +570,35 @@ binaries that made it, the commit and the state generation.
   that says what a plan ID looks like (the value quoted and cut, so it can't start a workflow
   command).
 - **`plan-id check-run`** (`cmd/plan-id`, logic in `internal/planid`), settings `PLAN_ID`,
-  `GITHUB_REPOSITORY`, `GITHUB_SHA`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
+  `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
-  own message, a run that is not found, of another repository, not of `plan.yaml`, not on
-  `main`, not started by a push or by hand, not finished, not successful, or at another commit
-  than Apply's ("main has moved … run Setup · Plan again"). Accepted: `run=<n>` in
+  own message, a run that is not found, of another repository, not of `plan.yaml`,
+  not started by a push or by hand, not finished, not successful, or of other files
+  than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
+  names for the run's commit (`head_commit.tree_id`) isn't the checkout's. The run may be on any branch (tackler#308): its workflow and code are in
+  the tree. A `pull_request` run is refused, since its workflow comes from a merge commit with the
+  pull request's base, which GitHub's record of the run doesn't name. Accepted: `run=<n>` in
   `GITHUB_OUTPUT`.
-- **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_SHA`, `GITHUB_OUTPUT`: after the run's
+- **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_OUTPUT`: after the run's
   artifact was fetched into `<dir>`, refuses an empty or missing directory; anything that is not
   a sealed regular file of the record's stage (a file of another stage, another file of the
   stage, a symbolic link, a directory outside the stage); files that don't hash to the ID; a
-  malformed record; a record of another run or commit. Only then does it lay the stage's files
+  malformed record; a record of another run or git tree. Only then does it lay the stage's files
   over `tofu/<stage>/` (provider binaries executable) and write `stage`, `state-generation`,
   `modules`, `untaint` and `imports` (each the addresses separated by single spaces, empty when
   none) to `GITHUB_OUTPUT`. A malformed record includes an untaint list that is missing, not a
   list of strings, or holds anything but distinct literal resource addresses without white
   space, and an imports list that is missing or not well formed. Each recorded description must
   be in the checkout, in the stage's `imports/`, and hash to the record (defence in depth: the
-  commit check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
+  tree check already makes the checkout the planned one). A refusal writes nothing, places nothing and never shows the
   record's generation or modules.
+- **Files, not commits** (change `bind-plan-to-tree`, tackler#206): both sides read
+  `git rev-parse --verify HEAD^{tree}` in their checkout (`planid.Tree`). Equal trees are
+  identical files, so the same build and plan, whichever commit holds them; a squash merge makes a
+  new commit with the branch's tree. `check-run` relies on GitHub's word for the run's tree, since
+  the record is written by the run itself. It is the whole repository's tree: the plan also depends
+  on the Go code and the workflows.
 - **Correction to main:** a file outside the seal makes `open` refuse the plan; main ignored such
   files while unpacking them over its checkout.
 - **How Apply wires them:** see "Apply": checkout at main; `plan-id check-run` with `PLAN_ID`
@@ -611,8 +622,9 @@ Its first job, `cancel-plans` (spec `cancel-plans`; no environment, no Google si
 concurrency group; the job token with `contents: read` and `actions: write`), runs
 `require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
 logic in `internal/plancancel`; settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`,
-checked first; no argument): it lists the Plan runs
-(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?status=<s>&per_page=100`) once for each of
+checked first; no argument): it lists `main`'s Plan runs
+(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?branch=main&status=<s>&per_page=100`; a
+branch's Plan is a pull request's check and is left alone) once for each of
 `requested`, `queued`, `waiting`, `pending` and `in_progress` (GitHub filters by one status at a
 time; the group lets one Plan run and at most 100 wait, so the first page holds them all) and
 cancels each (`POST /repos/<repo>/actions/runs/<id>/cancel`, 202). A 409 (the run finished in the
@@ -637,7 +649,7 @@ The job `apply` `needs: cancel-plans` and then runs:
    `GITHUB_TOKEN` (the job's, which may write Actions for this) and the runner's
    `GITHUB_RUN_ID`, checked first; no argument. It reads this Apply run
    (`GET /repos/<repo>/actions/runs/<id>`, `run_started_at`, this attempt's start), lists the
-   finished Plan runs (`GET …/workflows/plan.yaml/runs?status=completed&per_page=100`) and
+   finished Plan runs of `main` (`GET …/workflows/plan.yaml/runs?branch=main&status=completed&per_page=100`) and
    re-runs each created at or after that start (`POST /repos/<repo>/actions/runs/<id>/rerun`,
    201: same commit, event and inputs). Those are the Plans that arrived after the Apply started:
    cancelled by the job `cancel-plans`, or run before this job took the group (seal out of date
@@ -655,7 +667,7 @@ The job `apply` `needs: cancel-plans` and then runs:
    `BILLING_ACCOUNT`, `ALERT_EMAIL` among them); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
-`plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
+On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
 job `cancel-plans` isn't held back by the Plans it cancels) share `concurrency: tackler-state`
 (no cancelling, `queue: max`), so a Plan and an Apply never run at once: an Apply waits for
 another Apply, and a Plan started while an Apply runs waits for it, so it reads the state as the
@@ -664,7 +676,10 @@ so a Plan arriving while an Apply waits no longer replaces, and so cancels, that
 (actionlint 1.7.12 doesn't know the key yet: `.github/actionlint.yaml` ignores that one message).
 A Plan started between the Apply's start and the job `apply` taking the group is cancelled, or,
 if it slipped past the cancel, still waited for; either way `requeue-plans` runs it again after
-the Apply.
+the Apply. A Plan of another branch has a group of its own (`plan-<run>`), so it waits for nothing
+and holds nothing up; it only reads, and an Apply meanwhile makes Apply refuse its plan ID. A new
+push doesn't cancel it: GitHub refuses `queue: max` with `cancel-in-progress: true`, and `queue`
+takes no expression.
 
 `stage apply <stage>` (`internal/stage`):
 
@@ -696,8 +711,7 @@ the Apply.
   Gandi credential, and `none` for the module tokens except stage 2's credentials
   below).
 - **Starting a later stage's state (after stage 0 only):** once stage 0 is applied, each later
-  stage with a directory is looked for at its own place (its `state-place.json`, or the state
-  bucket under its name), as its own read-write account, and, when that holds no state, at the
+  stage with a directory is looked for at its own place (its `state-place.json`), as its own read-write account, and, when that holds no state, at the
   place it moves `from`, as that place's read-write account (change `stage-0-state-to-iac-org`:
   stage 0's own account, `iac-org-rw` once it moves, reads no other stage's state). A stage
   with no state at either gets its empty state, as the bootstrap run starts one: in a temporary
@@ -765,7 +779,7 @@ the Apply.
   `tofu apply`, every Cloud Run service (`google_cloud_run_v2_service`) the new plan creates or
   updates is read for its image. Each must be `<location>-docker.pkg.dev/<SEED_PROJECT>/tackler/…`
   by the digest `SIGNIN_IMAGE` gives, or Apply stops before any write ("nothing was applied to
-  stage 2-workloads: the plan deploys the image …"). Then the built image is pushed from
+  stage 2-github: the plan deploys the image …"). Then the built image is pushed from
   `SIGNIN_IMAGE_LAYOUT` (`signinimage.Push`) with the read-write token as the password of
   `oauth2accesstoken`: each blob the repository doesn't hold (`HEAD` 404) is uploaded (`POST`,
   then `PUT` with `?digest=` to the address given, which must be on the same host), then the
@@ -822,14 +836,14 @@ the Apply.
   the hour).
 - **Stops naming the module:** "can't get read access for module <m>: <cause>" before the new
   plan, "can't get write access for module <m>: <cause>; nothing was applied to stage
-  2-workloads" after the comparison, with a cause from a fixed list (no key labelled …, <n> keys
+  2-github" after the comparison, with a cause from a fixed list (no key labelled …, <n> keys
   labelled …, no enabled version …, Cloud KMS did not sign for …, GitHub answered <status> for
   the installation of / a token of …, GitHub can't be reached for …, GitHub gave other
   permissions than asked, the secret <name> can't be read); never a credential, a response body
   or gcloud's words. A readonly login that fails names the first module, `labels`.
 - **The run page** gets, once the write credentials are got and before `tofu apply`, the
-  sealed plan's "## Stage 2-workloads: modules left out" section (when it left any out, with the
-  reasons the Plan run's page gave), then "## Stage 2-workloads: write access" with "Write
+  sealed plan's "## Stage 2-github: modules left out" section (when it left any out, with the
+  reasons the Plan run's page gave), then "## Stage 2-github: write access" with "Write
   access: …" and "Read access only: …" (sorted, `none` when empty, a module left out in neither); it stays when the apply fails. A run page that can't be written then stops
   before anything is applied.
 
@@ -849,7 +863,7 @@ carried out by Apply only in the approver's own run, from the plan ID. No unseal
 no access change.
 
 - **Inputs** (Decision 3 of `sealed-untaint`): Setup · Plan, started by hand, takes
-  `untaint-stage` (a choice of `none`, `0-bootstrap`, `2-project-factory`, `2-workloads`, default `none`)
+  `untaint-stage` (a choice of `none`, `0-org-setup`, `2-project-factory`, `2-github`, default `none`)
   and `untaint` (the addresses separated by spaces, default empty); they reach `stage plan-run`
   as `UNTAINT_STAGE` and `UNTAINT` through `env:`, never a shell line. Empty, or `none` with no
   addresses, is an ordinary run. Checked with the other settings before any call: a known stage,
@@ -988,8 +1002,8 @@ Two outcomes:
 `gcp-bootstrap` (`cmd/gcp-bootstrap`, logic in `internal/bootstrap`, gcloud and tofu through
 `internal/run`) is the one-time program an organization admin runs by hand in Cloud Shell, from a
 shallow clone (`docs/bootstrap.md`). It is the run allowed to change Google Cloud outside any
-stage's state. Two jobs: with no argument the **new-organization run**, with `access` the
-**access sweep**; any other argument prints usage and exits 2 before any call.
+stage's state. It has one job, the **new-organization run**, and takes no argument: any prints
+the usage and exits 2 before any call.
 
 ### New-organization run
 
@@ -1017,7 +1031,7 @@ read.
   `$HOME`): `names.json`, `passphrase` (`0600`, 32 random bytes in hex, made before the first
   apply; a preview uses a throwaway one and writes no state), `terraform.tfstate`,
   `bootstrap.tfplan`, the release, `code/` (a fresh copy on every run of the clone's
-  `tofu/0-bootstrap/` without `.terraform/`, and `config/`, plus `bootstrap_override.tf` with a
+  `tofu/0-org-setup/` without `.terraform/`, and `config/`, plus `bootstrap_override.tf` with a
   `local` backend at `<work>/terraform.tfstate` replacing the `gcs` one), and `done`.
 - **Encryption (`TF_ENCRYPTION`):** stage 0 enforces encryption and OpenTofu refuses the
   `unencrypted` method even as a fallback, so the local phase (init, plan, apply) uses a
@@ -1027,22 +1041,26 @@ read.
   `cmd/stage`'s) plus the `bootstrap` provider and method as the state's `fallback`; the
   read-back uses `cmd/stage`'s alone (`stage.Encryption`). The passphrase reaches tofu only
   through its environment.
-- **Tofu calls**, in `code/tofu/0-bootstrap/`, environment cleaned as `cmd/stage` cleans it, plus
+- **Tofu calls**, in `code/tofu/0-org-setup/`, environment cleaned as `cmd/stage` cleans it, plus
   the operator's `GOOGLE_OAUTH_ACCESS_TOKEN` (`gcloud auth print-access-token`),
   `GOOGLE_BILLING_PROJECT=<seed>`, `USER_PROJECT_OVERRIDE=true` and stage 0's inputs as
   `TF_VAR_*` (`state_keys`, `app_keys` as HCL maps; the seed project's number from `gcloud
   projects describe`): (1) `init`; (2) `plan -out=<work>/bootstrap.tfplan`, the whole stage,
   `alert_email` from `ALERT_EMAIL` as `TF_VAR_alert_email` (never an argument, never printed) (a preview: without `-out`); (3) `apply` of that saved plan;
-  (4) the override deleted, `init -migrate-state -force-copy -backend-config=bucket=<bucket>`;
+  (4) the override deleted, then `init -migrate-state -force-copy` with `-backend-config` naming the
+  bucket and prefix of stage 0's place (`stage.ReadPlace` of the clone's `state-place.json`; the
+  bucket found by its label with `gcloud storage buckets list --filter=labels.tackler-role=<label>`,
+  exactly one, change `bootstrap-uses-fast-places`);
   (5) `state list` with the stage key alone, then `gcloud storage objects describe
-  gs://<bucket>/0-bootstrap/default.tfstate`; (6) the passphrase, local state, plan and `code/`
+  gs://<bucket>/<prefix>/default.tfstate` at that same place; (6) the passphrase, local state, plan and `code/`
   deleted, `done` written. A failed step stops the run naming it; nothing after it runs.
 - **Stages' states** (change `bootstrap-starts-stage-states`), after (5) and before (6): for
-  `1-resman` and `2-workloads`, `gcloud storage objects describe gs://<bucket>/<stage>/default.tfstate`;
+  `2-project-factory` and `2-github`, `gcloud storage objects describe` of the state at the
+  stage's own place, found as stage 0's;
   only "not found" goes on (found: left as it is, no tofu call against it; any other answer
   stops). Then, in `code/states/<stage>/` (a `main.tf` with only an empty `gcs` backend), with
   that stage's own encryption (`stage.Encryption` of the key `state-<stage>`, the names Plan uses)
-  and no `TF_VAR_*`: `init -backend-config=bucket=<bucket> -backend-config=prefix=<stage>`,
+  and no `TF_VAR_*`: `init -backend-config=bucket=<bucket> -backend-config=prefix=<prefix>`,
   `apply -auto-approve` (writes an empty, encrypted state), `state list`, which must succeed and
   list nothing. Created only if missing, never touched afterwards: Plan and Apply manage it.
   `PLAN=1` names the missing ones and runs no tofu for them.
@@ -1053,49 +1071,11 @@ read.
   state alone runs (1) to (6) without the organization check; nothing runs the check, then (1) to
   (6). `PLAN=1` does the same reads, plans from the local state (none when the state is already in
   the bucket, since the run plans nothing then) and says what is left.
-- **Output:** names, tofu's own output, the destination (bucket prefix and key labelled
-  `tackler-role=state-0-bootstrap`), then the repository variables one per line, `  <NAME>
+- **Output:** names, tofu's own output, the destination (place and key labelled
+  `tackler-role=state-0-org-setup`), then the repository variables one per line, `  <NAME>
   <value>`: `GCP_WIF_PROVIDER`, `GCP_SEED_PROJECT`, `GCP_STATE_BUCKET`, `GCP_KMS_KEYRING`,
   `GCP_SEED_PROJECT_NUMBER`, `GCP_ORG_ID`, `GCP_BILLING_ACCOUNT`, all read by Plan and Apply.
   No secret is printed. Plan and Apply also read `GCP_ALERT_EMAIL`, which a person sets.
-
-### Access sweep (`access`)
-
-For an organization set up from main, at the cut-over:
-
-- **Four members, exactly:** `tackler-bootstrap-ro`, `tackler-resman-ro`, `tackler-workloads-ro`
-  and the repository's `plan` environment (`principalSet://…/attribute.repo_env/<repo>:plan`, the
-  pool from the seed project's number). Wanted (the stage table is written once in
-  `internal/bootstrap`): each `-ro`'s `cryptoKeyEncrypterDecrypter` on the key labelled
-  `tackler-role=state-<n>-<name>` and its `objectViewer` on the bucket with the `<n>-<name> only`
-  prefix-only condition (no bucket listing), `tackler-resman-ro`'s `outputs/0-bootstrap.json
-  only` read of that one object, `tackler-workloads-ro`'s `outputs only` read, `plan`'s `serviceAccountTokenCreator` on each `-ro` account and the custom role
-  `projects/<seed>/roles/tacklerKeyLister` on the ring: character for character stage 0's
-  grants, so stage 0 holds them unchanged.
-- **A sweep:** every other binding naming one of the four on the policies it reads (seed project,
-  organization, billing account, folder `units`, key ring, every key in it, state bucket,
-  `gandi-read`, `gandi-write`, the three `-ro` accounts) is removed; a binding is role, member
-  and condition. Other members are never touched, and no `-rw` account's policy is read.
-- **Reads before changes:** it checks the custom role `tacklerKeyLister` (`gcloud iam roles
-  describe`: missing or deleted stops it saying stage 0 must be applied first; any permission
-  but `cloudkms.cryptoKeys.list` and `cloudkms.cryptoKeyVersions.list`, or one of those missing,
-  stops it naming them), finds the ring
-  (exactly one), each stage's key (by label), the bucket (by label `tackler-role=state`) and the
-  folder `units` (by name under the organization, as main did), reads every policy, and only then
-  changes anything; a failed read, a missing or doubled kept object or a missing `-ro` account
-  stops it with nothing changed. It creates nothing. Missing Gandi secrets are skipped.
-- **Changes:** one `add-`/`remove-iam-policy-binding` call per binding, all additions first, then
-  all removals (so `plan` gets `tacklerKeyLister` before it loses main's `roles/cloudkms.viewer`);
-  never `set-iam-policy` or any whole-policy or whole-object call; `--condition=None` for
-  unconditional bindings on the project, the organization, the folder and the bucket; a
-  condition holding a comma goes through `--condition-from-file`. A failed change stops the run.
-- **Preview:** `PLAN=1` reads the same, prints each change (`  ± <role> on <kind> <id>: <member>`,
-  plus ` (<condition title>)`) under a heading per object, and changes nothing. A run prints the
-  same lines; endings and wording are main's.
-- **Not its job:** what main's program created now comes from stage 0's code through the
-  new-organization run; org policies come with stage 0's organization baseline.
-- **Run order:** after the rebuild's first apply of stage 0 (which creates `tacklerKeyLister`);
-  before that it stops on the missing role.
 
 ## GitHub provider (spec: `github-provider`)
 
@@ -1119,27 +1099,127 @@ Apply is in "Stage 2".
   request. A label not found is taken as gone only if its repository answers; a 404 for the
   repository too fails the read, so a repository the token can't see never empties the state.
   Delete takes a 404 as done. 401 and 403 are explained, the 403 naming what was attempted.
-- **`github_repository_settings`:** `repository` and `delete_branch_on_merge`, `id` the
-  repository's name. Settings of an existing repository, never the repository itself: Create and
-  Update send one `PATCH` of the repository holding only `delete_branch_on_merge` (GitHub
+- **`github_repository_settings`:** `repository`, `delete_branch_on_merge` and, optional,
+  `pull_request_creation_policy` (`all` or `collaborators_only`), `squash_merge_commit_title`,
+  `squash_merge_commit_message`, `merge_commit_title` and `merge_commit_message` (GitHub's values;
+  a message is always sent with its title, since GitHub refuses it alone), `has_wiki`,
+  `allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge` and `allow_auto_merge` (on or
+  off), `id` the repository's name. Settings of an existing repository, never the repository itself: Create and
+  Update send one `PATCH` of the repository holding only the settings that change (GitHub
   answers 404 for a repository that doesn't exist, so none is made); Read `GET`s the
-  repository; Delete writes nothing. GitHub shows merge settings only to a token with the
+  repository; Delete writes nothing. `issue_creation_policy` (optional, `all` or
+  `collaborators_only`) is only in GraphQL: where it is managed, Read asks for it with a query of
+  its own, and a change is one `updateRepository` after the `PATCH`. `topics` (optional, a set) is all
+  of the repository's topics: read from the repository, and changed after the `PATCH` with a `PUT` of
+  the whole list, GitHub's only call for them (change `repository-topics`). GitHub shows merge settings only to a token with the
   contents permissions, which Tackler's Apps don't hold, so a read without the field keeps the
-  state's value: Plan can't see a change made by hand, and every apply that creates or updates
-  still writes it. A repository that answers 404 fails the read. A new `repository` replaces it.
-- **No import:** neither resource has an import, so OpenTofu refuses one before any call. Main's
-  could be imported; adopting waits for the adopt mode (tackler#48).
+  state's value: Plan can't see a change made by hand. An optional setting the state doesn't record
+  isn't read: either none is configured, and the repository keeps its own, or Apply is about to set
+  one. Were it read, Apply's plan would show no change for a repository that has the value
+  already while Plan's, from the state only, shows one, and Apply would stop (change
+  `pull-request-creation-policy`, design.md). A new optional setting joins the list in
+  `settingsModel.optional`, which does this. A
+  repository that answers 404 fails the read. A new `repository` replaces it.
+- **`github_repository`** (change `github-provider-repository`): `name`, `visibility`
+  (`public` or `private`), `template` (optional), `id` the name. Create `POST`s
+  `/orgs/<owner>/repos` with `auto_init` (a README, so a default branch), or with `template`
+  `POST`s `/repos/<owner>/<template>/generate`; a 404 there names the template (GitHub answers
+  404 for one that isn't a template too), and a name already taken says to import it. Read `GET`s
+  the repository by its id; Update sends one `PATCH` holding only the changed `name` (a rename in
+  place, so the id follows) and `visibility`, and none when only `template` changed (it matters
+  only at creation; OpenTofu plans every configured value, so the change is recorded, not
+  written). Delete writes nothing, and a 404 fails the read and keeps the state: a repository is
+  never deleted or re-created (design.md of the change, Decision 1). Import by `<name>`. Topics
+  are a setting (`github_repository_settings`).
+- **Import** (change `github-provider-import`): `github_label` by `<repository>/<name>` (split at
+  the first `/`; a malformed id fails before any request), `github_repository_settings` by
+  `<repository>`. An import reads the object as Read does and writes nothing; a label that
+  doesn't exist fails naming it and its repository (the lookup Read uses, so a hidden repository
+  fails as hidden, never as gone). An import of settings GitHub doesn't show to the token fails
+  naming the setting rather than record a value nobody read; settings need no import to be
+  adopted, since the resource creates nothing. Stages adopt objects through `stage-import`.
+- **`github_issue_type`** (change `github-issue-types`): an issue type of the `owner`
+  organization: `name`, `color` (GitHub's colours, lower case), `description` (empty by
+  default), `enabled` (on by default), `id` the type's node ID, so a rename outside Tackler is
+  still the same type. Read lists `GET /orgs/{owner}/issue-types` and finds the type by node ID
+  (gone from the list: gone); Create `POST`s it with exactly the configured fields. GitHub's
+  REST update is a `PUT` of the whole type, which `object-writes` forbids, so Update sends one
+  GraphQL `updateIssueType` (`POST /graphql` under `GITHUB_API_URL`) holding only the changed
+  fields (colours in capitals, GraphQL's `IssueTypeColor`); GraphQL's errors in a 200 answer
+  fail it with GitHub's message, a `FORBIDDEN` one said to be a refused permission. Delete
+  writes nothing: issues may have the type. Import by the type's name (compared without case).
+- **`github_project`** (change `github-project`): the `title` and `short_description` (empty
+  by default) of an existing GitHub Project of the `owner` organization, named by `number` (a
+  new number replaces the resource), `id` its node ID. Read `GET`s
+  `/orgs/{owner}/projectsV2/{number}`; a project that answers 404 fails the read, since the
+  resource never creates one. GitHub's REST API has no call that changes a project, so Create
+  and Update send one GraphQL `updateProjectV2` holding only the fields that differ (none: no
+  write); Create first reads the project, so a missing one fails naming it. Delete writes
+  nothing: the project keeps its items, views and history. Import by number; an id that isn't
+  one fails before any request.
+- **`github_project_status_options`** (change `project-status-options`): the `options` (in order,
+  each a `name`, a `color` in lower case and a `description`, empty by default) of the Status
+  field of the `owner`'s existing project `project` (its number; a new one replaces the
+  resource), `id` that number too. Read lists `GET /orgs/{owner}/projectsV2/{number}/fields`
+  and takes the single-select field `Status`; a project or field that isn't there fails. GitHub
+  has no call for one option: Create and Update read the field and send one GraphQL
+  `updateProjectV2Field` with the whole list, each option that stays with the ID GitHub has for it
+  (matched by name without case, or by its place in the list when the plan renames it), since an
+  option sent without its ID is a new one and the items that had it lose their Status. A live
+  option in neither the configuration nor the state fails the apply before the write. Delete
+  writes nothing. Import by the project's number.
+- **`github_project_view`** (change `project-views`): one view of the `owner`'s existing project
+  `project`: `name`, `layout`, `filter` (empty by default), `group_by` and `vertical_group_by` (a
+  board's columns; required for a board, refused for another layout), the last two by a field's
+  name; `id` is `<project number>/<view number>`, as in its address on GitHub. Create reads the
+  project's views (one of the same name fails it, with its import id), finds the fields' IDs in
+  `GET /orgs/{owner}/projectsV2/{number}/fields` and `POST`s
+  `/orgs/{owner}/projectsV2/{number}/views`, GitHub's only call that takes a grouping. Read is
+  one GraphQL query of the project's views and fields, the view found by its number (not there:
+  gone; a project that can't be seen fails). Update reads the views for the node ID GraphQL takes
+  (a view gone since the plan fails it) and sends `updateProjectV2View` with the changed `name`
+  or `filter` only; anything else replaces the view. Delete sends `deleteProjectV2View`, or
+  nothing when the view is gone. GraphQL names the issue `Type` field nowhere, so a view grouped
+  by it shows no grouping: when GitHub shows none and GraphQL doesn't name the recorded field
+  among the project's either, the recorded one stays. Import by `<project number>/<view number>`;
+  a view grouped by `Type` is replaced once after it.
+- **`github_project_repository`** (change `project-repositories`): one of the `owner`'s
+  repositories, `repository`, linked to its existing project `project`, so the project shows in
+  the repository's Projects tab; it puts no issue on the project. `id` is the repository's node
+  ID, by which the link is found. Read is a GraphQL query of the project's linked repositories,
+  100 at a time; a link not there is gone only if `GET /repos/{owner}/{repo}` finds the
+  repository, and otherwise the read fails. Create sends `linkProjectV2ToRepository`, or nothing
+  when the link exists; delete sends `unlinkProjectV2FromRepository`, or nothing when it is gone;
+  any change replaces the link. Import by `<project number>/<repository>`.
+- **`github_repository_ruleset`** (change `repository-rulesets`): one branch ruleset of
+  `repository`, by `id` `<repository>/<ruleset ID>`, also its import id: `name`, `enforcement`
+  (`active` by default), `include` and `exclude`, `rules` (`deletion` and `update`; the
+  organization's ruleset covers the rest) and `required_checks`, each check's name with its App's
+  ID. Read `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
+  plan shows its removal; gone only if the repository answers. Update is one `PUT` of the ruleset
+  without its bypass list and target, which GitHub then keeps; GitHub shows the bypass list only
+  to a token that may change the ruleset, so Plan can't compare it. "Branch must be up to date"
+  is always written off and not read. Create is a `POST` with no bypass list, delete a `DELETE`
+  (nothing to do when it is gone).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
-  proxies and no credential, against the fake GitHub API's labels, issues and repository settings. After every test,
-  the fake must have got no `PUT` and no write naming more than one label.
+  proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings
+  issue types and projects (with a GraphQL endpoint for the queries of a project's views and
+  linked repositories and the mutations `updateIssueType`, `updateProjectV2`,
+  `updateProjectV2Field`, `updateProjectV2View`, `deleteProjectV2View`,
+  `linkProjectV2ToRepository` and `unlinkProjectV2FromRepository` only). After every test,
+  the fake must have got no `PUT` but of one ruleset or one repository's topics, and no write
+  naming more than one label.
 
 ## Object writes (spec: `object-writes`)
 
 Tackler changes live objects one grant or item at a time; it never replaces a whole access
 policy or a whole object, since that drops whatever someone or something else added since it
-was read. A real need for a whole-object write is a change of its own that amends the spec. One is
-allowed: an organization policy, one rule per object, which has no call for a part of it.
+was read. A real need for a whole-object write is a change of its own that amends the spec. Allowed
+are an organization policy, one rule per object, which has no call for a part of it, and the
+options of a GitHub Project's Status field, which have no call for one option (each that stays is
+named by its ID). To the GitHub API only two `PUT`s are allowed, for which GitHub has no call for a
+part: one ruleset by its ID, and one repository's topics, whose whole list the configuration holds.
 Four checks hold the rule:
 
 - **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under
@@ -1158,14 +1238,15 @@ Four checks hold the rule:
   from rotting into reading nothing.
 - **Text check of the stages** (`tests/behaviour/stages/code_test.go`): every block of every
   `tofu/<n>-<name>/`, modules included, against the refused types of "Stage 0" (`google` and
-  `google-beta` prefixes); it also requires an `_iam_member` in `0-bootstrap`. A text check sees
+  `google-beta` prefixes); it also requires an `_iam_member` in `0-org-setup`. A text check sees
   blocks a `count = 0` hides, which a plan wouldn't.
 - **Text check of Gandi writes** (`tests/behaviour/object-writes/`): no Gandi resource in
   `tofu/**/*.tf` (stage 2's DNS module is dropped; DNS comes back in Cloud DNS, tackler#101).
 - **The stand-in `gcloud`** (`internal/testsupport/fakecli`): a `gcloud` call with
   `set-iam-policy` is refused before any scripted answer (exit `RefusedExit`, 98,
   `Call.Refused`, stderr naming `object-writes`), so a verb built at run time fails in every
-  suite. The fake GitHub API serves no `PUT` route, and the provider's tests fail on any `PUT` it gets.
+  suite. The fake GitHub API serves no `PUT` route but a repository's topics, and the provider's tests
+  fail on any `PUT` it gets but that and one ruleset's.
 
 Per-item `gcloud` commands (`add-`/`remove-iam-policy-binding`) read the policy and write it back
 with its etag: they change one binding and fail on a concurrent change rather than dropping it.
@@ -1282,17 +1363,18 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Stage 0 makes the place:** APIs `run` and `artifactregistry` in the seed project, the Docker
   repository `tackler` and the account `tackler-web` at stage 0's location. Grants: `tackler-web`
   reads the secret `github-app-signin` and holds `tacklerKeyLister` on the key ring (keys and
-  versions' states listed; no key material, no use of a key), nothing else; `tackler-workloads-rw` writes to the repository
+  versions' states listed; no key material, no use of a key), nothing else; FAST's
+  `iac-github-rw`, which stage 2 runs as, writes to the repository
   (`artifactregistry.writer`), acts as `tackler-web` and holds stage 0's custom role
   `tacklerRunDeployer` on the seed project, limited by an IAM condition to the service
   `tackler` and the objects under it (the service made, read, changed, deleted and its invoker
   setting; its revisions, configurations and routes read), and stage 0's `tacklerRunLister` on
   it without a condition (services and locations listed, operations read); no jobs, worker
-  pools or domain mappings; `tackler-bootstrap-rw` has `artifactregistry.admin`. Nothing
+  pools or domain mappings; `iac-org-rw` has `artifactregistry.admin`. Nothing
   new for the read-only identities or the `plan` environment. Stage 0, because Apply pushes
   before the stage that deploys is applied, and stage 0 is always applied first.
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
-  (`tofu/2-workloads/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
+  (`tofu/2-github/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
   as `tackler-web`, at most one instance (the service's and the template's limit), with
   `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
   grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
@@ -1391,15 +1473,14 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`); `cancel-plans`'
   (`tests/behaviour/cancel-plans/`) its workflow runs (`SetRun`), listed by workflow file and
   status and cancelled (202, then completed and cancelled; 409 for a completed run), with
-  `FailPath` for GitHub's refusals. Stage 2's use its
+  `FailPath` for GitHub's refusals; `sweep-branches`' (`tests/behaviour/sweep-branches/`) its
+  branches and pull requests (`SetBranch`, `SetPull`; listed a page at a time, a branch deleted
+  with 204, or 422 for one it doesn't have). Stage 2's use its
   GitHub Apps (`githubapi.SetApp`: a login is accepted only with the App's client ID and the
   signature the fake KMS writes for the App's key; `RefuseToken`, `FailRevoke`, `Tokens()` with
   each token's App, permissions, signing key and revocations), and the fake `gcloud` writes
   each signature to the file its argument names (`fakecli.Answer.ArgFiles`).
-- `gcp-bootstrap`'s behaviour tests (`tests/behaviour/gcp-bootstrap/`): the sweep's (run with
-  `access`) answer the fake `gcloud`'s reads from a fixture of policies, "an organization set up
-  from main", and read the outcome by replaying the recorded `add-`/`remove-iam-policy-binding`
-  calls on it; a preview scripts no changing call. The new-organization run's run in a fixture
+- `gcp-bootstrap`'s behaviour tests (`tests/behaviour/gcp-bootstrap/`) run in a fixture
   clone (stage 0, `config/`, an `action.yaml` pinning a stand-in release) with a temporary
   `HOME`; the release is a stand-in (`fakecli.TofuArchive`: a `.tar.gz` holding
   `fakecli.StandInTofu`), served by an `httptest` server that `TACKLER_TOFU_RELEASES` names,
@@ -1429,7 +1510,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   its `writer_identity` a stand-in (the provider checks a grant member's form at plan, and a
   mock value fails it), and every file that plans the whole stage gives `alert_email`. A refusal scenario expects `tofu test` to fail with
   its message. They also read the stage's `.tf` files as text: no data source in stage 0 and only
-  the read of `outputs/0-bootstrap.json` in stage 2-project-factory, no
+  the read of `tfvars/0-org-setup.auto.tfvars.json` in stage 2-project-factory, no
   `random_` resource in stage 0 but `random_string.logs`, every grant resource
   one of the addresses the tests read, so a new grant can't escape them, and every stage's
   `backend "gcs"` under its own prefix with encryption enforced (`state_test.go`). A scenario may
@@ -1452,7 +1533,8 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
 Spec `manual-steps-issue`, change `manual-steps-issue`. The Plan workflow's last step runs
 `manual-issue` (logic in `internal/manualissue`) with the job's own `GITHUB_TOKEN`
 (`issues: write`, the only step that gets it; the token never reaches the step that runs
-OpenTofu). It reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
+OpenTofu). The issue describes `main`, so a run of another branch (`GITHUB_REF`) leaves it alone. It
+reads `manual-steps.json`: absent, the issue is left as it is (Plan didn't reach
 stage 2); `[]`, the issue is closed as completed; a list, the issue is opened or its body
 replaced, a line per module (`` - `<module>`: <reason> ``) and the run's address. The issue is
 the open one titled "Tackler: steps to take by hand" opened by `github-actions[bot]` (listed with
@@ -1461,3 +1543,56 @@ the repository already has that label: stage 2's `labels` module creates it, and
 very Apps the issue may report missing, while an issue naming a missing label would make GitHub
 create it and stage 2's create then fail. A GitHub refusal stops the step with GitHub's message.
 
+
+## The Weave project's built-in workflows (set by hand)
+
+Tackler doesn't manage these (tackler#283). GitHub's API can read a project's built-in workflows
+and delete one, but not switch one on or off, and it shows them only to a token that can write the
+project, so Plan's read-only access can't compare them. This table is the wanted state; nothing
+checks it. Change it in a pull request, then set the workflow on the project's
+[Workflows page](https://github.com/orgs/tunnel49/projects/2/workflows).
+
+| Workflow | Wanted | Why |
+|---|---|---|
+| Item closed | on | A closed issue shows as Done |
+| Pull request merged | on | A merged pull request shows as Done |
+| Auto-add sub-issues to project | on | A Story's Tasks belong on the board with it |
+| Auto-close issue | on | Done on the board means the issue is closed |
+| Pull request linked to issue | on | An issue with a pull request shows as being worked on |
+| Item reopened | on, sets Status to Todo | A reopened issue leaves Done |
+| Auto-archive items | on, filter `is:issue is:closed updated:<@today-14d` | Closed issues leave the board two weeks after their last update; archived items can be restored |
+| Sync with issue status | on | An issue's status and its project Status stay the same |
+| Auto-add to project | off | loom's intake adds the issues |
+| Item added to project | off | It would force Todo on every added item and, through the sync, on the issue |
+| Code changes requested | off | Only issues are on the project; their status comes from the issue |
+| Code review approved | off | As Code changes requested |
+
+## Branch sweep (`sweep-branches`)
+
+Spec `branch-sweep`, change `sweep-merged-branches`. The workflow Setup · Sweep merged branches
+(`.github/workflows/sweep-branches.yaml`) runs `sweep-branches` (logic in
+`internal/branchsweep`) after every push to `main`, once a day and by hand, with the job's own
+`GITHUB_TOKEN` (`contents: write` and `pull-requests: read`, its one job only; no operator check, no other credential).
+It lists every branch and every pull request (100 a page, every page), then deletes, with
+`DELETE /repos/{repo}/git/refs/heads/{branch}`, each branch that a merged pull request from this
+repository has as head and that still points at that pull request's head commit, unless the
+branch is protected, is `main`, or is the head or base of an open pull request. GitHub keeps the
+commit under the pull request, whose page offers "Restore branch". Every other branch is kept:
+the run page (and its log copy, on standard output) has a row per branch, deleted (with its pull
+request) or kept with the reason (protected, open pull request, closed without merging, changed
+since the merge, no pull request). A refusal to list stops it before any delete; a refused
+delete is named with GitHub's message, the other deletes go on, and it exits 1 at the end.
+Branches of pull requests closed without merging, and branches with no pull request, are only
+listed (tackler#124).
+
+## Pull request titles and descriptions (`pr-title`)
+
+Spec `pull-request-description`, change `check-pr-descriptions`. `.github/workflows/pr-title.yaml`
+calls loom's reusable workflow of the same name at `main`, so the conventions have one source
+([loom's docs/conventions.md](https://github.com/tunnel49/loom/blob/main/docs/conventions.md))
+and a change there applies here at once. It isn't pinned by commit like the actions that run
+beside a credential: loom is the same owner's, and the job's token only reads pull requests and
+issues. The check is `pr-title / pr-title`, as in every repository that calls it.
+`.github/pull_request_template.md` is a copy of loom's, with a full link to the conventions; if the
+check's headings change, change it too. The check isn't required for merging
+([#261](https://github.com/tunnel49/tackler/issues/261)).

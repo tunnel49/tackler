@@ -1,0 +1,53 @@
+# repos: settings of existing repositories, with the repos module's own credential.
+# Keyed by repository name. It never creates or deletes a repository.
+
+terraform {
+  required_providers {
+    github = {
+      source = "tunnel49.local/tackler/github"
+    }
+  }
+}
+
+variable "repos" {
+  description = "Repository name to its settings."
+  type = map(object({
+    delete_branch_on_merge       = bool
+    pull_request_creation_policy = optional(string)
+    squash_merge_commit_title    = optional(string)
+    squash_merge_commit_message  = optional(string)
+    merge_commit_title           = optional(string)
+    merge_commit_message         = optional(string)
+    has_wiki                     = optional(bool)
+    allow_squash_merge           = optional(bool)
+    allow_merge_commit           = optional(bool)
+    allow_rebase_merge           = optional(bool)
+    allow_auto_merge             = optional(bool)
+    issue_creation_policy        = optional(string)
+    topics                       = optional(set(string))
+  }))
+}
+
+resource "github_repository_settings" "this" {
+  for_each = var.repos
+
+  repository                   = each.key
+  delete_branch_on_merge       = each.value.delete_branch_on_merge
+  pull_request_creation_policy = each.value.pull_request_creation_policy
+  squash_merge_commit_title    = each.value.squash_merge_commit_title
+  squash_merge_commit_message  = each.value.squash_merge_commit_message
+  merge_commit_title           = each.value.merge_commit_title
+  merge_commit_message         = each.value.merge_commit_message
+  has_wiki                     = each.value.has_wiki
+  allow_squash_merge           = each.value.allow_squash_merge
+  allow_merge_commit           = each.value.allow_merge_commit
+  allow_rebase_merge           = each.value.allow_rebase_merge
+  allow_auto_merge             = each.value.allow_auto_merge
+  issue_creation_policy        = each.value.issue_creation_policy
+  topics                       = each.value.topics
+}
+
+output "settings" {
+  description = "The managed repository settings, by repository name."
+  value       = github_repository_settings.this
+}

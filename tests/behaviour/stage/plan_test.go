@@ -124,6 +124,7 @@ func defaults(acct string) []fakecli.Rule {
 	return []fakecli.Rule{
 		listing(validRing()),
 		versionsEnabled,
+		bucketListing,
 		fakecli.Prefix(fakecli.Answer{Stdout: acct + "\n"}, "gcloud", "auth", "list"),
 		fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe"),
 		fakecli.Prefix(fakecli.Answer{Stdout: token + "\n"}, "gcloud", "auth", "print-access-token"),
@@ -137,7 +138,7 @@ func defaults(acct string) []fakecli.Rule {
 // generation, OpenTofu plans with changes, and the job's sign-in gives each read-only account's
 // access only when the command acts as it (access_test.go).
 func readOnlyDefaults() []fakecli.Rule {
-	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled, bucketListing}
 	for _, s := range roStages {
 		rules = append(rules, fakecli.Prefix(fakecli.Answer{Stdout: generation + "\n"}, "gcloud", "storage", "objects", "describe", s.object()))
 	}
@@ -194,6 +195,7 @@ func start(t *testing.T, r run) inproc.Result {
 	for k, v := range r.files {
 		files[k] = v
 	}
+	withPlaces(files, r.dirs...)
 	for _, f := range r.remove {
 		delete(files, f)
 	}
@@ -421,7 +423,7 @@ func TestWrongArguments(t *testing.T) {
 		"first a command not known":         {"destroy", stage},
 		"first a near miss":                 {"plans", stage},
 		"plan and two further":              {"plan", stage, "extra"},
-		"plan and three further":            {"plan", stage, "2-workloads", "extra"},
+		"plan and three further":            {"plan", stage, "2-github", "extra"},
 		"flag as stage":                     {"plan", "-refresh=true"},
 		"flag after the stage":              {"plan", stage, "-refresh-only"},
 		"flag before plan":                  {"-h", "plan"},
@@ -530,11 +532,11 @@ func TestAStageIsPlannedWithItsReadOnlyAccess(t *testing.T) {
 
 // Scenario: The read-only access follows the stage
 func TestTheReadOnlyAccessFollowsTheStage(t *testing.T) {
-	res := startRO(t, run{args: []string{"plan", "2-workloads"}, dirs: []string{"tofu/2-workloads"}})
+	res := startRO(t, run{args: []string{"plan", "2-github"}, dirs: []string{"tofu/2-github"}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
-	workloads := stageNamed("2-workloads")
+	workloads := stageNamed("2-github")
 	plannedWithOnly(t, res, workloads)
 	for _, s := range roStages {
 		if s.name == workloads.name {
@@ -645,7 +647,7 @@ func TestOnlyTheStagesOwnStateIsRead(t *testing.T) {
 	onlyListedAsJob(t, res)
 	for _, c := range res.Calls {
 		for _, w := range keyOrBucketReads {
-			if !isRingListing(c) && names(c, w) {
+			if !isRingListing(c) && !isBucketListing(c) && names(c, w) {
 				t.Errorf("%s names a key ring, key or the bucket's settings (%s)", c.Line(), w)
 			}
 		}
@@ -1032,8 +1034,9 @@ func TestTheStageHasNoStateYet(t *testing.T) {
 }
 
 // handedOn is the object stage 0 hands on, which 2-project-factory's plan reads first (its own
-// scenarios are under "Stage 2 is not planned before stage 0 has handed on", below).
-const handedOn = "gs://example-state/outputs/0-bootstrap.json"
+// scenarios are under "Stage 2 is not planned before stage 0 has handed on", below): in the
+// bucket labelled tackler-role=iac-outputs, t49-outabc in bucketListing.
+const handedOn = "gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json"
 
 // handedOnMissing answers a read of the handed-on object as gcloud does when it doesn't exist.
 var handedOnMissing = fakecli.Answer{
@@ -1211,7 +1214,7 @@ func TestTheSummaryOfChangesOutsideAnyModule(t *testing.T) {
 // Scenario: Results are appended, not overwritten
 func TestResultsAreAppendedNotOverwritten(t *testing.T) {
 	earlierOutput := "earlier=kept\n"
-	earlierSummary := "## Stage 0-bootstrap\n\nChanges: none\n"
+	earlierSummary := "## Stage 0-org-setup\n\nChanges: none\n"
 	res := start(t, run{output: earlierOutput, summary: earlierSummary})
 	if !strings.HasPrefix(res.Output, earlierOutput) {
 		t.Errorf("GITHUB_OUTPUT lost its earlier text:\n%s", res.Output)
@@ -1357,7 +1360,7 @@ func TestPeopleReadStageInTacklersOwnText(t *testing.T) {
 
 // Scenario: The key is found by its label, not its name
 func TestTheKeyIsFoundByItsLabelNotItsName(t *testing.T) {
-	ring := []ringKey{{"key-0", "state-0-bootstrap"}, {"key-pf", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-workloads"}}
+	ring := []ringKey{{"key-0", "state-0-org-setup"}, {"key-pf", "retired"}, {"t49-k3y1rs", "state-2-project-factory"}, {"key-2", "state-2-github"}}
 	res := startRO(t, run{answers: []fakecli.Rule{listing(ring)}})
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
@@ -1463,7 +1466,7 @@ func TestMainsStateKeySettingsHaveNoEffect(t *testing.T) {
 // --- Requirement: Stage 0 is given the names of its keys
 // (openspec/changes/archive/2026-12-12-plan-finds-keys-by-label/specs/stage-plan/spec.md) ---
 
-var bootstrapRun = run{args: []string{"plan", "0-bootstrap"}, dirs: []string{"tofu/0-bootstrap"}}
+var bootstrapRun = run{args: []string{"plan", "0-org-setup"}, dirs: []string{"tofu/0-org-setup"}}
 
 // Scenario: Stage 0 gets its key names from the ring
 func TestStage0GetsItsKeyNamesFromTheRing(t *testing.T) {
@@ -1483,15 +1486,15 @@ func TestStage0GetsItsKeyNamesFromTheRing(t *testing.T) {
 
 // Scenario: A key stage 0 names is missing
 func TestAKeyStage0NamesIsMissing(t *testing.T) {
-	for _, role := range []string{"app-planning", "state-0-bootstrap"} {
+	for _, role := range []string{"app-planning", "state-0-org-setup"} {
 		t.Run(role, func(t *testing.T) {
 			r := bootstrapRun
 			r.answers = []fakecli.Rule{listing(ringWithout(role))}
 			res := startRO(t, r)
-			msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
+			msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
 			mentions(t, msg, "tackler-role="+role)
-			if i := obtainedAt(res, stageNamed("0-bootstrap")); i >= 0 {
-				t.Errorf("the read-only access of %s is obtained: %s", stageNamed("0-bootstrap").account, res.Calls[i].Line())
+			if i := obtainedAt(res, stageNamed("0-org-setup")); i >= 0 {
+				t.Errorf("the read-only access of %s is obtained: %s", stageNamed("0-org-setup").account, res.Calls[i].Line())
 			}
 			noTofu(t, res)
 		})
@@ -1502,13 +1505,13 @@ func TestAKeyStage0NamesIsMissing(t *testing.T) {
 // (openspec/changes/stage0-names-new-state-keys/specs/stage-plan/spec.md)
 func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
 	r := bootstrapRun
-	r.answers = []fakecli.Rule{listing(ringWithout("state-2-workloads"))}
+	r.answers = []fakecli.Rule{listing(ringWithout("state-2-github"))}
 	res := startRO(t, r)
 	if res.Code != 0 {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	for _, c := range tofuCalls(t, res) {
-		keyInput(t, c, "state_keys", map[string]string{"0-bootstrap": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf"})
+		keyInput(t, c, "state_keys", map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf"})
 		keyInput(t, c, "app_keys", wantAppKeys)
 	}
 }
@@ -1517,10 +1520,10 @@ func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
 // (openspec/changes/stage0-names-new-state-keys/specs/stage-plan/spec.md)
 func TestADoubledKeyStopsIt(t *testing.T) {
 	r := bootstrapRun
-	r.answers = []fakecli.Rule{listing(append(validRing(), ringKey{"key-2b", "state-2-workloads"}))}
+	r.answers = []fakecli.Rule{listing(append(validRing(), ringKey{"key-2b", "state-2-github"}))}
 	res := startRO(t, r)
-	msg := stopped(t, res, "tofu/0-bootstrap/plan.tfplan")
-	mentions(t, msg, "2 keys labelled tackler-role=state-2-workloads", "key-2", "key-2b")
+	msg := stopped(t, res, "tofu/0-org-setup/plan.tfplan")
+	mentions(t, msg, "2 keys labelled tackler-role=state-2-github", "key-2", "key-2b")
 	noTofu(t, res)
 }
 
@@ -1528,7 +1531,7 @@ func TestADoubledKeyStopsIt(t *testing.T) {
 func TestACallersKeyInputsAreReplaced(t *testing.T) {
 	r := bootstrapRun
 	r.env = map[string]string{
-		"TF_VAR_state_keys": `{"0-bootstrap" = "t49-other0", "2-project-factory" = "t49-other1", "2-workloads" = "t49-other2"}`,
+		"TF_VAR_state_keys": `{"0-org-setup" = "t49-other0", "2-project-factory" = "t49-other1", "2-github" = "t49-other2"}`,
 		"TF_VAR_app_keys":   `{"readonly" = "t49-otherr", "repos" = "t49-otherp", "labels" = "t49-otherl", "planning" = "t49-othern"}`,
 	}
 	res := startRO(t, r)

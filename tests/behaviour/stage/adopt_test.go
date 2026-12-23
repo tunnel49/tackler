@@ -139,8 +139,9 @@ func TestTheCodeAdoptsAnObjectNotYetInTheState(t *testing.T) {
 	onlyStateRead(t, res, stageNamed(stage))
 	onlyReads(t, res)
 	for _, c := range calls(res, "gcloud") {
-		// From change plan-finds-keys-by-label on, the key ring's listing is allowed too.
-		if !c.Is("gcloud", "auth") && !c.Is("gcloud", "storage", "objects", "describe") && !isRingListing(c) {
+		// From change plan-finds-keys-by-label on, the key ring's listing is allowed too, and from
+		// project-factory-reads-iac-outputs on the buckets' listing.
+		if !c.Is("gcloud", "auth") && !c.Is("gcloud", "storage", "objects", "describe") && !isRingListing(c) && !isBucketListing(c) {
 			t.Errorf("Google Cloud is asked for more than the stage's state: %s", c.Line())
 		}
 	}
@@ -363,8 +364,8 @@ func TestALaterStagesAdoptionWaitsForThatStage(t *testing.T) {
 	}
 	res := sealRun(t, r)
 	succeeded(t, res)
-	if !hasLine(res.Output, "stage=0-bootstrap") {
-		t.Errorf("GITHUB_OUTPUT has no line stage=0-bootstrap:\n%s", res.Output)
+	if !hasLine(res.Output, "stage=0-org-setup") {
+		t.Errorf("GITHUB_OUTPUT has no line stage=0-org-setup:\n%s", res.Output)
 	}
 	if !res.Exists(sealed + "/" + record) {
 		t.Errorf("%s/%s does not exist after the run", sealed, record)
@@ -422,7 +423,7 @@ func TestStage2GetsNoWriteAccessForAPlanThatAdopts(t *testing.T) {
 		t.Errorf("want exactly one ::error:: line on stderr, got %d\nstderr:\n%s", len(lines), res.Stderr)
 	}
 	for _, l := range lines {
-		mentions(t, l, "nothing was applied to stage 2-workloads", "would adopt "+reposLoomA)
+		mentions(t, l, "nothing was applied to stage 2-github", "would adopt "+reposLoomA)
 	}
 	noWriteToken(t, res)
 	nothingApplied(t, res.Result)

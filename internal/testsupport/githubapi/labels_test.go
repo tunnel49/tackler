@@ -337,11 +337,53 @@ func TestServesAndEditsARepositorysSettings(t *testing.T) {
 	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/missing", "t", `{"delete_branch_on_merge":true}`); code != http.StatusNotFound {
 		t.Errorf("a missing repository: status %d, want 404", code)
 	}
-	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler", "t", `{"name":"other"}`); code != http.StatusUnprocessableEntity {
+	if code, _ := do(t, http.MethodPatch, api.URL()+"/repos/tunnel49/tackler", "t", `{"description":"other"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("a field the fake doesn't keep: status %d, want 422", code)
 	}
 	if code, _ := do(t, http.MethodPut, api.URL()+"/repos/tunnel49/tackler", "t", `{}`); code != http.StatusMethodNotAllowed {
 		t.Errorf("a PUT: status %d, want 405", code)
+	}
+}
+
+func TestServesAndEditsWhoMayOpenPullRequests(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	repo := api.URL() + "/repos/tunnel49/tackler"
+
+	if _, body := get(t, repo, "t"); !strings.Contains(body, `"pull_request_creation_policy":"all"`) {
+		t.Errorf("body %s, want the policy all, as a new repository has it", body)
+	}
+	code, body := do(t, http.MethodPatch, repo, "t", `{"pull_request_creation_policy":"collaborators_only"}`)
+	if code != http.StatusOK || !strings.Contains(body, `"pull_request_creation_policy":"collaborators_only"`) {
+		t.Errorf("status = %d, body %s, want the policy collaborators_only", code, body)
+	}
+	if code, _ := do(t, http.MethodPatch, repo, "t", `{"pull_request_creation_policy":"nobody"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("a policy GitHub doesn't have: status %d, want 422", code)
+	}
+	if got := api.RepoSettings("tunnel49/tackler").PullRequestCreationPolicy; got != "collaborators_only" {
+		t.Errorf("the policy is %q, want collaborators_only", got)
+	}
+}
+
+func TestServesAndEditsWhatMergeCommitsTake(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	repo := api.URL() + "/repos/tunnel49/tackler"
+
+	if _, body := get(t, repo, "t"); !strings.Contains(body, `"squash_merge_commit_message":"COMMIT_MESSAGES"`) || !strings.Contains(body, `"merge_commit_title":"MERGE_MESSAGE"`) {
+		t.Errorf("body %s, want GitHub's defaults", body)
+	}
+	for _, kind := range []string{"squash_merge", "merge"} {
+		if code, _ := do(t, http.MethodPatch, repo, "t", `{"`+kind+`_commit_message":"PR_BODY"}`); code != http.StatusUnprocessableEntity {
+			t.Errorf("a %s commit message without its title: status %d, want 422", kind, code)
+		}
+		if code, body := do(t, http.MethodPatch, repo, "t", `{"`+kind+`_commit_title":"PR_TITLE","`+kind+`_commit_message":"PR_BODY"}`); code != http.StatusOK {
+			t.Errorf("a %s commit title and message: status %d, body %s, want 200", kind, code, body)
+		}
+	}
+	want := githubapi.RepoSettings{SquashMergeCommitTitle: "PR_TITLE", SquashMergeCommitMessage: "PR_BODY", MergeCommitTitle: "PR_TITLE", MergeCommitMessage: "PR_BODY"}
+	if got := api.RepoSettings("tunnel49/tackler"); got != want {
+		t.Errorf("settings %+v, want %+v", got, want)
 	}
 }
 
@@ -356,5 +398,70 @@ func TestHideMergeSettingsLeavesThemOutOfTheRepository(t *testing.T) {
 	}
 	if !api.RepoSettings("tunnel49/tackler").DeleteBranchOnMerge {
 		t.Error("RepoSettings lost the setting, want it kept")
+	}
+}
+
+func TestServesAndEditsTheWikiMergeMethodsAndAutoMerge(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	repo := api.URL() + "/repos/tunnel49/tackler"
+
+	_, body := get(t, repo, "t")
+	for _, want := range []string{`"has_wiki":true`, `"allow_squash_merge":true`, `"allow_merge_commit":true`, `"allow_rebase_merge":true`, `"allow_auto_merge":false`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body %s, want %s, as a new repository has it", body, want)
+		}
+	}
+	code, body := do(t, http.MethodPatch, repo, "t", `{"has_wiki":false,"allow_squash_merge":false,"allow_merge_commit":false,"allow_auto_merge":true}`)
+	if code != http.StatusOK || !strings.Contains(body, `"has_wiki":false`) {
+		t.Errorf("status = %d, body %s, want the wiki off", code, body)
+	}
+	want := githubapi.RepoSettings{NoWiki: true, NoSquashMerge: true, NoMergeCommit: true, AutoMerge: true}
+	if got := api.RepoSettings("tunnel49/tackler"); got != want {
+		t.Errorf("settings %+v, want %+v", got, want)
+	}
+
+	api.HideMergeSettings("tunnel49/tackler")
+	if _, body := get(t, repo, "t"); strings.Contains(body, "allow_") || !strings.Contains(body, `"has_wiki":false`) {
+		t.Errorf("body %s, want no merge method or auto-merge, but the wiki, which GitHub shows to anyone", body)
+	}
+}
+
+func TestServesAndChangesWhoMayOpenIssuesOnGraphQLOnly(t *testing.T) {
+	api := githubapi.New(t)
+	api.SetRepo("tunnel49/tackler")
+	graphQL := api.URL() + "/graphql"
+	const read = `{"query":"query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id issueCreationPolicy } }","variables":{"owner":"tunnel49","name":"tackler"}}`
+	set := func(id, policy string) string {
+		_, body := do(t, http.MethodPost, graphQL, "t", `{"query":"mutation($input: UpdateRepositoryInput!) { updateRepository(input: $input) { repository { id } } }","variables":{"input":{"repositoryId":"`+id+`","issueCreationPolicy":"`+policy+`"}}}`)
+		return body
+	}
+	id := api.RepositoryNodeID("tunnel49/tackler")
+
+	if _, body := do(t, http.MethodPost, graphQL, "t", read); !strings.Contains(body, `"issueCreationPolicy":"ALL"`) || !strings.Contains(body, id) {
+		t.Errorf("body %s, want the policy ALL, as a new repository has it, and the ID %s", body, id)
+	}
+	if body := set(id, "COLLABORATORS_ONLY"); strings.Contains(body, "errors") {
+		t.Errorf("body %s, want the change taken", body)
+	}
+	if got := api.RepoSettings("tunnel49/tackler").IssueCreationPolicy; got != "collaborators_only" {
+		t.Errorf("the policy is %q, want collaborators_only", got)
+	}
+	for _, body := range []string{set(id, "NOBODY"), set("R_other", "ALL")} {
+		if !strings.Contains(body, "errors") {
+			t.Errorf("body %s, want an error for an unknown policy or repository", body)
+		}
+	}
+	if _, body := get(t, api.URL()+"/repos/tunnel49/tackler", "t"); strings.Contains(body, "issue_creation") {
+		t.Errorf("body %s, want no issue policy: GitHub's REST API doesn't show it", body)
+	}
+
+	api.HideIssuePolicy("tunnel49/tackler")
+	if _, body := do(t, http.MethodPost, graphQL, "t", read); !strings.Contains(body, `"issueCreationPolicy":null`) {
+		t.Errorf("body %s, want no policy shown", body)
+	}
+	api.HideRepo("tunnel49/tackler")
+	if _, body := do(t, http.MethodPost, graphQL, "t", read); !strings.Contains(body, "NOT_FOUND") {
+		t.Errorf("body %s, want a hidden repository not found", body)
 	}
 }

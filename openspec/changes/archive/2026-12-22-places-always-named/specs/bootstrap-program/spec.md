@@ -1,0 +1,37 @@
+## MODIFIED Requirements
+
+### Requirement: The new-organization run starts the other stages' states
+Before it says the organization is set up, the new-organization run SHALL make sure stages
+`2-project-factory` and `2-github` each have a state at the place the stage names
+(`tofu/<stage>/state-place.json`), encrypted with the key labelled `tackler-role=state-<stage>` and readable with that key alone, as
+Plan reads it. It SHALL create a missing one as an empty state, without that stage's code. A stage that
+names no place SHALL stop the run before it changes anything.
+
+#### Scenario: A new organization's run starts both states
+- **WHEN** the new-organization run runs without `PLAN=1` against a new organization, from a clone whose `tofu/2-project-factory/` and `tofu/2-github/` hold only their state places
+- **THEN** afterwards `2-project-factory/default.tfstate` and `2-github/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exist and hold no resource
+- **AND** it starts no state of `1-resman`, which folded into stage 0
+- **AND** each was written by OpenTofu with the encryption Plan gives that stage: the key labelled `tackler-role=state-<stage>` of its own stage, enforced, with no other method and no fallback
+- **AND** each was then read back with that encryption alone, before the run said the organization is set up
+
+#### Scenario: Each state uses its own stage's key only
+- **WHEN** the new-organization run starts the states of `2-project-factory` and `2-github`
+- **THEN** no OpenTofu call that writes or reads one of them is given the key of stage `0-org-setup` or of another stage, or the local state's passphrase
+
+#### Scenario: A stage that names no place stops the run before it changes anything
+- **WHEN** the new-organization run runs from a clone with no `tofu/2-github/state-place.json`
+- **THEN** it exits non-zero naming `tofu/2-github/state-place.json`, and makes no `gcloud` or `tofu` call
+
+### Requirement: A stage's state is never touched once it exists
+The new-organization run SHALL create a stage's state only when its object is missing from its
+place. It SHALL neither write, replace nor delete a state that exists, on a first run, a
+picked-up run or a run after it finished.
+
+#### Scenario: A state already there is left as it is
+- **WHEN** the new-organization run is picked up where `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exists and `2-github/default.tfstate` in it does not
+- **THEN** it starts the state of `2-github` only
+- **AND** it makes no OpenTofu call with the backend of `2-project-factory` and no call that writes, replaces or deletes that object
+
+#### Scenario: A finished run starts no state
+- **WHEN** the new-organization run runs again, with `PLAN=1` or without, after a run that finished
+- **THEN** it makes no `tofu` call and does not look for or write any stage's state

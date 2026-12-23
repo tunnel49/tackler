@@ -12,16 +12,19 @@ directory that holds `tofu/2-project-factory/`, with the settings `SEED_PROJECT=
 `KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
 and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; the stage's read-only
 access (that of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
-state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-bootstrap`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-workloads`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-workloads`'s `…/key-2`), and `tofu` succeeds. How the access is obtained
+state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-github`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-github`'s `…/key-2`), and `tofu` succeeds. How the access is obtained
 is in the design (by impersonation, after the job's single sign-in). In a valid run
 `config/github/apps/` holds main's App manifests (`readonly.json`, `repos.json`, `labels.json`,
 `planning.json`) and beside each its client ID `<role>.client-id`, and each App key, its versions
 listed with the job's own sign-in, has one enabled version, unless the scenario says otherwise;
-only stage `2-workloads` looks at them.
+only stage `2-github` looks at them.
+Every stage's `state-place.json` names the bucket labelled `tackler-role=example-state`
+(`example-state`), the stage's name as the prefix and the accounts `tackler-<name>`, unless the
+scenario says otherwise.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing written to `GITHUB_OUTPUT` or `GITHUB_STEP_SUMMARY`, and no `tofu/<stage>/plan.tfplan` left
 when the stage is known.
-Where a scenario plans the repository's own `tofu/2-workloads/`, the run also has the settings
+Where a scenario plans the repository's own `tofu/2-github/`, the run also has the settings
 that stage declares beyond a valid run's: `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`,
 `SEED_PROJECT_NUMBER=123456789012`, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:`
 followed by 64 `a`.
@@ -198,7 +201,7 @@ Text the command writes itself (usage, messages, outputs, summary) SHALL NOT con
 ### Requirement: The plan reads nothing but its own stage's state and the names of the keys
 The command SHALL read, in Google Cloud, only its own stage's state object (its generation, and
 the state OpenTofu reads through the stage's backend), the object an earlier stage hands on, the key
-ring's keys with their labels, for `2-workloads` the App keys' version states, and what spec
+ring's keys with their labels, for `2-github` the App keys' version states, and what spec
 `state-move` lets a stage read. It SHALL read nothing else: no key material, no other object of
 the ring, no bucket setting, no other state.
 
@@ -214,7 +217,7 @@ the ring, no bucket setting, no other state.
 - **AND** the only other object of the bucket read is `gs://example-state/outputs/0-bootstrap.json`, so `gs://example-state/outputs/2-project-factory.json` is not read
 
 #### Scenario: Stage 2 reads only the App keys' versions
-- **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
+- **WHEN** `stage plan 2-github` is run with valid settings and `tofu/2-github/` exists
 - **THEN** the only Cloud KMS reads are one listing of the key ring's keys and one listing of the versions of each of `app-readonly`, `app-repos`, `app-labels` and `app-planning`, made with the job's own sign-in
 - **AND** no state key's versions are read, no key's material or public key is read, and nothing is signed
 
@@ -233,7 +236,7 @@ whatever the environment held, and SHALL get no GitHub or Gandi credential from 
 
 ### Requirement: The plan uses only the stage's read-only access
 The command SHALL plan stage `<n>-<name>`, reading its state included, with only the read-only
-access of `tackler-<name>-ro@<SEED_PROJECT>.iam.gserviceaccount.com`, obtained by the command
+access of the `-ro` account its state place names (spec `state-move`), obtained by the command
 itself from the job's Google Cloud sign-in; the job need not be signed in as that account. When
 that access can't be obtained, the command SHALL stop, naming the account, and make no plan.
 
@@ -242,8 +245,8 @@ that access can't be obtained, the command SHALL stop, naming the account, and m
 - **THEN** the state of stage `2-project-factory` is read and its plan is made with only the read-only access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`
 
 #### Scenario: The read-only access follows the stage
-- **WHEN** `stage plan 2-workloads` is run with valid settings and `tofu/2-workloads/` exists
-- **THEN** its state is read and its plan is made with only the read-only access of `tackler-workloads-ro@example-seed.iam.gserviceaccount.com`, and no other stage's access is obtained
+- **WHEN** `stage plan 2-github` is run with valid settings and `tofu/2-github/` exists
+- **THEN** its state is read and its plan is made with only the read-only access of `tackler-github-ro@example-seed.iam.gserviceaccount.com`, and no other stage's access is obtained
 
 #### Scenario: The job need not be signed in as the read-only account
 - **WHEN** a valid run is made in a job signed in as an identity that may act as `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com` but is not that account, such as the `plan` environment's
@@ -376,31 +379,31 @@ labelled `tackler-role=state-<stage>`. It SHALL read no state key setting.
 - **THEN** the external calls are exactly the same as in the run without them, and no `gcloud` or `tofu` call sees either setting
 
 ### Requirement: Stage 0 is given the names of its keys
-When the stage is `0-bootstrap`, OpenTofu SHALL get stage 0's inputs `state_keys` and `app_keys`
+When the stage is `0-org-setup`, OpenTofu SHALL get stage 0's inputs `state_keys` and `app_keys`
 from the key ring's listing: each stage's and each App's key name (the last part of its resource
 name), found by its label. A later stage's missing state key SHALL be left out of `state_keys`
 (stage 0 names it, spec `stage-code`); any other missing key, or a doubled key, SHALL stop the
 command. Other stages SHALL get neither input.
 
 #### Scenario: Stage 0 gets its key names from the ring
-- **WHEN** `stage plan 0-bootstrap` is run with valid settings and `tofu/0-bootstrap/` exists
-- **THEN** OpenTofu gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-workloads" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`, and its encryption uses `…/cryptoKeys/key-0`
+- **WHEN** `stage plan 0-org-setup` is run with valid settings and `tofu/0-org-setup/` exists
+- **THEN** OpenTofu gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-github" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`, and its encryption uses `…/cryptoKeys/key-0`
 
 #### Scenario: A key stage 0 names is missing
-- **WHEN** `stage plan 0-bootstrap` is run with valid settings but the key ring holds no key labelled `tackler-role=app-planning`, and again none labelled `tackler-role=state-0-bootstrap`
-- **THEN** it stops with a message that contains `tackler-role=app-planning` (the first time) or `tackler-role=state-0-bootstrap` (the second)
-- **AND** the read-only access of `tackler-bootstrap-ro@example-seed.iam.gserviceaccount.com` is not obtained and it calls no `tofu`
+- **WHEN** `stage plan 0-org-setup` is run with valid settings but the key ring holds no key labelled `tackler-role=app-planning`, and again none labelled `tackler-role=state-0-org-setup`
+- **THEN** it stops with a message that contains `tackler-role=app-planning` (the first time) or `tackler-role=state-0-org-setup` (the second)
+- **AND** the read-only access of `tackler-org-setup-ro@example-seed.iam.gserviceaccount.com` is not obtained and it calls no `tofu`
 
 #### Scenario: A later stage's missing key is left out
-- **WHEN** `stage plan 0-bootstrap` is run with valid settings but the key ring holds no key labelled `tackler-role=state-2-workloads`
-- **THEN** the command exits 0, and OpenTofu gets `state_keys` = `{"0-bootstrap" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf"}` and the four App keys
+- **WHEN** `stage plan 0-org-setup` is run with valid settings but the key ring holds no key labelled `tackler-role=state-2-github`
+- **THEN** the command exits 0, and OpenTofu gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf"}` and the four App keys
 
 #### Scenario: A doubled key stops it
-- **WHEN** `stage plan 0-bootstrap` is run with valid settings but the key ring holds two keys labelled `tackler-role=state-2-workloads`, `key-2` and `key-2b`
-- **THEN** it stops with a message that contains `2 keys labelled tackler-role=state-2-workloads`, `key-2` and `key-2b`, and it calls no `tofu`
+- **WHEN** `stage plan 0-org-setup` is run with valid settings but the key ring holds two keys labelled `tackler-role=state-2-github`, `key-2` and `key-2b`
+- **THEN** it stops with a message that contains `2 keys labelled tackler-role=state-2-github`, `key-2` and `key-2b`, and it calls no `tofu`
 
 #### Scenario: A caller's key inputs are replaced
-- **WHEN** `stage plan 0-bootstrap` is run with valid settings and `TF_VAR_state_keys` and `TF_VAR_app_keys` set to other maps in its environment
+- **WHEN** `stage plan 0-org-setup` is run with valid settings and `TF_VAR_state_keys` and `TF_VAR_app_keys` set to other maps in its environment
 - **THEN** OpenTofu gets the inputs found on the ring, not the caller's
 
 #### Scenario: Other stages need and get no other key
@@ -424,16 +427,16 @@ For each input of this table the stage declares, OpenTofu SHALL get its setting'
 | `owner` | `GITHUB_REPOSITORY_OWNER` |
 
 #### Scenario: Stage 0 gets its settings
-- **WHEN** `stage plan 0-bootstrap` is run with "the stage 0 settings": a valid run's plus `SEED_PROJECT_NUMBER=123456789012`, `ORG_ID=111122223333`, `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`, `ALERT_EMAIL=alerts@example.com`, `GITHUB_REPOSITORY_ID=987654321` and `GITHUB_REPOSITORY_OWNER_ID=12345678`, with `tofu/0-bootstrap/` declaring every input of the table but `owner`
+- **WHEN** `stage plan 0-org-setup` is run with "the stage 0 settings": a valid run's plus `SEED_PROJECT_NUMBER=123456789012`, `ORG_ID=111122223333`, `BILLING_ACCOUNT=0A0A0A-1B1B1B-2C2C2C`, `ALERT_EMAIL=alerts@example.com`, `GITHUB_REPOSITORY_ID=987654321` and `GITHUB_REPOSITORY_OWNER_ID=12345678`, with `tofu/0-org-setup/` declaring every input of the table but `owner`
 - **THEN** the command exits 0, and OpenTofu gets `seed_project` = `example-seed`, `seed_project_number` = `123456789012`, `state_bucket` = `example-state`, `kms_key_ring` = `projects/example-seed/locations/europe-north1/keyRings/example-ring`, `org_id` = `111122223333`, `billing_account` = `0A0A0A-1B1B1B-2C2C2C`, `alert_email` = `alerts@example.com`, `repo_id` = `987654321` and `owner_id` = `12345678`, besides `state_keys` and `app_keys`
 
 #### Scenario: Stage 2 gets the owner's login
-- **WHEN** `stage plan 2-workloads` is run with valid settings and `GITHUB_REPOSITORY_OWNER=tunnel49`, with `tofu/2-workloads/` declaring `owner`, and again with `GITHUB_REPOSITORY_OWNER` unset
+- **WHEN** `stage plan 2-github` is run with valid settings and `GITHUB_REPOSITORY_OWNER=tunnel49`, with `tofu/2-github/` declaring `owner`, and again with `GITHUB_REPOSITORY_OWNER` unset
 - **THEN** the first time the command exits 0 and OpenTofu gets `owner` = `tunnel49`
 - **AND** the second time it stops with a message that names `GITHUB_REPOSITORY_OWNER`, and calls neither `gcloud` nor `tofu`
 
 #### Scenario: Stage 0 stops without the alert address
-- **WHEN** `stage plan 0-bootstrap` is run with the stage 0 settings but `ALERT_EMAIL` unset
+- **WHEN** `stage plan 0-org-setup` is run with the stage 0 settings but `ALERT_EMAIL` unset
 - **THEN** it stops with a message that names `ALERT_EMAIL`, and calls neither `gcloud` nor `tofu`
 
 ### Requirement: A stage gets no setting it doesn't declare
@@ -450,7 +453,7 @@ calling anything, naming every such setting. A setting whose input the stage doe
 not needed.
 
 #### Scenario: A declared setting is missing
-- **WHEN** `stage plan 0-bootstrap` is run with the stage 0 settings (Scenario "Stage 0 gets its settings") but `ORG_ID` and `GITHUB_REPOSITORY_OWNER_ID` unset, and again with `BILLING_ACCOUNT` empty
+- **WHEN** `stage plan 0-org-setup` is run with the stage 0 settings (Scenario "Stage 0 gets its settings") but `ORG_ID` and `GITHUB_REPOSITORY_OWNER_ID` unset, and again with `BILLING_ACCOUNT` empty
 - **THEN** it stops with one message that names both `ORG_ID` and `GITHUB_REPOSITORY_OWNER_ID` (the first time) or `BILLING_ACCOUNT` (the second)
 - **AND** it calls neither `gcloud` nor `tofu`
 
@@ -463,18 +466,18 @@ A caller's own value for any input of the table in "A stage gets the settings it
 NOT reach OpenTofu, whether or not the stage declares that input.
 
 #### Scenario: A caller's values for the inputs are replaced
-- **WHEN** `stage plan 0-bootstrap` is run with the stage 0 settings and `TF_VAR_seed_project=other-seed`, `TF_VAR_org_id=999` and `TF_VAR_billing_account=FFFFFF-FFFFFF-FFFFFF` in its environment, and again a valid run is made with the same three in its environment and `tofu/2-project-factory/` declaring none of the table's inputs
+- **WHEN** `stage plan 0-org-setup` is run with the stage 0 settings and `TF_VAR_seed_project=other-seed`, `TF_VAR_org_id=999` and `TF_VAR_billing_account=FFFFFF-FFFFFF-FFFFFF` in its environment, and again a valid run is made with the same three in its environment and `tofu/2-project-factory/` declaring none of the table's inputs
 - **THEN** OpenTofu gets `seed_project` = `example-seed`, `org_id` = `111122223333` and `billing_account` = `0A0A0A-1B1B1B-2C2C2C` (the first time), and none of `other-seed`, `999` and `FFFFFF-FFFFFF-FFFFFF` reaches OpenTofu either time
 
 ### Requirement: Stage 2 leaves out a module whose App isn't ready
-When planning `2-workloads`, the command SHALL leave out of the plan each module with a GitHub
+When planning `2-github`, the command SHALL leave out of the plan each module with a GitHub
 credential (`repos`, `labels`, `planning`) whose App, or the read-only App, isn't ready, and plan
 the rest. An App `<role>` is ready when `config/github/apps/<role>.json` is its manifest,
 `<role>.client-id` beside it holds a client ID, and the one key labelled `tackler-role=app-<role>`
 has an enabled version. Nothing in a module left out is planned.
 
 #### Scenario: Every App is ready
-- **WHEN** `stage plan 2-workloads` is run with valid settings, `tofu/2-workloads/` exists, `config/github/apps/` holds main's manifests and client IDs, and each App key has an enabled version
+- **WHEN** `stage plan 2-github` is run with valid settings, `tofu/2-github/` exists, `config/github/apps/` holds main's manifests and client IDs, and each App key has an enabled version
 - **THEN** no module is left out: OpenTofu plans the whole stage
 
 #### Scenario: A module's App isn't ready
@@ -502,7 +505,7 @@ section.
 
 #### Scenario: A module left out for its client ID
 - **WHEN** a run as in "A module's App isn't ready" is made with `config/github/apps/planning.client-id` missing
-- **THEN** `GITHUB_STEP_SUMMARY` gains, after the section `## Stage 2-workloads`, a section that starts with `## Stage 2-workloads: modules left out` and holds a line that starts with `` - `planning` `` and contains `t49-tackler-tracking`, `config/github/apps/planning.client-id` and `https://tackler-737222645890.europe-north1.run.app/setup?app=t49-tackler-tracking`
+- **THEN** `GITHUB_STEP_SUMMARY` gains, after the section `## Stage 2-github`, a section that starts with `## Stage 2-github: modules left out` and holds a line that starts with `` - `planning` `` and contains `t49-tackler-tracking`, `config/github/apps/planning.client-id` and `https://tackler-737222645890.europe-north1.run.app/setup?app=t49-tackler-tracking`
 - **AND** no line in it names `repos` or `labels`, and no line contains `tunnel49.github.io`
 
 #### Scenario: A module left out for its key
@@ -519,7 +522,7 @@ section.
 
 #### Scenario: No section when nothing is left out
 - **WHEN** a run as in "Every App is ready" is made
-- **THEN** `GITHUB_STEP_SUMMARY` holds no line that starts with `## Stage 2-workloads: modules left out`
+- **THEN** `GITHUB_STEP_SUMMARY` holds no line that starts with `## Stage 2-github: modules left out`
 
 ### Requirement: App readiness that can't be read stops the plan
 When the command can't tell whether an App key has an enabled version, it SHALL stop, naming the
@@ -537,11 +540,11 @@ empty value stops the plan before anything is called, and a caller's own value n
 OpenTofu.
 
 #### Scenario: Stage 2 gets the sign-in image's digest
-- **WHEN** `stage plan 2-workloads` is run with valid settings, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:` followed by 64 `a`, with `tofu/2-workloads/` declaring `signin_image`
+- **WHEN** `stage plan 2-github` is run with valid settings, `GITHUB_REPOSITORY_OWNER=tunnel49` and `SIGNIN_IMAGE=sha256:` followed by 64 `a`, with `tofu/2-github/` declaring `signin_image`
 - **THEN** the command exits 0 and OpenTofu gets `signin_image` = `sha256:` followed by 64 `a`
 
 #### Scenario: Stage 2 stops without the image's digest
-- **WHEN** `stage plan 2-workloads` is run as in "Stage 2 gets the sign-in image's digest" but with `SIGNIN_IMAGE` unset, and again empty
+- **WHEN** `stage plan 2-github` is run as in "Stage 2 gets the sign-in image's digest" but with `SIGNIN_IMAGE` unset, and again empty
 - **THEN** it stops with a message that names `SIGNIN_IMAGE`, and calls neither `gcloud` nor `tofu`
 
 #### Scenario: Only a stage that declares it gets the digest
@@ -559,22 +562,38 @@ can't be read, the command SHALL stop, naming the file.
 - **THEN** the command stops with a message that names `config/github/apps/signin.json`
 
 ### Requirement: Stage 2 is not planned before stage 0 has handed on
-When stage 0's handed-on object `outputs/0-bootstrap.json` does not exist in the state bucket,
-`stage plan 2-project-factory` SHALL stop, saying that stage 0 has handed nothing on yet and must be
-applied first, and SHALL NOT run `tofu plan`. When the object can't be read for any other
-reason, it SHALL stop, naming the object and the error. It SHALL read the object with the
-stage's read-only access.
+When stage 0's handed-on object `tfvars/0-org-setup.auto.tfvars.json` does not exist in the seed
+project's bucket labelled `tackler-role=iac-outputs`, `stage plan 2-project-factory` SHALL stop,
+saying that stage 0 has handed nothing on yet and must be applied first, and SHALL NOT run
+`tofu plan`. When the object can't be read for any other reason, it SHALL stop, naming the object
+and the error. It SHALL read the object with the stage's read-only access.
 
 #### Scenario: Stage 0 has handed nothing on to stage 2 yet
-- **WHEN** `stage plan 2-project-factory` is run with valid settings and `tofu/2-project-factory/` exists, but `gs://example-state/outputs/0-bootstrap.json` does not exist
+- **WHEN** `stage plan 2-project-factory` is run with valid settings, `tofu/2-project-factory/` exists, the seed project's bucket labelled `tackler-role=iac-outputs` is `t49-outabc`, but `gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json` does not exist
 - **THEN** it stops with a message that contains `stage 0 has handed nothing on yet` and `apply stage 0 first`
 - **AND** it runs no `tofu plan`
 
 #### Scenario: Stage 0's handed-on object is read with stage 2's read-only access
-- **WHEN** `stage plan 2-project-factory` is run with valid settings, `tofu/2-project-factory/` exists and `tofu plan` exits 2
-- **THEN** `gs://example-state/outputs/0-bootstrap.json` is read with the access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`, not the job's own sign-in
+- **WHEN** `stage plan 2-project-factory` is run with valid settings, `tofu/2-project-factory/` exists, the bucket labelled `tackler-role=iac-outputs` is `t49-outabc` and `tofu plan` exits 2
+- **THEN** `gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json` is read with the access of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`, not the job's own sign-in
 
 #### Scenario: Stage 0's handed-on object can't be read by stage 2
-- **WHEN** `stage plan 2-project-factory` is run with valid settings and `tofu/2-project-factory/` exists, but reading `gs://example-state/outputs/0-bootstrap.json` fails for a reason other than it being missing (for example access is denied)
-- **THEN** it stops with a message that contains `gs://example-state/outputs/0-bootstrap.json` and the error
+- **WHEN** `stage plan 2-project-factory` is run with valid settings and `tofu/2-project-factory/` exists, the bucket labelled `tackler-role=iac-outputs` is `t49-outabc`, but reading `gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json` fails for a reason other than it being missing (for example access is denied)
+- **THEN** it stops with a message that contains `gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json` and the error
 - **AND** it runs no `tofu plan`
+
+### Requirement: A stage that declares outputs_bucket gets iac-outputs' name
+When a stage declares the input `outputs_bucket`, OpenTofu SHALL get the name of the one bucket
+of the seed project labelled `tackler-role=iac-outputs`. With no such bucket, or more than one,
+the command SHALL stop before `tofu`, saying how many it found. A caller's own
+`TF_VAR_outputs_bucket` SHALL NOT reach OpenTofu.
+
+#### Scenario: The project factory gets iac-outputs' name
+- **WHEN** `stage plan 2-project-factory` is run with valid settings, `tofu/2-project-factory/` declaring `outputs_bucket`, the seed project's bucket labelled `tackler-role=iac-outputs` being `t49-outabc`, and `TF_VAR_outputs_bucket=other` in its environment
+- **THEN** the command exits 0 and OpenTofu gets `outputs_bucket` = `t49-outabc`
+- **AND** `other` reaches no `tofu` call
+
+#### Scenario: No bucket is labelled iac-outputs
+- **WHEN** `stage plan 2-project-factory` is run with valid settings and `tofu/2-project-factory/` declaring `outputs_bucket`, but no bucket of the seed project is labelled `tackler-role=iac-outputs`
+- **THEN** it stops with a message that contains `0 buckets labelled tackler-role=iac-outputs`
+- **AND** it runs no `tofu` call

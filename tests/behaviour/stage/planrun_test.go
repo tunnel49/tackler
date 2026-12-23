@@ -16,11 +16,28 @@ import (
 	"github.com/tunnel49/tackler/internal/testsupport/inproc"
 )
 
-// The run's number and commit in a valid run, from change seal-the-plan on.
+// The run's number in a valid run, from change seal-the-plan on, and the git trees of a valid
+// run's checkout and of another one (change bind-plan-to-tree).
 const (
-	runID  = "555"
-	commit = "aaaabbbbccccddddeeeeffff0000111122223333"
+	runID     = "555"
+	tree      = "bbbbccccddddeeeeffff00001111222233334444"
+	otherTree = "2222333344445555666677778888999900001111"
 )
+
+// treeIs answers git's read of the checkout's tree.
+func treeIs(sha string) fakecli.Rule {
+	return fakecli.Exact(fakecli.Answer{Stdout: sha + "\n"}, "git", "rev-parse", "--verify", "HEAD^{tree}")
+}
+
+// gitCheckout is a runner in a checkout with the git tree sha: it answers git's read of it only.
+func gitCheckout(t *testing.T, sha string) cmdrun.Runner {
+	fake := fakecli.InProcess(t)
+	fake.Answer(t, treeIs(sha))
+	return fake.Runner()
+}
+
+// noTree is git failing to read it.
+var noTree = fakecli.Prefix(fakecli.Answer{Stderr: "fatal: not a git repository\n", Exit: 128}, "git")
 
 // runGeneration is stage s's state generation in a valid run: 170000000000000<n+1>, and
 // 1700000000000002 for 2-project-factory (stage 1's, before stage 1 folded into stage 0).
@@ -61,7 +78,7 @@ func runRules(r planRun) []fakecli.Rule {
 	if show == "" {
 		show = runShow
 	}
-	rules := []fakecli.Rule{listing(validRing()), versionsEnabled}
+	rules := []fakecli.Rule{listing(validRing()), versionsEnabled, bucketListing, treeIs(tree)}
 	for _, s := range roStages {
 		saved := map[string]string{"plan.tfplan": "saved"}
 		var left map[string]string
@@ -89,11 +106,11 @@ func runEnv() map[string]string {
 		"SEED_PROJECT":  seed,
 		"STATE_BUCKET":  bucket,
 		"GITHUB_RUN_ID": runID,
-		"GITHUB_SHA":    commit,
 		"KEYRING":       keyring,
 		// The repository's address (change plan-id-copy-and-apply-link).
 		"GITHUB_SERVER_URL": "https://github.com",
 		"GITHUB_REPOSITORY": "tunnel49/tackler",
+		"GITHUB_REF":        "refs/heads/main",
 	}
 	return env
 }
@@ -121,6 +138,7 @@ func startRun(t *testing.T, r planRun) inproc.Result {
 	for k, v := range r.files {
 		files[k] = v
 	}
+	withPlaces(files, dirs...)
 	for _, f := range r.remove {
 		delete(files, f)
 	}
@@ -573,11 +591,11 @@ func TestAKeyIsMissingFromTheRing(t *testing.T) {
 // Scenario: A later stage's key is not on the ring yet
 // (openspec/changes/stage0-names-new-state-keys/specs/plan-run/spec.md)
 func TestALaterStagesKeyIsNotOnTheRingYet(t *testing.T) {
-	ring := []fakecli.Rule{listing(ringWithout("state-2-workloads"))}
+	ring := []fakecli.Rule{listing(ringWithout("state-2-github"))}
 	t.Run("no stage has changes", func(t *testing.T) {
 		res := startRun(t, planRun{answers: ring})
 		msg := runStopped(t, res)
-		mentions(t, msg, "tackler-role=state-2-workloads")
+		mentions(t, msg, "tackler-role=state-2-github")
 		wantPlanned(t, res, bootstrap.name, factory.name)
 		if i := obtainedAt(res, workloads); i >= 0 {
 			t.Errorf("stage %s's access is obtained: %s", workloads.name, res.Calls[i].Line())
@@ -614,7 +632,7 @@ func TestAReachedStagesDirectoryIsMissing(t *testing.T) {
 	r := planRun{missing: []string{workloads.dir()}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, "unknown stage 2-workloads")
+	mentions(t, msg, "unknown stage 2-github")
 	wantPlanned(t, res, bootstrap.name, factory.name)
 	if i := obtainedAt(res, workloads); i >= 0 {
 		t.Errorf("stage %s's access is obtained: %s", workloads.name, res.Calls[i].Line())
@@ -661,7 +679,7 @@ func TestTheFirstStageCantBePlanned(t *testing.T) {
 	}}
 	res := startRun(t, r)
 	msg := runStopped(t, res)
-	mentions(t, msg, "tofu init failed for stage 0-bootstrap")
+	mentions(t, msg, "tofu init failed for stage 0-org-setup")
 	notUsed(t, res, factory, keyOf(r, factory))
 	notUsed(t, res, workloads, keyOf(r, workloads))
 }
@@ -695,7 +713,7 @@ func TestRunOutputsAreAppendedNotOverwritten(t *testing.T) {
 	}
 	if !strings.HasPrefix(res.Summary, earlierSummary) {
 		t.Errorf("GITHUB_STEP_SUMMARY lost its earlier text:\n%s", res.Summary)
-	} else if rest := strings.TrimPrefix(res.Summary, earlierSummary); !hasLine(rest, "## Stage 0-bootstrap") {
+	} else if rest := strings.TrimPrefix(res.Summary, earlierSummary); !hasLine(rest, "## Stage 0-org-setup") {
 		t.Errorf("the run's summary does not follow the earlier text:\n%s", res.Summary)
 	}
 }
@@ -706,14 +724,14 @@ func TestRunOutputsAreAppendedNotOverwritten(t *testing.T) {
 func TestTheRunPageOfARunThatStopsAtTheProjectFactoryStage(t *testing.T) {
 	res := startRun(t, planRun{changes: factory.name})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 2-project-factory", "## Stage to apply: 2-project-factory")
+	inOrder(t, res.Summary, "## Stage 0-org-setup", "## Stage 2-project-factory", "## Stage to apply: 2-project-factory")
 	apply := sectionFrom(res.Summary, "## Stage to apply: 2-project-factory")
-	line := "Not planned: 2-workloads. The next Plan run plans them, after 2-project-factory is applied."
+	line := "Not planned: 2-github. The next Plan run plans them, after 2-project-factory is applied."
 	if !hasLine(apply, line) {
 		t.Errorf("the section on the stage to apply has no line %q:\n%s", line, apply)
 	}
-	if hasLine(res.Summary, "## Stage 2-workloads") {
-		t.Errorf("GITHUB_STEP_SUMMARY has a section on 2-workloads:\n%s", res.Summary)
+	if hasLine(res.Summary, "## Stage 2-github") {
+		t.Errorf("GITHUB_STEP_SUMMARY has a section on 2-github:\n%s", res.Summary)
 	}
 	if hasLineStarting(res.Summary, "Modules that need write access at Apply") {
 		t.Errorf("GITHUB_STEP_SUMMARY names modules that need write access:\n%s", res.Summary)
@@ -725,10 +743,10 @@ func TestTheRunPageOfARunThatStopsAtStage0(t *testing.T) {
 	res := startRun(t, planRun{changes: bootstrap.name})
 	succeeded(t, res)
 	last := lastSection(res.Summary)
-	if !strings.HasPrefix(last, "## Stage to apply: 0-bootstrap\n") && last != "## Stage to apply: 0-bootstrap" {
-		t.Errorf("the last section does not start with `## Stage to apply: 0-bootstrap`:\n%s", res.Summary)
+	if !strings.HasPrefix(last, "## Stage to apply: 0-org-setup\n") && last != "## Stage to apply: 0-org-setup" {
+		t.Errorf("the last section does not start with `## Stage to apply: 0-org-setup`:\n%s", res.Summary)
 	}
-	line := "Not planned: 2-project-factory, 2-workloads. The next Plan run plans them, after 0-bootstrap is applied."
+	line := "Not planned: 2-project-factory, 2-github. The next Plan run plans them, after 0-org-setup is applied."
 	if !hasLine(last, line) {
 		t.Errorf("the last section has no line %q:\n%s", line, last)
 	}
@@ -740,8 +758,8 @@ func TestTheRunPageWhenStage2IsToApply(t *testing.T) {
 	res := startRun(t, planRun{changes: workloads.name, show: show})
 	succeeded(t, res)
 	last := lastSection(res.Summary)
-	if !strings.HasPrefix(last, "## Stage to apply: 2-workloads\n") {
-		t.Errorf("the last section does not start with `## Stage to apply: 2-workloads`:\n%s", res.Summary)
+	if !strings.HasPrefix(last, "## Stage to apply: 2-github\n") {
+		t.Errorf("the last section does not start with `## Stage to apply: 2-github`:\n%s", res.Summary)
 	}
 	if line := "Modules that need write access at Apply: labels, repos"; !hasLine(last, line) {
 		t.Errorf("the last section has no line %q:\n%s", line, last)
@@ -772,7 +790,7 @@ func TestTheRunPageWhenStage2IsToApplyWithChangesOutsideAnyModule(t *testing.T) 
 func TestTheRunPageWhenNothingChanged(t *testing.T) {
 	res := startRun(t, planRun{})
 	succeeded(t, res)
-	inOrder(t, res.Summary, "## Stage 0-bootstrap", "## Stage 2-project-factory", "## Stage 2-workloads", "## Nothing to apply")
+	inOrder(t, res.Summary, "## Stage 0-org-setup", "## Stage 2-project-factory", "## Stage 2-github", "## Nothing to apply")
 	if sec := sectionFrom(res.Summary, "## Nothing to apply"); !hasLine(sec, "No stage has changes.") {
 		t.Errorf("the section `## Nothing to apply` has no line `No stage has changes.`:\n%s", res.Summary)
 	}
@@ -789,9 +807,9 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 		code int
 	}
 	runs := map[string]tc{
-		"changes at 0-bootstrap":               {planRun{changes: bootstrap.name}, 0},
+		"changes at 0-org-setup":               {planRun{changes: bootstrap.name}, 0},
 		"changes at 2-project-factory":         {planRun{changes: factory.name}, 0},
-		"changes at 2-workloads":               {planRun{changes: workloads.name}, 0},
+		"changes at 2-github":                  {planRun{changes: workloads.name}, 0},
 		"changes outside any module":           {planRun{changes: workloads.name, show: showJSON([]change{{"", []string{"update"}}}, false)}, 0},
 		"no changes":                           {planRun{}, 0},
 		"wrong arguments":                      {planRun{args: []string{"plan-run", "--all"}}, 2},
@@ -807,7 +825,7 @@ func TestPeopleReadStageOnTheRunPage(t *testing.T) {
 		"plan fails":                           {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: plan\n", Exit: 1}, "tofu", "plan").In(factory.dir())}}, 1},
 		"init fails":                           {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: "Error: backend\n", Exit: 1}, "tofu", "init").In(bootstrap.dir())}}, 1},
 		"no state":                             {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stderr: stateMissing, Exit: 1}, "gcloud", "storage", "objects", "describe", factory.object())}}, 1},
-		"main's selection settings":            {planRun{changes: factory.name, env: map[string]string{"ROOTS": "2-workloads", "STAGES": "2-workloads"}}, 0},
+		"main's selection settings":            {planRun{changes: factory.name, env: map[string]string{"ROOTS": "2-github", "STAGES": "2-github"}}, 0},
 		"state of 2-project-factory not a gen": {planRun{answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "x\n"}, "gcloud", "storage", "objects", "describe", factory.object())}}, 1},
 	}
 	for name, c := range runs {
@@ -876,8 +894,8 @@ func TestMainsSelectionAndRefreshSettingsHaveNoEffect(t *testing.T) {
 	succeeded(t, without)
 	wantPlanned(t, without, bootstrap.name, factory.name)
 	with := startRun(t, planRun{changes: factory.name, env: map[string]string{
-		"ROOTS":     "2-workloads",
-		"STAGES":    "2-workloads",
+		"ROOTS":     "2-github",
+		"STAGES":    "2-github",
 		"REFRESH":   "full",
 		"IDENTITY":  "rw",
 		"STATE_KEY": "projects/x/locations/y/keyRings/z/cryptoKeys/other",
