@@ -56,7 +56,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg != "" {
 		return stop(stderr, msg)
 	}
-	seed, bucket := cfg.seed, cfg.bucket
+	seed := cfg.seed
 	gcloudEnv := GcloudEnvironment(env)
 	gcloud := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "gcloud", Args: args, Env: gcloudEnv})
@@ -65,7 +65,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
-	at, from, names, err := resolvePlaces(place, seed, bucket, gcloud, found(declared)...)
+	at, from, names, err := resolvePlaces(place, seed, gcloud, found(declared)...)
 	if err != nil {
 		return stop(stderr, err.Error())
 	}
@@ -314,7 +314,7 @@ func (j job) startStates(cfg applyConfig, env []string, gcloud func(...string) (
 		if err != nil {
 			return "the state of stage " + later + " can't be looked for: " + err.Error()
 		}
-		at, from, _, err := resolvePlaces(place, cfg.seed, cfg.bucket, gcloud)
+		at, from, _, err := resolvePlaces(place, cfg.seed, gcloud)
 		if err != nil {
 			return "the state of stage " + later + " can't be looked for: " + err.Error()
 		}

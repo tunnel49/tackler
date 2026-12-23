@@ -22,6 +22,9 @@ valid apply the stage's read-write access (that of
 approved plan" (the saved plan `plan.tfplan`, as OpenTofu shows it) updates `google_folder.units`
 by changing its `display_name`, and "the new plan" (the plan Apply makes itself) proposes exactly
 the same. The stage is "applied" when OpenTofu has applied a saved plan in `tofu/2-project-factory/`.
+Every stage's `state-place.json` names the bucket labelled `tackler-role=example-state`
+(`example-state`), the stage's name as the prefix and the accounts `tackler-<name>`, unless the
+scenario says otherwise.
 "Stops" means: exit code 1, one line on stderr that starts with `::error::` and names the cause,
 nothing applied, nothing written to `GITHUB_STEP_SUMMARY`, and no `tofu/2-project-factory/fresh.tfplan`
 left. "Refused for a difference" means: exit code 1, one line on stderr that starts with
@@ -77,7 +80,7 @@ exactly the two arguments `apply` and a stage, and no flags.
 
 ### Requirement: Apply uses only the stage's read-write access
 The command SHALL read the stage's state and make, read and apply plans with only the read-write
-access of `tackler-<name>-rw@<SEED_PROJECT>.iam.gserviceaccount.com`, obtained by the command
+access of the `-rw` account its state place names (spec `state-move`), obtained by the command
 from the job's Google Cloud sign-in, and SHALL pass OpenTofu no other Google credential, and no
 GitHub credential but the module credentials stage `2-github` gets. When that access
 can't be obtained it SHALL stop before reading the state.

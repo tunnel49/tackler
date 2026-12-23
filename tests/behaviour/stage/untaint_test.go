@@ -610,7 +610,7 @@ func TestNoCopyOfTheStageIsLeft(t *testing.T) {
 }
 
 // onlyStage2sOwnFilesLeft checks that tofu/ holds only the stages' directories, and stage 2's
-// only its own files (own), its .terraform/, its dependency lock and the copy's saved plan.
+// only its own files (own), its state place, its .terraform/, its dependency lock and the copy's saved plan.
 func onlyStage2sOwnFilesLeft(t *testing.T, res inproc.Result, own map[string]string) {
 	t.Helper()
 	entries, err := os.ReadDir(res.Path("tofu"))
@@ -624,7 +624,7 @@ func onlyStage2sOwnFilesLeft(t *testing.T, res inproc.Result, own map[string]str
 	}
 	for _, f := range files(t, res.Path(workloads.dir())) {
 		switch {
-		case own[workloads.dir()+"/"+f] != "", f == "plan.tfplan", f == lockFile, strings.HasPrefix(f, ".terraform/"):
+		case own[workloads.dir()+"/"+f] != "", f == "state-place.json", f == "plan.tfplan", f == lockFile, strings.HasPrefix(f, ".terraform/"):
 		default:
 			t.Errorf("%s/ holds %s after the run", workloads.dir(), f)
 		}

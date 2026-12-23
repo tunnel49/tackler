@@ -108,7 +108,7 @@ func TestApplyStopsForImportsInEitherPlanBeforeComparing(t *testing.T) {
 	if res.Code != 1 || !strings.HasSuffix(res.Stderr, "\n"+want) {
 		t.Fatalf("exit %d: %q", res.Code, res.Stderr)
 	}
-	wantProgramCalls(t, res, validApplyCalls[:6]...)
+	wantProgramCalls(t, res, validApplyCalls[:7]...)
 }
 
 // Scenario: An object already in the state is not adopted again

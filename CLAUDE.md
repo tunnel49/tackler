@@ -148,7 +148,7 @@ differences and the plan: tackler#153.
   while stage 0 makes it (`keyStages`); a later stage's state key
   not on the ring yet is left out, and stage 0 names it from its kept `random_string.state_key`), as Apply does;
   a stage's state is at the place `tofu/<stage>/state-place.json` names (bucket by `tackler-role`
-  label, prefix, accounts; none: `STATE_BUCKET`, the stage's name, `tackler-<name>`), and a state
+  label, prefix, accounts; no such file stops Plan and Apply), and a state
   still at its `from` place is planned there and sealed as a move, which Apply copies, unchanged
   and never overwriting, before its new plan (spec `state-move`); a stage
   gets the settings it declares (its `variable` blocks: `SEED_PROJECT`, `SEED_PROJECT_NUMBER`,
@@ -230,10 +230,10 @@ differences and the plan: tackler#153.
   `github-actions[bot]`, labelled `tackler:manual` once the label exists; no file: the issue is
   left alone; spec `manual-steps-issue`), logic in `internal/manualissue`; `cmd/cancel-plans` (run by Apply's first job,
   `cancel-plans`, with `actions: write`, before the job `apply` takes the concurrency group
-  `tackler-state` at job level: cancels every Setup · Plan run that hasn't finished, a 409 is
+  `tackler-state` at job level: cancels every Setup · Plan run of `main` that hasn't finished, a 409 is
   passed over, any other refusal stops it), logic in `internal/plancancel`; `cmd/requeue-plans`
   (run by Apply's job `apply` right after `require-operator`, once it holds `tackler-state`,
-  which Plan and Apply share with `queue: max`: re-runs the Plan runs created since this Apply
+  which Plan and Apply share with `queue: max`: re-runs `main`'s Plan runs created since this Apply
   (`GITHUB_RUN_ID`) started that have finished, so they run after it; spec `requeue-plans`),
   logic in `internal/planrequeue`; `cmd/sweep-branches` (run by
   `.github/workflows/sweep-branches.yaml` after every push to `main`, daily and by hand, with

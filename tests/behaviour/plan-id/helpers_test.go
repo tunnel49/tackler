@@ -258,7 +258,7 @@ func planRunRules(s seal) []fakecli.Rule {
 		treeIs(tree),
 		// Stage 0 has handed on: the object exists in iac-outputs, t49-outabc (changes
 		// stage-0-hands-on-units, project-factory-reads-iac-outputs).
-		fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]` + "\n"}, "gcloud", "storage", "buckets", "list"),
+		fakecli.Prefix(fakecli.Answer{Stdout: `[{"name": "example-state", "labels": {"tackler-role": "example-state"}}, {"name": "t49-outabc", "labels": {"tackler-role": "iac-outputs"}}]` + "\n"}, "gcloud", "storage", "buckets", "list"),
 		fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", "gs://t49-outabc/tfvars/0-org-setup.auto.tfvars.json"),
 		fakecli.Prefix(fakecli.Answer{Stdout: ringListing()}, "gcloud", "kms", "keys", "list"),
 		fakecli.Exact(fakecli.Answer{Stdout: "ya29.job-token\n"}, "gcloud", "auth", "print-access-token"),
@@ -319,6 +319,10 @@ func sealedPlan(t *testing.T, s seal) (dir, id string) {
 	// Stage 2's Apps have no files here, so it leaves out every module, whose reasons link to the
 	// sign-in page: its address comes from the sign-in App's manifest (change manual-steps-issue).
 	files := map[string]string{"config/github/apps/signin.json": `{"name":"t49-tackler-signin","callback_urls":["https://signin.example/callback"]}`}
+	for _, st := range []string{"0-org-setup", "2-project-factory", "2-github"} {
+		_, name, _ := strings.Cut(st, "-")
+		files["tofu/"+st+"/state-place.json"] = `{"bucket": "example-state", "prefix": "` + st + `", "accounts": "tackler-` + name + `"}`
+	}
 	res := inproc.Invoke(t, inproc.Invocation{Env: env, Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-github"}, Files: files, Fake: fake},
 		func(dir string, env []string, stdout, stderr io.Writer) int {
 			return stage.Main(fake.Runner(), "", dir, []string{"plan-run"}, env, stdout, stderr)

@@ -98,9 +98,9 @@ It SHALL run no program but `git`, to read the tree of Apply's checkout. It SHAL
 
 ### Requirement: Each way a Plan run is unacceptable is refused with its own message
 `plan-id check-run` SHALL refuse a plan ID whose run is not found, is of another repository, is
-not a run of the Plan workflow, is not on main, was not started by a push or by hand, has not
+not a run of the Plan workflow, was not started by a push or by hand, has not
 finished, has not succeeded, or planned other files than Apply's checkout holds, each with a message that names
-the run and says which.
+the run and says which. The branch it ran on SHALL NOT matter.
 
 #### Scenario: A run started by hand is accepted
 - **WHEN** a valid check is made and run 555 was started by hand instead of by a push
@@ -119,12 +119,16 @@ the run and says which.
 - **THEN** it is refused with a message that contains `run 555 is not a Plan run` and `.github/workflows/apply.yaml`
 
 #### Scenario: The run did not plan main
-- **WHEN** a valid check is made and run 555 ran on branch `feature`
-- **THEN** it is refused with a message that contains `run 555 did not plan main` and `feature`
+- **WHEN** a valid check is made and run 555 ran on branch `feature`, of a commit whose tree is the tree
+- **THEN** the command exits 0 and `GITHUB_OUTPUT` holds `run=555`
+
+#### Scenario: A branch's run planned other files than main has
+- **WHEN** a valid check is made and run 555 ran on branch `feature`, of a commit whose tree is `2222333344445555666677778888999900001111`
+- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or apply the plan ID of main's own Setup · Plan run`
 
 #### Scenario: The run was not started by a merge or by hand
-- **WHEN** a valid check is made and run 555, on main, was started by a `schedule`, a `pull_request`, a `workflow_run` or a `repository_dispatch` event
-- **THEN** it is refused with a message that contains `run 555 was not started by a merge to main or by hand` and the event's name
+- **WHEN** a valid check is made and run 555 was started by a `schedule`, a `pull_request`, a `workflow_run` or a `repository_dispatch` event
+- **THEN** it is refused with a message that contains `run 555 was not started by a push or by hand` and the event's name
 
 #### Scenario: The run has not finished
 - **WHEN** a valid check is made and run 555 is queued or in progress

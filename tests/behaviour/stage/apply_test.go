@@ -138,6 +138,7 @@ func applyRules(a apply) []fakecli.Rule {
 		fakecli.Prefix(fakecli.Answer{Stdout: text, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-project-factory"}}, "tofu", "plan").In(stageDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: applyStdout}, "tofu", "apply").In(stageDir),
 		listing(validRing()),
+		bucketListing,
 	}
 	return append(rules, accessRules()...)
 }
@@ -155,6 +156,7 @@ func startApply(t *testing.T, a apply) inproc.Result {
 	for k, v := range a.files {
 		files[k] = v
 	}
+	withPlaces(files)
 	for _, f := range a.remove {
 		delete(files, f)
 	}
@@ -422,7 +424,7 @@ func TestTheStageIsAppliedWithItsReadWriteAccess(t *testing.T) {
 	res := startApply(t, apply{})
 	wantApplied(t, res)
 
-	reads := calls(res, "gcloud", "storage")
+	reads := calls(res, "gcloud", "storage", "objects")
 	if len(reads) == 0 {
 		t.Errorf("the state of stage 2-project-factory was not read; calls:\n%s", callList(res))
 	}
@@ -518,7 +520,7 @@ func TestOnlyTheApproversOwnFirstRunCanActAsTheStage(t *testing.T) {
 			res := startApply(t, apply{answers: []fakecli.Rule{refuse(rwAccount, empty)}})
 			msg := applyStopped(t, res)
 			mentions(t, msg, "can't act as "+rwAccount, "only the approver's own first attempt of Setup · Apply")
-			for _, c := range calls(res, "gcloud", "storage") {
+			for _, c := range calls(res, "gcloud", "storage", "objects") {
 				t.Errorf("the state is read: %s", c.Line())
 			}
 			noTofu(t, res)

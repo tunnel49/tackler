@@ -18,8 +18,8 @@ import (
 // its path from the repository, to lay over a run's stage directory. What it imports is left out,
 // the import blocks and imports/: they adopt the live organization's objects, which a run's
 // scripted state and schema don't hold (the stage tests' withoutLiveImports does the same). Its
-// state-place.json is left out too: a run's scripted state is where a stage that names no place
-// keeps it (a named place and a move have their own tests, move_test.go).
+// state-place.json is left out too: a run's scripted state is at the place withPlaces gives the
+// stage (move_test.go).
 func realStage(t *testing.T, stage string) map[string]string {
 	t.Helper()
 	root, err := fakecli.ModuleRoot()

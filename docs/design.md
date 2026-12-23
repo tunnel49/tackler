@@ -10,18 +10,16 @@ The setup is split into numbered stages, `tofu/<n>-<name>/` (`0-org-setup`,
 `2-project-factory`, `2-github`; FAST's names, tackler#153; stage 1, `1-resman`, folded into
 stage 0). Each has its own state, its own state key in Cloud KMS, and its own read-only and read-write
 service accounts in the seed project: FAST's `iac-org-*`, `iac-pf-*` and, for `2-github`,
-`iac-github-*`. Without a state place of its own (next)
-a stage's state is `gs://<bucket>/<stage>/default.tfstate` in the state bucket and its accounts
-`tackler-<name>-ro` and `-rw` (`<name>` after the number). Stage 0 makes a stage's accounts, key and access to its own state
+`iac-github-*`. Stage 0 makes a stage's accounts, key and access to its own state
 before the stage's directory exists; a stage added later gets its key's name from stage 0's kept
 `random_string.state_key`, and stage 0's Apply starts its empty state.
 
-A stage may name another state place in `tofu/<stage>/state-place.json` (spec `state-move`,
-change `stage-state-move`; `2-project-factory` names its FAST place, the managed folder
+Every stage names its state place in `tofu/<stage>/state-place.json` (spec `state-move`,
+changes `stage-state-move` and `places-always-named`; without the file Plan and Apply stop before any call; `2-project-factory` names its FAST place, the managed folder
 `2-project-factory/` in `iac-stage-state`, tackler#222; `0-org-setup` the bucket `iac-org-state`
 under the prefix `0-org-setup`, accounts `iac-org`, tackler#236; `2-github` the managed folder
-`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label (`state` is
-`STATE_BUCKET`), a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
+`2-github/` in `iac-stage-state`, accounts `iac-github`, tackler#293): a bucket of the seed project by its `tackler-role` label,
+a prefix, the accounts' stem (`iac-pf` for `iac-pf-ro`/`-rw`) and, while it
 moves, the place it moves `from`. Plan and Apply find the buckets in one listing with the job's
 own sign-in. When the named place holds no state and `from` does, Plan plans from the old place
 as its `-ro` and seals the move (`move`: `from`, `to` in the record; `plan-id open` hands them on
@@ -567,10 +565,12 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`, `GITHUB_OUTPUT`: before
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
-  own message, a run that is not found, of another repository, not of `plan.yaml`, not on
-  `main`, not started by a push or by hand, not finished, not successful, or of other files
+  own message, a run that is not found, of another repository, not of `plan.yaml`,
+  not started by a push or by hand, not finished, not successful, or of other files
   than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
-  names for the run's commit (`head_commit.tree_id`) isn't the checkout's. Accepted: `run=<n>` in
+  names for the run's commit (`head_commit.tree_id`) isn't the checkout's. The run may be on any branch (tackler#308): its workflow and code are in
+  the tree. A `pull_request` run is refused, since its workflow comes from a merge commit with the
+  pull request's base, which GitHub's record of the run doesn't name. Accepted: `run=<n>` in
   `GITHUB_OUTPUT`.
 - **`plan-id open <dir>`**, settings `PLAN_ID`, `GITHUB_OUTPUT`: after the run's
   artifact was fetched into `<dir>`, refuses an empty or missing directory; anything that is not
@@ -614,8 +614,9 @@ Its first job, `cancel-plans` (spec `cancel-plans`; no environment, no Google si
 concurrency group; the job token with `contents: read` and `actions: write`), runs
 `require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
 logic in `internal/plancancel`; settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`,
-checked first; no argument): it lists the Plan runs
-(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?status=<s>&per_page=100`) once for each of
+checked first; no argument): it lists `main`'s Plan runs
+(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?branch=main&status=<s>&per_page=100`; a
+branch's Plan is a pull request's check and is left alone) once for each of
 `requested`, `queued`, `waiting`, `pending` and `in_progress` (GitHub filters by one status at a
 time; the group lets one Plan run and at most 100 wait, so the first page holds them all) and
 cancels each (`POST /repos/<repo>/actions/runs/<id>/cancel`, 202). A 409 (the run finished in the
@@ -640,7 +641,7 @@ The job `apply` `needs: cancel-plans` and then runs:
    `GITHUB_TOKEN` (the job's, which may write Actions for this) and the runner's
    `GITHUB_RUN_ID`, checked first; no argument. It reads this Apply run
    (`GET /repos/<repo>/actions/runs/<id>`, `run_started_at`, this attempt's start), lists the
-   finished Plan runs (`GET …/workflows/plan.yaml/runs?status=completed&per_page=100`) and
+   finished Plan runs of `main` (`GET …/workflows/plan.yaml/runs?branch=main&status=completed&per_page=100`) and
    re-runs each created at or after that start (`POST /repos/<repo>/actions/runs/<id>/rerun`,
    201: same commit, event and inputs). Those are the Plans that arrived after the Apply started:
    cancelled by the job `cancel-plans`, or run before this job took the group (seal out of date
@@ -699,8 +700,7 @@ the Apply.
   Gandi credential, and `none` for the module tokens except stage 2's credentials
   below).
 - **Starting a later stage's state (after stage 0 only):** once stage 0 is applied, each later
-  stage with a directory is looked for at its own place (its `state-place.json`, or the state
-  bucket under its name), as its own read-write account, and, when that holds no state, at the
+  stage with a directory is looked for at its own place (its `state-place.json`), as its own read-write account, and, when that holds no state, at the
   place it moves `from`, as that place's read-write account (change `stage-0-state-to-iac-org`:
   stage 0's own account, `iac-org-rw` once it moves, reads no other stage's state). A stage
   with no state at either gets its empty state, as the bootstrap run starts one: in a temporary
