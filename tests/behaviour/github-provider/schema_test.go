@@ -50,7 +50,7 @@ func TestTheProviderOffersItsNineResourcesOnly(t *testing.T) {
 		"github_project":                {"id", "number", "short_description", "title"},
 		"github_project_status_options": {"id", "options", "project"},
 		"github_project_repository":     {"id", "project", "repository"},
-		"github_repository_ruleset":     {"enforcement", "exclude", "id", "include", "name", "repository", "require_up_to_date", "required_checks", "rules"},
+		"github_repository_ruleset":     {"enforcement", "exclude", "id", "include", "merge_queue", "name", "repository", "require_up_to_date", "required_checks", "rules"},
 		"github_project_view":           {"filter", "group_by", "id", "layout", "name", "project", "vertical_group_by"},
 	} {
 		if r, ok := schema.ResourceSchemas[resource]; ok {

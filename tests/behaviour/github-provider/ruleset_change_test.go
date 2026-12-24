@@ -135,6 +135,72 @@ func TestARulesetRequiresAnUpToDateBranchWhereConfigured(t *testing.T) {
 	step(rulesetConfiguration, false)
 }
 
+// withQueue is rulesetConfiguration with a merge queue that tests build pull requests at a time.
+func withQueue(build string) string {
+	return strings.Replace(rulesetConfiguration, "required_checks", `merge_queue = {
+    merge_method                      = "SQUASH"
+    grouping_strategy                 = "ALLGREEN"
+    max_entries_to_build              = `+build+`
+    max_entries_to_merge              = 4
+    min_entries_to_merge              = 1
+    min_entries_to_merge_wait_minutes = 0
+    check_response_timeout_minutes    = 30
+  }
+  required_checks`, 1)
+}
+
+// queue is what withQueue configures, as the fake GitHub API holds it.
+func queue(build int) *githubapi.MergeQueue {
+	return &githubapi.MergeQueue{MergeMethod: "SQUASH", GroupingStrategy: "ALLGREEN", MaxToBuild: build, MaxToMerge: 4,
+		MinToMerge: 1, MinWaitMinutes: 0, TimeoutMinutes: 30}
+}
+
+// Scenario: A ruleset gets a merge queue where configured
+// Scenario: A merge queue turned on outside Tackler is removed
+func TestARulesetHasAMergeQueueWhereConfigured(t *testing.T) {
+	api := newAPI(t)
+	w := importedRuleset(t, api)
+	step := func(configuration string, want *githubapi.MergeQueue) {
+		t.Helper()
+		w.write(configuration)
+		w.must("plan", "-input=false", "-refresh=true", "-out=step", "-var=token=read-token")
+		updates(t, w, "step", "merge_queue")
+		before := len(writes(api.Requests()))
+		w.must("apply", "-input=false", "-var=token=write-token", "step")
+		if got := len(writes(api.Requests())) - before; got != 1 {
+			t.Errorf("the apply made %d writes, want one", got)
+		}
+		ruleset := mainRuleset
+		ruleset.MergeQueue = want
+		if got, _ := api.Ruleset("tunnel49/tackler", 42); !reflect.DeepEqual(got, ruleset) {
+			t.Errorf("the ruleset is %+v, want %+v", got, ruleset)
+		}
+		w.must("plan", "-input=false", "-refresh=true", "-out=again", "-var=token=read-token")
+		if changes := w.proposed("again"); len(changes) != 0 {
+			t.Errorf("a later plan proposes %+v, want no change", changes)
+		}
+	}
+	step(withQueue("5"), queue(5))
+	step(withQueue("3"), queue(3))
+	step(rulesetConfiguration, nil)
+
+	byHand := mainRuleset
+	byHand.MergeQueue = queue(5)
+	api.SetRuleset("tunnel49/tackler", byHand)
+	step(rulesetConfiguration, nil)
+}
+
+// Scenario: A merge queue with a setting left out is refused
+func TestAMergeQueueWithASettingLeftOutIsRefused(t *testing.T) {
+	api := newAPI(t)
+	w := newWorkDir(t, strings.Replace(withQueue("5"), `merge_method                      = "SQUASH"`, "", 1)).at(api)
+	w.must("init", "-input=false")
+	holds(t, failedPlan(t, w, api), "merge_method")
+	if got := api.Requests(); len(got) != 0 {
+		t.Errorf("the fake GitHub API got the requests %+v, want none", got)
+	}
+}
+
 // Scenario: A refused ruleset change fails with GitHub's message
 func TestARefusedRulesetChangeFailsWithGitHubsMessage(t *testing.T) {
 	api := newAPI(t)

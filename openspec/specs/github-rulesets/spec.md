@@ -11,14 +11,15 @@ and how the live ones, made by loom's repo-setup, are taken over.
 ### Requirement: Stage 2 manages the rulesets in its configuration
 For each ruleset that `config/github/rulesets.yaml` lists under a repository, the `repos` module of
 stage 2 SHALL plan exactly one `github_repository_ruleset` of that repository, active, with the
-listed name, branches, rules, required checks and need for an up-to-date branch and nothing else,
-and no other ruleset.
+listed name, branches, rules, required checks, need for an up-to-date branch and merge queue and
+nothing else, and no other ruleset.
 
 #### Scenario: The repositories' rulesets are configured
 - **WHEN** stage 2 is planned with `github-repo-settings`' test inputs, a stand-in GitHub provider and the repository's `config/github/rulesets.yaml`
 - **THEN** exactly these rulesets are planned: `main` of `tackler` and `loom-main` of `loom-e2e`, `loom` and `temple`, for the default branch, and `backup` of `loom` and `temple`, for `refs/heads/backup/*`
-- **AND** each of those for a default branch holds no rule but its required checks: `ci` from the App `15368` for all four; `plan` for `tackler` only; and `pr-title / pr-title` for `tackler`, `loom-e2e` and `temple` and `pr-title` for `loom`, from the same App
+- **AND** each of those for a default branch holds no rule but its required checks, and `loom`'s a merge queue: `ci` from the App `15368` for all four; `plan` for `tackler` only; and `pr-title / pr-title` for `tackler`, `loom-e2e` and `temple` and `pr-title` for `loom`, from the same App
 - **AND** only `tackler`'s requires an up-to-date branch
+- **AND** only `loom`'s has a merge queue, which squashes (`SQUASH`), has every queued pull request pass the checks itself (`ALLGREEN`), tests and merges at most 5 at a time, merges from 1 without waiting for more, and gives up on checks after 30 minutes
 - **AND** each `backup` holds the rules `deletion` and `update` and no required check
 
 ### Requirement: Live rulesets are imported and set to their configuration
@@ -28,5 +29,5 @@ it takes over, with which one Apply takes it into the state and sets it to its c
 #### Scenario: The live rulesets are imported and left with their configuration
 - **WHEN** stage 2's `repos` module is applied with Tackler's provider and the repository's `import` blocks against a fake GitHub API that holds the configured rulesets of `loom-e2e`, `loom` and `temple` as described, each with its bypass list
 - **THEN** the plan imports each of them, reading exactly the described attributes, and agrees with the plan sealed from the descriptions
-- **AND** it removes the rules `deletion`, `non_fast_forward`, `pull_request` and `required_linear_history` from each `loom-main` and the required check `audit` from `loom`'s and `temple`'s, and changes nothing else in any of them
+- **AND** it removes the rules `deletion`, `non_fast_forward`, `pull_request` and `required_linear_history` from each `loom-main` and the required check `audit` from `loom`'s and `temple`'s, adds the merge queue to `loom`'s `loom-main`, and changes nothing else in any of them
 - **AND** each live ruleset then holds only what is configured, with its bypass list unchanged

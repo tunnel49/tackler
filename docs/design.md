@@ -338,12 +338,14 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
-  `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
+  `<repository>/<name>`) with its branches, required checks, merge queue and rules (`deletion`,
+  `update`); the
   other rules for default branches are the organization's `protected-branches` ruleset's, set by hand
   (tackler#118). Today: `main` of
   tackler, which requires `ci`, `plan` and `pr-title` on a branch that holds the latest `main`; `loom-main` of loom-e2e, loom and temple, and
   loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), those five
-  imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). One taken out is deleted.
+  imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
+  GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -1275,13 +1277,16 @@ Apply is in "Stage 2".
 - **`github_repository_ruleset`** (change `repository-rulesets`): one branch ruleset of
   `repository`, by `id` `<repository>/<ruleset ID>`, also its import id: `name`, `enforcement`
   (`active` by default), `include` and `exclude`, `rules` (`deletion` and `update`; the
-  organization's ruleset covers the rest) and `required_checks`, each check's name with its App's
-  ID. Read `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
+  organization's ruleset covers the rest), `required_checks`, each check's name with its App's
+  ID, and `merge_queue`, whose seven settings are all required, as GitHub's API has it. Read
+  `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
   plan shows its removal; gone only if the repository answers. Update is one `PUT` of the ruleset
   without its bypass list and target, which GitHub then keeps; GitHub shows the bypass list only
   to a token that may change the ruleset, so Plan can't compare it. `require_up_to_date`
   (change `require-ci-on-main`) makes the checks count only on a branch that holds the latest
-  `main`; left out, it is written off, and one turned on by hand shows in a plan. Create is a `POST` with no bypass list, delete a `DELETE`
+  `main`; left out, it is written off, and one turned on by hand shows in a plan. So does a
+  merge queue (change `ruleset-merge-queue`), which only a repository's own ruleset can hold.
+  Create is a `POST` with no bypass list, delete a `DELETE`
   (nothing to do when it is gone).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
