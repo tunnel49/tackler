@@ -39,3 +39,6 @@ None.
   for them already. GitHub checks the values, and its refusal is shown as for any other ruleset change.
 - The rulesets already in the state don't have the attribute. They must plan no change, since Apply stops when its
   plan differs from the approved one.
+- The change `app-installation-repositories` ([tackler#384](https://github.com/tunnel49/tackler/issues/384)) restates
+  the requirement about the nine resources too, with a tenth. Whichever of the two is built second first gets that
+  requirement restated from the spec as it is then, or it would undo the other's.
