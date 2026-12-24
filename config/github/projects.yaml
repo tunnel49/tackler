@@ -48,3 +48,9 @@ weave:
       layout: table
       filter: is:open
       group_by: Type
+    # loom's intake keeps their Status: In progress for a draft, In review for one that is ready.
+    pull-requests:
+      name: Pull requests
+      layout: board
+      filter: is:pr is:open
+      vertical_group_by: Status
