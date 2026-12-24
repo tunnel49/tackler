@@ -46,7 +46,8 @@ run "the_weave_projects_status_options_and_views_are_configured" {
       ]) == toset([
       jsonencode([2, "Board", "board", "", null, "Status"]),
       jsonencode([2, "By type", "table", "is:open", "Type", null]),
+      jsonencode([2, "Pull requests", "board", "is:pr is:open", null, "Status"]),
     ])
-    error_message = "stage 2 does not plan exactly the views Board and By type of project 2, as configured"
+    error_message = "stage 2 does not plan exactly the views Board, By type and Pull requests of project 2, as configured"
   }
 }
