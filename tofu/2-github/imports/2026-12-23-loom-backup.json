@@ -12,6 +12,7 @@
     "exclude": [],
     "rules": ["deletion", "update"],
     "required_checks": {},
-    "require_up_to_date": null
+    "require_up_to_date": null,
+    "merge_queue": null
   }
 }

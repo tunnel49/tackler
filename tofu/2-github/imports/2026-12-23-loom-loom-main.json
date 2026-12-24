@@ -16,6 +16,7 @@
       "pr-title": 15368,
       "audit": 6158538
     },
-    "require_up_to_date": null
+    "require_up_to_date": null,
+    "merge_queue": null
   }
 }

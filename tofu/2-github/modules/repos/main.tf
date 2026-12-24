@@ -69,6 +69,15 @@ variable "rulesets" {
     rules              = optional(list(string), [])
     required_checks    = optional(map(number), {})
     require_up_to_date = optional(bool)
+    merge_queue = optional(object({
+      merge_method                      = string
+      grouping_strategy                 = string
+      max_entries_to_build              = number
+      max_entries_to_merge              = number
+      min_entries_to_merge              = number
+      min_entries_to_merge_wait_minutes = number
+      check_response_timeout_minutes    = number
+    }))
   })))
 }
 
@@ -85,6 +94,7 @@ resource "github_repository_ruleset" "this" {
   rules              = each.value.rules
   required_checks    = each.value.required_checks
   require_up_to_date = each.value.require_up_to_date
+  merge_queue        = each.value.merge_queue
 
   depends_on = [github_repository.this] # a new repository has to exist first
 }
