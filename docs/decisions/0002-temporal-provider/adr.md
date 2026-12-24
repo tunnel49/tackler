@@ -3,8 +3,8 @@
 **Decided:** namespaces and service accounts at Temporal Cloud are made with
 [`temporalio/temporalcloud`](https://github.com/temporalio/terraform-provider-temporalcloud),
 in the stage of the application that uses them ([0003](../0003-stage-per-application/adr.md)). Each
-application has a project at Temporal, and Tackler's account there is Project Admin of it, with no role on
-the account.
+application has a project at Temporal. Tackler's service account for it, `tackler-weave` for weave, is
+Read-Only on the account and Project Admin of that project.
 
 **For your change**
 - Don't make an API key with it: the key would be in the state. Give the account a `key_secret` in
@@ -21,11 +21,14 @@ the account.
 **Turned down**
 - Setting it up by hand: nobody would see a change, or could undo it from the repo.
 - The account role Developer for Tackler: it may make namespaces and projects in the whole account.
-- Tackler making the project: that takes a role on the account.
+- A service account scoped to the project for Tackler: it has no role on the account, and Temporal then
+  refuses to let it make keys.
+- The account role Global Admin for Tackler: it may manage every user and project.
+- Tackler making the project: that takes the account role Developer or higher.
 - A provider or API calls of our own: Temporal's provider has what we need.
 
 **Look again when** Temporal Cloud accepts a sign-in without a stored key, or
 if Temporal changes projects, which are in public preview.
 
-**Evidence:** 2026-12-23, from its source, its documentation and plans without a live account.
+**Evidence:** 2026-12-23, from its source, its documentation and the first Applies.
 [What was tried](evidence.md)

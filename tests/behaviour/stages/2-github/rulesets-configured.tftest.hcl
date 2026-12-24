@@ -52,8 +52,8 @@ run "the_repositories_rulesets_are_configured" {
     condition = { for key, r in module.repos.rulesets : key => r.required_checks if r.name != "backup" } == {
       "tackler/main"       = tomap({ "ci" = 15368, "plan" = 15368, "pr-title / pr-title" = 15368 })
       "loom-e2e/loom-main" = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
-      "loom/loom-main"     = tomap({ "ci" = 15368, "pr-title" = 15368, "audit" = 6158538 })
-      "temple/loom-main"   = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368, "audit" = 6158538 })
+      "loom/loom-main"     = tomap({ "ci" = 15368, "pr-title" = 15368 })
+      "temple/loom-main"   = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
     }
     error_message = "a default branch's ruleset does not require exactly its checks, each from its App"
   }

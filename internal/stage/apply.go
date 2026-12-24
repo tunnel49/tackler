@@ -308,7 +308,7 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	handKeys, err := readHandKeys(j.root, seed)
 	if err == nil {
-		err = j.showKeys(dueKeys(handKeys, time.Now(), gcloud), cfg.summary, stderr)
+		err = j.showKeys(dueKeys(handKeys, time.Now(), gcloud, stderr), cfg.summary, stderr)
 	}
 	if err != nil {
 		return stop(stderr, "stage "+stage+" was applied, but the keys to make by hand can't be shown: "+oneLine(err))

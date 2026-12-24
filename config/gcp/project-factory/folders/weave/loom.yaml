@@ -17,6 +17,12 @@ data_class: confidential
 # ID (a repository made later under the same name, or moved to another owner, isn't trusted), as
 # Tackler's own provider in stage 0. attribute.repo_env names a run's environment for the key's
 # grants.
+#
+# The sandbox's three jobs get in only from a run that a Temporal flow started, so that no step of the
+# factory runs outside one: build.yaml starts sandbox.yaml with its job's own token, and GitHub
+# then names github-actions[bot] (ID 41898282) as the actor. First attempts only, since a re-run keeps
+# its actor. A push to main starts only the step trial, when the sandbox changed. Another
+# workflow of loom's made to start the sandbox looks the same (docs/design.md).
 workload_identity_pools:
   github:
     providers:
@@ -29,6 +35,11 @@ workload_identity_pools:
           && assertion.repository_id == '1489577150'
           && assertion.repository_owner_id == '4225280'
           && assertion.ref == 'refs/heads/main'
+          && (!(assertion.environment in ['prepare', 'act', 'finalize'])
+          || assertion.event_name == 'push'
+          || (assertion.event_name == 'workflow_dispatch'
+          && assertion.actor_id == '41898282'
+          && assertion.run_attempt == '1'))
         attribute_mapping:
           attribute.repo_env: "assertion.repository + ':' + assertion.environment"
 
