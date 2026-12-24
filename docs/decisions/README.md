@@ -19,5 +19,7 @@ it applies. A replaced decision leaves the list.
   [0007](0007-app-keys-in-cloud-kms/adr.md)
 - **Adding a page or a button to Tackler's web service:** it only reads. Changes are made on github.com.
   [0008](0008-sign-in-page-only-reads/adr.md)
+- **Installing a GitHub App, or adding a repository to one:** on all repositories, unless the installation is
+  itself a limit. Then Tackler keeps the list. [0009](0009-apps-on-all-repositories/adr.md)
 
 How to write a record: [the same way as in loom](https://github.com/tunnel49/loom/blob/main/docs/decisions/README.md#writing-a-record).
