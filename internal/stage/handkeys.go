@@ -1,8 +1,10 @@
 package stage
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -95,26 +97,40 @@ type dueKey struct {
 	handKey
 	missing bool
 	why     string
+	unknown bool // it couldn't be looked for, and why says what stood in the way
 }
 
+// refusal finds the name of Google's refusal in gcloud's message, as in PERMISSION_DENIED.
+var refusal = regexp.MustCompile(`\b[A-Z]+(_[A-Z]+)+\b`)
+
 // dueKeys are those of keys that have no value or expire soon, told from the state and the age of
-// their secrets' versions, never from a value. One whose secret isn't made yet is passed over.
-func dueKeys(keys []handKey, now time.Time, gcloud func(...string) (run.Result, error)) []dueKey {
+// their secrets' versions, never from a value. One whose secret isn't made yet is passed over. What
+// stood in the way of looking for one goes whole to log.
+func dueKeys(keys []handKey, now time.Time, gcloud func(...string) (run.Result, error), log io.Writer) []dueKey {
 	var due []dueKey
+	unknown := func(k handKey, why string, err error) {
+		fmt.Fprintf(log, "%s: whether it has to be made or renewed can't be told: %s\n", k.title, oneLine(err))
+		due = append(due, dueKey{handKey: k, unknown: true, why: why})
+	}
 	for _, k := range keys {
-		res, err := gcloud("secrets", "versions", "list", k.name, "--project="+k.project, "--format=value(state,createTime)")
+		// JSON, because the other formats give the times as gcloud's table does, without their zone.
+		res, err := gcloud("secrets", "versions", "list", k.name, "--project="+k.project, "--format=json(state,createTime)")
 		if err == nil && res.Code != 0 && strings.Contains(res.Stderr, "NOT_FOUND") {
 			continue
 		}
 		if f := res.Failed(err); f != nil {
-			due = append(due, dueKey{handKey: k, why: "Whether it has a value can't be told: " + oneLine(f)})
+			why := refusal.FindString(res.Stderr)
+			if why == "" {
+				why = "gcloud failed"
+			}
+			unknown(k, why, f)
 			continue
 		}
 		made, found, err := newestEnabled(res.Stdout)
 		expires := made.Add(k.lifetime)
 		switch {
 		case err != nil:
-			due = append(due, dueKey{handKey: k, why: "Its age can't be told: " + oneLine(err)})
+			unknown(k, "gcloud's list can't be read", err)
 		case !found:
 			due = append(due, dueKey{handKey: k, missing: true, why: "It has no value yet."})
 		case expires.Sub(now) < renewWithin:
@@ -124,39 +140,44 @@ func dueKeys(keys []handKey, now time.Time, gcloud func(...string) (run.Result, 
 	return due
 }
 
-// newestEnabled is when the newest enabled version was made, from gcloud's list of the versions'
-// states and times, and whether there is one.
+// newestEnabled is when the newest enabled version was made, from gcloud's list of the versions,
+// and whether there is one.
 func newestEnabled(list string) (time.Time, bool, error) {
+	var versions []struct {
+		State      string    `json:"state"`
+		CreateTime time.Time `json:"createTime"`
+	}
+	if err := json.Unmarshal([]byte(list), &versions); err != nil {
+		return time.Time{}, false, err
+	}
 	var newest time.Time
 	found := false
-	for _, line := range strings.Split(list, "\n") {
-		f := strings.Fields(line)
-		if len(f) == 0 || !strings.EqualFold(f[0], "enabled") {
+	for _, v := range versions {
+		if v.State != "ENABLED" {
 			continue
 		}
-		made, err := time.Parse(time.RFC3339, f[len(f)-1])
-		if err != nil {
-			return time.Time{}, false, err
-		}
-		if found = true; made.After(newest) {
-			newest = made
+		if found = true; v.CreateTime.After(newest) {
+			newest = v.CreateTime
 		}
 	}
 	return newest, found, nil
 }
 
-// handKeysSection is the run page section with the steps for the keys in due, or "" when there
-// are none.
+// handKeysSection is the run page section with the steps for the keys in due, and one line for each
+// that couldn't be looked for, or "" when there are none.
 func handKeysSection(due []dueKey) string {
-	if len(due) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("## Keys to make by hand\n\n")
+	var steps, lines strings.Builder
 	for _, k := range due {
-		fmt.Fprintf(&b, "### %s\n\n**%s**\n\n%s\n\n", k.title, k.why, k.steps)
+		if k.unknown {
+			fmt.Fprintf(&lines, "Whether %s has to be made or renewed can't be told (%s). The log says more.\n\n", k.title, k.why)
+			continue
+		}
+		fmt.Fprintf(&steps, "### %s\n\n**%s**\n\n%s\n\n", k.title, k.why, k.steps)
 	}
-	return b.String()
+	if steps.Len() == 0 {
+		return lines.String()
+	}
+	return lines.String() + "## Keys to make by hand\n\n" + steps.String()
 }
 
 // makeFirst is the line for the last section that names the missing keys stage reads, or "".
