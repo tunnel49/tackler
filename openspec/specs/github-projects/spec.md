@@ -80,7 +80,7 @@ project that lists none.
 #### Scenario: The Weave project's Status options and views are configured
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/projects.yaml`
 - **THEN** project 2's Status options are planned as `Backlog`, `Todo`, `In progress`, `In review`, `Done`, `Not planned` and `Duplicate`, in that order
-- **AND** exactly two views are planned, both for project 2: `Board`, a board with the columns `Status`, and `By type`, a table with the filter `is:open`, grouped by `Type`
+- **AND** exactly three views are planned, all for project 2: `Board`, a board with the columns `Status`, `By type`, a table with the filter `is:open`, grouped by `Type`, and `Pull requests`, a board with the filter `is:pr is:open` and the columns `Status`
 
 ### Requirement: Taking Status options or a view out of the configuration
 Taking a project's Status options out of the configuration SHALL leave them on GitHub as they are.
@@ -99,7 +99,7 @@ and replace it with the configured one, so that no second view of that name is m
 
 #### Scenario: The By type view is planned to be replaced
 - **WHEN** stage 2 is planned with the test inputs, the repository's configuration and refresh off, against a state that holds the Weave project's objects as their descriptions give them
-- **THEN** the plan proposes to replace the view `By type`, and no other change to a GitHub Project
+- **THEN** the plan proposes to replace the view `By type` and to create the view `Pull requests`, and no other change to a GitHub Project
 
 #### Scenario: The By type view is imported and replaced
 - **WHEN** stage 2's `planning` module is planned and applied with Tackler's provider and the repository's `import` blocks against the fake GitHub API, in which `tunnel49` has project 2 as described, its view `By type` grouped by `Type`
