@@ -23,8 +23,8 @@ import (
 )
 
 // rulesetResource is github_repository_ruleset: one branch ruleset of one of the owner's
-// repositories, with its required checks and the rules deletion and update. It leaves
-// the ruleset's bypass list as it is (design.md of repository-rulesets, Decision 4).
+// repositories, with its required checks, its merge queue and the rules deletion and update. It
+// leaves the ruleset's bypass list as it is (design.md of repository-rulesets, Decision 4).
 type rulesetResource struct{ c *client }
 
 type rulesetModel struct {
@@ -34,7 +34,7 @@ type rulesetModel struct {
 	Enforcement types.String `tfsdk:"enforcement"`
 	Include     types.Set    `tfsdk:"include"`
 	Exclude     types.Set    `tfsdk:"exclude"`
-	// Rules are the types of the ruleset's rules but the required checks, those Tackler can't
+	// Rules are the types of the ruleset's rules but the required checks and the merge queue, those Tackler can't
 	// write included, so that a plan shows what it removes.
 	Rules types.Set `tfsdk:"rules"`
 	// RequiredChecks are the checks' names with the ID of the App that must report each.
@@ -42,6 +42,19 @@ type rulesetModel struct {
 	// RequireUpToDate is whether the checks count only on a branch that is up to date with the one
 	// it merges into. Not set is off.
 	RequireUpToDate types.Bool `tfsdk:"require_up_to_date"`
+	// MergeQueue is the merge queue on the ruleset's branches, nil without one.
+	MergeQueue *mergeQueue `tfsdk:"merge_queue"`
+}
+
+// mergeQueue is a merge queue's settings, all of which GitHub requires.
+type mergeQueue struct {
+	MergeMethod                  string `tfsdk:"merge_method" json:"merge_method"`
+	GroupingStrategy             string `tfsdk:"grouping_strategy" json:"grouping_strategy"`
+	MaxEntriesToBuild            int    `tfsdk:"max_entries_to_build" json:"max_entries_to_build"`
+	MaxEntriesToMerge            int    `tfsdk:"max_entries_to_merge" json:"max_entries_to_merge"`
+	MinEntriesToMerge            int    `tfsdk:"min_entries_to_merge" json:"min_entries_to_merge"`
+	MinEntriesToMergeWaitMinutes int    `tfsdk:"min_entries_to_merge_wait_minutes" json:"min_entries_to_merge_wait_minutes"`
+	CheckResponseTimeoutMinutes  int    `tfsdk:"check_response_timeout_minutes" json:"check_response_timeout_minutes"`
 }
 
 func newRulesetResource() resource.Resource { return &rulesetResource{} }
@@ -77,6 +90,18 @@ func (*rulesetResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"required_checks": schema.MapAttribute{ElementType: types.Int64Type, Optional: true, Computed: true, Default: noChecks},
 			// No default: a state from before this attribute would then differ from the configuration.
 			"require_up_to_date": schema.BoolAttribute{Optional: true},
+			"merge_queue": schema.SingleNestedAttribute{
+				Optional: true,
+				Attributes: map[string]schema.Attribute{
+					"merge_method":                      schema.StringAttribute{Required: true},
+					"grouping_strategy":                 schema.StringAttribute{Required: true},
+					"max_entries_to_build":              schema.Int64Attribute{Required: true},
+					"max_entries_to_merge":              schema.Int64Attribute{Required: true},
+					"min_entries_to_merge":              schema.Int64Attribute{Required: true},
+					"min_entries_to_merge_wait_minutes": schema.Int64Attribute{Required: true},
+					"check_response_timeout_minutes":    schema.Int64Attribute{Required: true},
+				},
+			},
 		},
 	}
 }
@@ -97,7 +122,7 @@ func (*rulesetResource) ValidateConfig(ctx context.Context, req resource.Validat
 	for _, v := range rules.Elements() {
 		if rule, ok := v.(types.String); ok && !rule.IsUnknown() && !slices.Contains(writable, rule.ValueString()) {
 			resp.Diagnostics.AddAttributeError(path.Root("rules"), "Unknown rule",
-				"The rule "+strconv.Quote(rule.ValueString())+" can't be set: rules takes only "+strings.Join(writable, " and ")+", and required_checks the checks.")
+				"The rule "+strconv.Quote(rule.ValueString())+" can't be set: rules takes only "+strings.Join(writable, " and ")+", required_checks the checks and merge_queue the merge queue.")
 		}
 	}
 }
@@ -150,6 +175,7 @@ type ruleset struct {
 		Parameters struct {
 			Checks []github.RuleStatusCheck `json:"required_status_checks"`
 			Strict bool                     `json:"strict_required_status_checks_policy"`
+			mergeQueue
 		} `json:"parameters"`
 	} `json:"rules"`
 }
@@ -229,8 +255,13 @@ func (r *rulesetResource) Read(ctx context.Context, req resource.ReadRequest, re
 // take sets m to what GitHub has.
 func (m *rulesetModel) take(ctx context.Context, got *ruleset) diag.Diagnostics {
 	rules, checks, strict := []string{}, map[string]*int64{}, false
+	var queue *mergeQueue
 	for _, rule := range got.Rules {
-		if rule.Type != "required_status_checks" {
+		switch rule.Type {
+		case "required_status_checks":
+		case "merge_queue":
+			queue = &rule.Parameters.mergeQueue
+		default:
 			rules = append(rules, rule.Type)
 		}
 		strict = strict || rule.Parameters.Strict
@@ -242,6 +273,7 @@ func (m *rulesetModel) take(ctx context.Context, got *ruleset) diag.Diagnostics 
 	if strict || !m.RequireUpToDate.IsNull() {
 		m.RequireUpToDate = types.BoolValue(strict)
 	}
+	m.MergeQueue = queue
 	var diags diag.Diagnostics
 	set := func(to *types.Set, values []string) {
 		v, d := types.SetValueFrom(ctx, types.StringType, append([]string{}, values...))
@@ -280,6 +312,17 @@ func (m rulesetModel) body(ctx context.Context, owner string) (github.Repository
 		for _, name := range slices.Sorted(maps.Keys(checks)) {
 			rules.RequiredStatusChecks.RequiredStatusChecks = append(rules.RequiredStatusChecks.RequiredStatusChecks,
 				&github.RuleStatusCheck{Context: name, IntegrationID: checks[name]})
+		}
+	}
+	if q := m.MergeQueue; q != nil {
+		rules.MergeQueue = &github.MergeQueueRuleParameters{
+			MergeMethod:                  github.MergeQueueMergeMethod(q.MergeMethod),
+			GroupingStrategy:             github.MergeGroupingStrategy(q.GroupingStrategy),
+			MaxEntriesToBuild:            q.MaxEntriesToBuild,
+			MaxEntriesToMerge:            q.MaxEntriesToMerge,
+			MinEntriesToMerge:            q.MinEntriesToMerge,
+			MinEntriesToMergeWaitMinutes: q.MinEntriesToMergeWaitMinutes,
+			CheckResponseTimeoutMinutes:  q.CheckResponseTimeoutMinutes,
 		}
 	}
 	return github.RepositoryRuleset{

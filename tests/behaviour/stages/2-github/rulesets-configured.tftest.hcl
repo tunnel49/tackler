@@ -62,6 +62,20 @@ run "the_repositories_rulesets_are_configured" {
     error_message = "a ruleset other than tackler's requires an up-to-date branch, or tackler's does not"
   }
   assert {
+    condition = { for key, r in module.repos.rulesets : key => r.merge_queue if r.merge_queue != null } == {
+      "loom/loom-main" = {
+        merge_method                      = "SQUASH"
+        grouping_strategy                 = "ALLGREEN"
+        max_entries_to_build              = 5
+        max_entries_to_merge              = 5
+        min_entries_to_merge              = 1
+        min_entries_to_merge_wait_minutes = 0
+        check_response_timeout_minutes    = 30
+      }
+    }
+    error_message = "loom's default branch does not have exactly its merge queue, or another ruleset has one"
+  }
+  assert {
     condition = alltrue([
       for r in module.repos.rulesets :
       r.name == "backup"

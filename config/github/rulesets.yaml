@@ -8,6 +8,9 @@
 # required_checks: each check's name with the ID of the App that must report it; 15368 is GitHub
 # Actions.
 # require_up_to_date: true if the checks count only on a branch that holds the latest main.
+# merge_queue: GitHub's merge queue on the branches, all seven settings in GitHub's words. The
+# required checks must answer the event merge_group, or nothing gets through it. With a queue,
+# GitHub refuses a direct merge.
 tackler:
   main:
     include: ["~DEFAULT_BRANCH"]
@@ -28,6 +31,14 @@ loom:
     required_checks:
       ci: 15368
       pr-title: 15368
+    merge_queue:
+      merge_method: SQUASH
+      grouping_strategy: ALLGREEN
+      max_entries_to_build: 5
+      max_entries_to_merge: 5
+      min_entries_to_merge: 1
+      min_entries_to_merge_wait_minutes: 0
+      check_response_timeout_minutes: 30
   backup:
     include: ["refs/heads/backup/*"]
     rules: [deletion, update]

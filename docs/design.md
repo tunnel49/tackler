@@ -338,12 +338,14 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
-  `<repository>/<name>`) with its branches, required checks and rules (`deletion`, `update`); the
+  `<repository>/<name>`) with its branches, required checks, merge queue and rules (`deletion`,
+  `update`); the
   other rules for default branches are the organization's `protected-branches` ruleset's, set by hand
   (tackler#118). Today: `main` of
   tackler, which requires `ci`, `plan` and `pr-title` on a branch that holds the latest `main`; `loom-main` of loom-e2e, loom and temple, and
   loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), those five
-  imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). One taken out is deleted.
+  imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
+  GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -704,23 +706,7 @@ Starting "Setup · Apply" (`.github/workflows/apply.yaml`, by hand, input `plan`
 shell line, no step that gets an App or DNS token, no secret; only `stage apply` obtains module
 credentials); it runs the commands in this order, and a step that fails stops the run.
 
-Its first job, `cancel-plans` (spec `cancel-plans`; no environment, no Google sign-in, no
-concurrency group; the job token with `contents: read` and `actions: write`), runs
-`require-operator` (below) and then **`cancel-plans`** (`cmd/cancel-plans`,
-logic in `internal/plancancel`; settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`, `GITHUB_TOKEN`,
-checked first; no argument): it lists `main`'s Plan runs
-(`GET /repos/<repo>/actions/workflows/plan.yaml/runs?branch=main&status=<s>&per_page=100`; a
-branch's Plan is a pull request's check and is left alone) once for each of
-`requested`, `queued`, `waiting`, `pending` and `in_progress` (GitHub filters by one status at a
-time; the group lets one Plan run and at most 100 wait, so the first page holds them all) and
-cancels each (`POST /repos/<repo>/actions/runs/<id>/cancel`, 202). A 409 (the run finished in the
-meantime) is said and passed over; any other answer, or GitHub out of reach, stops it with
-GitHub's message (`ghanswer`) or the transport's reason, and the job `apply` doesn't start. An
-Apply would leave a running Plan's seal out of date, so it doesn't wait for it (tackler#127);
-GitHub's `cancel-in-progress` can't do this, since it can't tell a Plan from an Apply in one
-group and must never cancel an Apply mid-way.
-
-The job `apply` `needs: cancel-plans` and then runs:
+Its one job, `apply`, runs:
 
 1. **`require-operator`** (`cmd/require-operator`, logic in `internal/operator`), right after
    the toolchain: settings `GITHUB_TRIGGERING_ACTOR` (the person who started this attempt, so a
@@ -730,19 +716,7 @@ The job `apply` `needs: cancel-plans` and then runs:
    `role_name` (`permission` maps maintain to write), 404 as `none`, no redirect followed,
    30-second timeout. Only `admin` and `maintain` go on; anything unreadable stops ("can't read
    the role of …"). The token is never shown.
-2. **`requeue-plans`** (`cmd/requeue-plans`, logic in `internal/planrequeue`, spec
-   `requeue-plans`; tackler#228): settings `GITHUB_REPOSITORY`, `GITHUB_API_URL`,
-   `GITHUB_TOKEN` (the job's, which may write Actions for this) and the runner's
-   `GITHUB_RUN_ID`, checked first; no argument. It reads this Apply run
-   (`GET /repos/<repo>/actions/runs/<id>`, `run_started_at`, this attempt's start), lists the
-   finished Plan runs of `main` (`GET …/workflows/plan.yaml/runs?branch=main&status=completed&per_page=100`) and
-   re-runs each created at or after that start (`POST /repos/<repo>/actions/runs/<id>/rerun`,
-   201: same commit, event and inputs). Those are the Plans that arrived after the Apply started:
-   cancelled by the job `cancel-plans`, or run before this job took the group (seal out of date
-   once the Apply ends). This job holds the group, so their re-runs wait
-   behind it and run after the Apply, whether it succeeds or fails. Plans from before the Apply
-   started don't run again. A refusal, or GitHub out of reach, stops it with GitHub's message.
-   Then the provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu init` fails) and
+2. The provider build (as Plan's, see "Stage 2"; without it stage 2's `tofu init` fails) and
    the sign-in image build (as Plan's, see "Sign-in service").
 3. **`plan-id check-run`**, the download of artifact `plan` into `$RUNNER_TEMP/plan`, and
    **`plan-id open`** on it (see "Seal and plan ID").
@@ -752,16 +726,13 @@ The job `apply` `needs: cancel-plans` and then runs:
    Plan (`bootstrap.env`); `GITHUB_API_URL` and
    `GITHUB_REPOSITORY_OWNER` are the runner's own. The job token is not given to it.
 
-On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` (at job level, so that the
-job `cancel-plans` isn't held back by the Plans it cancels) share `concurrency: tackler-state`
+On `main`, `plan.yaml` (at the workflow's level) and `apply.yaml`'s job `apply` share `concurrency: tackler-state`
 (no cancelling, `queue: max`), so a Plan and an Apply never run at once: an Apply waits for
-another Apply, and a Plan started while an Apply runs waits for it, so it reads the state as the
+another Apply or for a Plan of `main` started by hand, and a Plan started while an Apply runs waits for it, so it reads the state as the
 Apply left it. `queue: max` keeps every waiting run in the order it started waiting (up to 100),
 so a Plan arriving while an Apply waits no longer replaces, and so cancels, that Apply
 (actionlint 1.7.12 doesn't know the key yet: `.github/actionlint.yaml` ignores that one message).
-A Plan started between the Apply's start and the job `apply` taking the group is cancelled, or,
-if it slipped past the cancel, still waited for; either way `requeue-plans` runs it again after
-the Apply. A Plan of another branch has a group of its own (`plan-<run>`), so it waits for nothing
+A Plan of another branch has a group of its own (`plan-<run>`), so it waits for nothing
 and holds nothing up; it only reads, and an Apply meanwhile makes Apply refuse its plan ID. A new
 push doesn't cancel it: GitHub refuses `queue: max` with `cancel-in-progress: true`, and `queue`
 takes no expression.
@@ -1280,13 +1251,16 @@ Apply is in "Stage 2".
 - **`github_repository_ruleset`** (change `repository-rulesets`): one branch ruleset of
   `repository`, by `id` `<repository>/<ruleset ID>`, also its import id: `name`, `enforcement`
   (`active` by default), `include` and `exclude`, `rules` (`deletion` and `update`; the
-  organization's ruleset covers the rest) and `required_checks`, each check's name with its App's
-  ID. Read `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
+  organization's ruleset covers the rest), `required_checks`, each check's name with its App's
+  ID, and `merge_queue`, whose seven settings are all required, as GitHub's API has it. Read
+  `GET`s it by its ID; a rule Tackler can't write is read into `rules` by its type, so a
   plan shows its removal; gone only if the repository answers. Update is one `PUT` of the ruleset
   without its bypass list and target, which GitHub then keeps; GitHub shows the bypass list only
   to a token that may change the ruleset, so Plan can't compare it. `require_up_to_date`
   (change `require-ci-on-main`) makes the checks count only on a branch that holds the latest
-  `main`; left out, it is written off, and one turned on by hand shows in a plan. Create is a `POST` with no bypass list, delete a `DELETE`
+  `main`; left out, it is written off, and one turned on by hand shows in a plan. So does a
+  merge queue (change `ruleset-merge-queue`), which only a repository's own ruleset can hold.
+  Create is a `POST` with no bypass list, delete a `DELETE`
   (nothing to do when it is gone).
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
@@ -1561,10 +1535,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   `inproc.Invocation.Prepare`; they read plan IDs from the run page and never compute a hash.
 - `stage apply`'s behaviour tests make the stage directory as `plan-id open` leaves it, and the
   approved and new plans as `tofu show -json` documents (`internal/testsupport/tofuplan`);
-  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`); `cancel-plans`'
-  (`tests/behaviour/cancel-plans/`) its workflow runs (`SetRun`), listed by workflow file and
-  status and cancelled (202, then completed and cancelled; 409 for a completed run), with
-  `FailPath` for GitHub's refusals; `sweep-branches`' (`tests/behaviour/sweep-branches/`) its
+  `require-operator`'s use the fake GitHub API's roles (`githubapi.SetRole`); `sweep-branches`' (`tests/behaviour/sweep-branches/`) its
   branches and pull requests (`SetBranch`, `SetPull`; listed a page at a time, a branch deleted
   with 204, or 422 for one it doesn't have). Stage 2's use its
   GitHub Apps (`githubapi.SetApp`: a login is accepted only with the App's client ID and the
