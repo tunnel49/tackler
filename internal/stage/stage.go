@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/planid"
@@ -154,11 +155,11 @@ func Main(r run.Runner, registry, dir string, args, env []string, stdout, stderr
 
 // stages are the stages the Plan run plans, in order. Stage 1, 1-resman, folded into stage 0
 // (tackler#175).
-var stages = []string{"0-org-setup", "2-project-factory", "2-github"}
+var stages = []string{"0-org-setup", "2-project-factory", "2-github", "3-weave"}
 
 // keyStages are the stages whose state key names stage 0 is given (its input state_keys): the
 // stages, and stage 1, whose key stage 0 makes until tackler#176 takes it away.
-var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github"}
+var keyStages = []string{"0-org-setup", "1-resman", "2-project-factory", "2-github", "3-weave"}
 
 // manualStepsFile is where the run hands on stage 2's modules left out, for the steps issue.
 const manualStepsFile = "manual-steps.json"
@@ -195,6 +196,10 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 	}
+	handKeys, err := readHandKeys(j.root, cfg.seed)
+	if err != nil {
+		return discard(err.Error())
+	}
 	tree, err := planid.Tree(j.r, j.root, env)
 	if err != nil {
 		return discard(err.Error())
@@ -212,8 +217,9 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard(msg)
 		}
 		page.WriteString(p.section())
-		left = p.left
-		githubPlanned = githubPlanned || stage == githubStage
+		if stage == githubStage {
+			left, githubPlanned = p.left, true
+		}
 		if p.changes && cfg.untaintStage != "" && stage != cfg.untaintStage {
 			// An earlier stage is never sealed in place of the untaint (Decision 4).
 			return discard("can't untaint in stage " + cfg.untaintStage + " before stage " + stage +
@@ -242,7 +248,7 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
 		}
-		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), planid.Record{RunID: cfg.runID, TreeSHA: tree,
+		id, err = planid.Seal(j.path(sealedDir), j.path(filepath.Join("tofu", apply.stage)), cfg.branch(), planid.Record{RunID: cfg.runID, TreeSHA: tree,
 			Stage: apply.stage, StateGeneration: apply.generation, Modules: modules, Untaint: cfg.untaint, Imports: imports, Move: apply.move}, extra...)
 		if err != nil {
 			return discard("can't seal stage " + apply.stage + ": " + err.Error())
@@ -262,7 +268,11 @@ func (j job) planRun(env []string, stdout, stderr io.Writer) int {
 			return discard("can't write " + manualStepsFile + ": " + err.Error())
 		}
 	}
-	page.WriteString(toApply(apply, left, id.String(), tree, cfg))
+	due := dueKeys(handKeys, time.Now(), func(args ...string) (run.Result, error) {
+		return j.run(run.Command{Name: "gcloud", Args: args, Env: GcloudEnvironment(env)})
+	}, stderr)
+	page.WriteString(handKeysSection(due))
+	page.WriteString(toApply(apply, left, due, id.String(), tree, cfg))
 	if err := runpage.Append(j.path(cfg.summary), stderr, page.String()); err != nil {
 		return discard("can't write GITHUB_STEP_SUMMARY: " + err.Error())
 	}
@@ -450,7 +460,7 @@ func (j job) planStage(stage string, cfg config, env []string, stdout, stderr io
 	tofu := func(args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: dir, Env: tofuEnv, Stdout: stdout, Stderr: stderr})
 	}
-	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false",
+	if res, err := tofu("init", "-input=false", "-no-color", "-lock=false", "-lockfile=readonly",
 		"-backend-config=bucket="+at.bucket, "-backend-config=prefix="+at.prefix); res.Failed(err) != nil {
 		return planned{}, "tofu init failed for stage " + stage + ": " + res.Failed(err).Error()
 	}
@@ -664,6 +674,11 @@ type config struct {
 	// untaintStage is the Plan run's stage to untaint in ("" for none; spec stage-untaint).
 	untaintStage string
 	untaint      []string // the Plan run's addresses to untaint, in the order given
+}
+
+// branch is the name of the ref the Plan run is of, as GitHub's record of the run gives it.
+func (c config) branch() string {
+	return strings.TrimPrefix(strings.TrimPrefix(c.ref, "refs/heads/"), "refs/tags/")
 }
 
 // settings reads the settings and lists every one that is missing or malformed. The run's

@@ -112,7 +112,7 @@ func TestTofuEnvironmentGivesEachCredentialToItsOwnInputOnly(t *testing.T) {
 		"GOOGLE_OAUTH_ACCESS_TOKEN=ya29.other", "CLOUDSDK_CONFIG=/c", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=r", "TF_CLI_ARGS=-x", "STATE_KEY_2_GITHUB=k",
 	}, "tok", stage.Keys{State: "key"}, creds)
 	want := map[string]string{"TF_VAR_token_labels": "ghs_labels_w", "TF_VAR_token_repos": "ghs_repos_w",
-		"TF_VAR_token_planning": "none"}
+		"TF_VAR_token_planning": "none", "TF_VAR_token_temporal": "none"}
 	seen := map[string]int{}
 	for _, kv := range got {
 		name, value, _ := strings.Cut(kv, "=")

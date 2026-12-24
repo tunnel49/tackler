@@ -161,7 +161,6 @@ jobs:
 
       - name: Apply the stage, if the live objects still match the plan
         env:
-          ALERT_EMAIL: ${{ vars.GCP_ALERT_EMAIL }}
           STAGE: ${{ steps.open.outputs.stage }}
           PLANNED_GENERATION: ${{ steps.open.outputs.state-generation }}
           # The sealed objects to untaint, from the opened plan only (openspec/specs/stage-untaint).

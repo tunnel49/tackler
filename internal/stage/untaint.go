@@ -213,7 +213,7 @@ func (j job) planCopy(stage string, pulled []byte, addresses []string, descs []i
 	tofu := func(in io.Reader, args ...string) (run.Result, error) {
 		return j.run(run.Command{Name: "tofu", Args: args, Dir: scratch, Env: tofuEnv, Stdin: in, Stdout: stdout, Stderr: stderr})
 	}
-	if res, err := tofu(nil, "init", "-input=false", "-no-color", "-lock=false", "-reconfigure"); res.Failed(err) != nil {
+	if res, err := tofu(nil, "init", "-input=false", "-no-color", "-lock=false", "-lockfile=readonly", "-reconfigure"); res.Failed(err) != nil {
 		return run.Result{}, "can't make a copy of the state of stage " + stage + ": tofu init failed: " + res.Failed(err).Error()
 	}
 	pushed, err := j.run(run.Command{Name: "tofu", Args: []string{"state", "push", "-lock=false", "-"}, Dir: scratch, Env: tofuEnv, Stdin: bytes.NewReader(copied)})

@@ -34,11 +34,12 @@ type Run struct {
 	} `json:"repository"`
 }
 
-// CheckRun checks that run n, as GitHub returned it, is an acceptable Plan run of repo
-// that planned the files of the git tree, on whatever branch, and refuses at the first check that
+// CheckRun checks that r, as GitHub returned it, is the acceptable Plan run of repo that id names
+// and that it planned the files of the git tree, on whatever branch, and refuses at the first check that
 // fails. A pull_request run is refused: its workflow comes from a merge commit with the pull
 // request's base, which GitHub's record of the run doesn't name.
-func CheckRun(r Run, n, repo, tree string) error {
+func CheckRun(r Run, id ID, repo, tree string) error {
+	n := id.Run
 	switch {
 	case r.Repository.FullName != repo:
 		return fmt.Errorf("run %s is of %s, not %s", n, r.Repository.FullName, repo)
@@ -46,6 +47,8 @@ func CheckRun(r Run, n, repo, tree string) error {
 		return fmt.Errorf("run %s is not a Plan run (%s)", n, r.Path)
 	case r.Event != "push" && r.Event != "workflow_dispatch":
 		return fmt.Errorf("run %s was not started by a push or by hand (%s)", n, r.Event)
+	case r.HeadBranch != id.Branch:
+		return fmt.Errorf("plan run %s is of branch %s, not %s: give the plan ID as the Plan run's page shows it", n, r.HeadBranch, id.Branch)
 	case r.Status != "completed":
 		return fmt.Errorf("run %s has not finished (%s)", n, r.Status)
 	case r.Conclusion != "success":
@@ -53,7 +56,7 @@ func CheckRun(r Run, n, repo, tree string) error {
 	case r.HeadCommit.TreeID == "":
 		return fmt.Errorf("can't read plan run %s (the answer names no tree for its commit)", n)
 	case r.HeadCommit.TreeID != tree && r.HeadBranch != "main":
-		return fmt.Errorf("main has other files than plan run %s planned on branch %s (planned %s, main now has %s): merge the branch first, or apply the plan ID of main's own Setup · Plan run",
+		return fmt.Errorf("main has other files than plan run %s planned on branch %s (planned %s, main now has %s): merge the branch first, or start Setup · Plan on main and apply its plan ID",
 			n, r.HeadBranch, Short(r.HeadCommit.TreeID), Short(tree))
 	case r.HeadCommit.TreeID != tree:
 		return fmt.Errorf("main has other files than plan run %s planned (planned %s, main now has %s): run Setup · Plan again and apply its new plan ID",

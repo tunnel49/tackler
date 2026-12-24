@@ -245,6 +245,7 @@ func stage2Rules(s stage2) []fakecli.Rule {
 	rules := []fakecli.Rule{
 		fakecli.Prefix(fakecli.Answer{Stdout: rwToken + "\n"}, "gcloud", impersonate(wlRWAccount)...),
 		fakecli.Prefix(fakecli.Answer{Stdout: wlGen + "\n"}, "gcloud", "storage", "objects", "describe"),
+		fakecli.Prefix(fakecli.Answer{Stdout: initStdout}, "tofu", "init").In(wlDir),
 		fakecli.Exact(fakecli.Answer{Stdout: approved.JSON()}, "tofu", "show", "-json", "plan.tfplan").In(wlDir),
 		fakecli.Exact(fakecli.Answer{Stdout: fresh.JSON()}, "tofu", "show", "-json", "fresh.tfplan").In(wlDir),
 		fakecli.Prefix(fakecli.Answer{Stdout: newPlanText, Exit: 2, Files: map[string]string{"fresh.tfplan": "new plan of 2-github"}}, "tofu", "plan").In(wlDir),

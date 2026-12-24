@@ -36,9 +36,9 @@ run "the_repositories_rulesets_are_configured" {
 
   assert {
     condition = toset(keys(module.repos.rulesets)) == toset([
-      "loom-e2e/loom-main", "loom/loom-main", "loom/backup", "temple/loom-main", "temple/backup",
+      "tackler/main", "loom-e2e/loom-main", "loom/loom-main", "loom/backup", "temple/loom-main", "temple/backup",
     ])
-    error_message = "stage 2 does not plan exactly the rulesets of loom-e2e, loom and temple"
+    error_message = "stage 2 does not plan exactly the rulesets of tackler, loom-e2e, loom and temple"
   }
   assert {
     condition = alltrue([
@@ -49,12 +49,17 @@ run "the_repositories_rulesets_are_configured" {
     error_message = "a ruleset is not planned for its repository's own branches"
   }
   assert {
-    condition = { for key, r in module.repos.rulesets : key => r.required_checks if r.name == "loom-main" } == {
+    condition = { for key, r in module.repos.rulesets : key => r.required_checks if r.name != "backup" } == {
+      "tackler/main"       = tomap({ "ci" = 15368, "plan" = 15368, "pr-title / pr-title" = 15368 })
       "loom-e2e/loom-main" = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
-      "loom/loom-main"     = tomap({ "ci" = 15368, "pr-title" = 15368, "audit" = 6158538 })
-      "temple/loom-main"   = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368, "audit" = 6158538 })
+      "loom/loom-main"     = tomap({ "ci" = 15368, "pr-title" = 15368 })
+      "temple/loom-main"   = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
     }
-    error_message = "a loom-main does not require exactly its checks, each from its App"
+    error_message = "a default branch's ruleset does not require exactly its checks, each from its App"
+  }
+  assert {
+    condition     = toset([for key, r in module.repos.rulesets : key if r.require_up_to_date == true]) == toset(["tackler/main"])
+    error_message = "a ruleset other than tackler's requires an up-to-date branch, or tackler's does not"
   }
   assert {
     condition = alltrue([
@@ -63,6 +68,6 @@ run "the_repositories_rulesets_are_configured" {
       ? r.rules == toset(["deletion", "update"]) && length(r.required_checks) == 0
       : length(r.rules) == 0
     ])
-    error_message = "a backup does not hold exactly deletion and update, or a loom-main holds another rule"
+    error_message = "a backup does not hold exactly deletion and update, or a default branch's ruleset holds another rule"
   }
 }

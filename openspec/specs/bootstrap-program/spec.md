@@ -97,11 +97,11 @@ state, make no changing `gcloud` call and leave no local state.
 
 #### Scenario: The preview names the states a run would start
 - **WHEN** the new-organization run starts with `PLAN=1` against a new organization
-- **THEN** it prints that a run would start the states `2-project-factory/` in the bucket labelled `tackler-role=iac-stage-state` and `gs://<bucket>/2-github/`, each with the key labelled `tackler-role=state-<stage>` of its stage
-- **AND** it makes no OpenTofu call with the backend of `2-project-factory` or `2-github`, and names no state of `1-resman`
+- **THEN** it prints that a run would start the states `2-project-factory/` in the bucket labelled `tackler-role=iac-stage-state` and `2-github/` and `3-weave/` in the same bucket, each with the key labelled `tackler-role=state-<stage>` of its stage
+- **AND** it makes no OpenTofu call with the backend of `2-project-factory`, `2-github` or `3-weave`, and names no state of `1-resman`
 
 #### Scenario: The preview of a picked-up run names only the missing states
-- **WHEN** the new-organization run starts with `PLAN=1` where stage 0's state is in the bucket, `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exists and `gs://<bucket>/2-github/default.tfstate` does not
+- **WHEN** the new-organization run starts with `PLAN=1` where stage 0's state is in the bucket, `2-project-factory/default.tfstate` and `3-weave/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exist and `2-github/default.tfstate` in it does not
 - **THEN** it prints that a run would start the state of `2-github` only, and starts none
 
 ### Requirement: The local state is encrypted and kept private
@@ -164,30 +164,30 @@ continue from where it stopped. It SHALL never overwrite a state already in the 
 
 ### Requirement: The new-organization run prints the settings to commit
 At the end of a run that finished, and of a preview, the new-organization run SHALL print the whole
-content of `bootstrap.env` on the branch `environment`, one `<NAME>=<value>` per line: `WIF_PROVIDER`, `SEED_PROJECT`, `SEED_PROJECT_NUMBER`, `STATE_BUCKET`, `KEYRING`, `ORG_ID` and `BILLING_ACCOUNT`, in that order. It SHALL print no
+content of `bootstrap.env` on the branch `environment`, one `<NAME>=<value>` per line: `WIF_PROVIDER`, `SEED_PROJECT`, `SEED_PROJECT_NUMBER`, `STATE_BUCKET`, `KEYRING`, `ORG_ID`, `BILLING_ACCOUNT` and `ALERT_EMAIL`, in that order. It SHALL print no
 secret.
 
 #### Scenario: The settings match what was created
 - **WHEN** the new-organization run finishes on a new organization whose seed project `t49-abc123` has the number `123456789012`
-- **THEN** it prints, one line after the other, `WIF_PROVIDER=projects/123456789012/locations/global/workloadIdentityPools/github/providers/tackler`, `SEED_PROJECT=t49-abc123`, `SEED_PROJECT_NUMBER=123456789012`, `STATE_BUCKET=` and the bucket's name, `KEYRING=projects/t49-abc123/locations/europe-north1/keyRings/<ring>`, `ORG_ID=` and `ORG`, and `BILLING_ACCOUNT=` and `BILLING`
+- **THEN** it prints, one line after the other, `WIF_PROVIDER=projects/123456789012/locations/global/workloadIdentityPools/github/providers/tackler`, `SEED_PROJECT=t49-abc123`, `SEED_PROJECT_NUMBER=123456789012`, `STATE_BUCKET=` and the bucket's name, `KEYRING=projects/t49-abc123/locations/europe-north1/keyRings/<ring>`, `ORG_ID=` and `ORG`, `BILLING_ACCOUNT=` and `BILLING`, and `ALERT_EMAIL=` and `ALERT_EMAIL`
 - **AND** its output holds neither the passphrase nor an access token
 
 ### Requirement: The new-organization run starts the other stages' states
 Before it says the organization is set up, the new-organization run SHALL make sure stages
-`2-project-factory` and `2-github` each have a state at the place the stage names
+`2-project-factory`, `2-github` and `3-weave` each have a state at the place the stage names
 (`tofu/<stage>/state-place.json`), encrypted with the key labelled `tackler-role=state-<stage>` and readable with that key alone, as
 Plan reads it. It SHALL create a missing one as an empty state, without that stage's code. A stage that
 names no place SHALL stop the run before it changes anything.
 
-#### Scenario: A new organization's run starts both states
-- **WHEN** the new-organization run runs without `PLAN=1` against a new organization, from a clone whose `tofu/2-project-factory/` and `tofu/2-github/` hold only their state places
-- **THEN** afterwards `2-project-factory/default.tfstate` and `2-github/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exist and hold no resource
+#### Scenario: A new organization's run starts every state
+- **WHEN** the new-organization run runs without `PLAN=1` against a new organization, from a clone whose `tofu/2-project-factory/`, `tofu/2-github/` and `tofu/3-weave/` hold only their state places
+- **THEN** afterwards `2-project-factory/default.tfstate`, `2-github/default.tfstate` and `3-weave/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exist and hold no resource
 - **AND** it starts no state of `1-resman`, which folded into stage 0
 - **AND** each was written by OpenTofu with the encryption Plan gives that stage: the key labelled `tackler-role=state-<stage>` of its own stage, enforced, with no other method and no fallback
 - **AND** each was then read back with that encryption alone, before the run said the organization is set up
 
 #### Scenario: Each state uses its own stage's key only
-- **WHEN** the new-organization run starts the states of `2-project-factory` and `2-github`
+- **WHEN** the new-organization run starts the states of `2-project-factory`, `2-github` and `3-weave`
 - **THEN** no OpenTofu call that writes or reads one of them is given the key of stage `0-org-setup` or of another stage, or the local state's passphrase
 
 #### Scenario: A stage that names no place stops the run before it changes anything
@@ -200,7 +200,7 @@ place. It SHALL neither write, replace nor delete a state that exists, on a firs
 picked-up run or a run after it finished.
 
 #### Scenario: A state already there is left as it is
-- **WHEN** the new-organization run is picked up where `2-project-factory/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exists and `2-github/default.tfstate` in it does not
+- **WHEN** the new-organization run is picked up where `2-project-factory/default.tfstate` and `3-weave/default.tfstate` in the bucket labelled `tackler-role=iac-stage-state` exist and `2-github/default.tfstate` in it does not
 - **THEN** it starts the state of `2-github` only
 - **AND** it makes no OpenTofu call with the backend of `2-project-factory` and no call that writes, replaces or deletes that object
 
@@ -242,13 +242,13 @@ clone's state maintenance names (`tofu/0-org-setup/maintenance.tf` and `imports/
 - **WHEN** applying stage 0 fails during the new-organization run
 - **THEN** it exits non-zero naming the step, moves no state, and keeps the local state and passphrase
 
-### Requirement: The alert address is never printed
+### Requirement: The alert address is printed only among the settings
 The new-organization run SHALL pass the alert address to stage 0 only as an input in OpenTofu's
-environment, never as an argument, and SHALL never print it.
+environment, never as an argument, and SHALL print it only as the setting `ALERT_EMAIL` to commit.
 
-#### Scenario: The alert address stays out of the output and the arguments
-- **WHEN** the new-organization run runs without `PLAN=1` against a new organization
-- **THEN** no output of the run holds the alert address, and no call's argument holds it
+#### Scenario: The alert address is only in the settings
+- **WHEN** the new-organization run runs against a new organization, once without and once with `PLAN=1`
+- **THEN** its output holds the alert address once, in the line `ALERT_EMAIL=` of the settings to commit, and no call's argument holds it
 
 ### Requirement: The bootstrap program changes objects only through stage code
 The new-organization run SHALL make no changing `gcloud` call of its own: only OpenTofu changes

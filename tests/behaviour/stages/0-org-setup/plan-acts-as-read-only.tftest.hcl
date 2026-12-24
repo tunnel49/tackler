@@ -13,6 +13,7 @@ variables {
     "0-org-setup" = "t49-st0aaa"
     "1-resman"    = "t49-st1aaa"
     "2-github"    = "t49-st2aaa"
+    "3-weave"     = "t49-st3aaa"
   }
   app_keys = {
     readonly = "t49-apprdo"
@@ -68,10 +69,24 @@ override_resource {
   }
 }
 override_resource {
+  target = google_service_account.iac["iac-weave-ro"]
+  values = {
+    email = "iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
   target = google_service_account.iac["iac-github-rw"]
   values = {
     email = "iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
     name  = "projects/t49-seedaa/serviceAccounts/iac-github-rw@t49-seedaa.iam.gserviceaccount.com"
+  }
+}
+override_resource {
+  target = google_service_account.iac["iac-weave-rw"]
+  values = {
+    email = "iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
+    name  = "projects/t49-seedaa/serviceAccounts/iac-weave-rw@t49-seedaa.iam.gserviceaccount.com"
   }
 }
 override_resource {
@@ -89,6 +104,10 @@ override_resource {
 override_resource {
   target = google_kms_crypto_key.state["workloads"]
   values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st2aaa" }
+}
+override_resource {
+  target = google_kms_crypto_key.state["weave"]
+  values = { id = "projects/t49-seedaa/locations/europe-north1/keyRings/t49-ringaa/cryptoKeys/t49-st3aaa" }
 }
 override_resource {
   target = google_kms_crypto_key.app["readonly"]
@@ -144,5 +163,9 @@ run "plan_environment_acts_as_read_only_identities" {
   assert {
     condition     = try(google_service_account_iam_member.impersonate["iac-github-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["iac-github-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["iac-github-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/iac-github-ro@t49-seedaa.iam.gserviceaccount.com", false)
     error_message = "the plan environment may not act as iac-github-ro (google_service_account_iam_member.impersonate[\"iac-github-ro\"])"
+  }
+  assert {
+    condition     = try(google_service_account_iam_member.impersonate["iac-weave-ro"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan" && google_service_account_iam_member.impersonate["iac-weave-ro"].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.impersonate["iac-weave-ro"].service_account_id == "projects/t49-seedaa/serviceAccounts/iac-weave-ro@t49-seedaa.iam.gserviceaccount.com", false)
+    error_message = "the plan environment may not act as iac-weave-ro (google_service_account_iam_member.impersonate[\"iac-weave-ro\"])"
   }
 }

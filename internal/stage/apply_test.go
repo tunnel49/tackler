@@ -101,6 +101,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 	f := applyFake(t,
 		fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: rwTok + "\n"}, "gcloud", "auth", "print-access-token", "--impersonate-service-account="+rw),
+		fakecli.Prefix(fakecli.Answer{}, "tofu", "init").In("tofu/0-org-setup"),
 		fakecli.Exact(fakecli.Answer{Stdout: plannedGen + "\n"}, "gcloud", "storage", "objects", "describe",
 			"gs://example-state/0-org-setup/default.tfstate", "--format=value(generation)", "--impersonate-service-account="+rw))
 	res := applyFactory(t, f, func(o *options) {
@@ -114,7 +115,7 @@ func TestStage0sApplyGetsItsKeyInputsInEveryTofuCall(t *testing.T) {
 		if c.Program != "tofu" {
 			continue
 		}
-		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-org-setup"="key-0","1-resman"="key-1","2-github"="key-2","2-project-factory"="key-pf"}` {
+		if v := c.Lookup("TF_VAR_state_keys"); len(v) != 1 || v[0] != `{"0-org-setup"="key-0","1-resman"="key-1","2-github"="key-2","2-project-factory"="key-pf","3-weave"="key-3"}` {
 			t.Errorf("%s gets state_keys %q", c.Line(), v)
 		}
 		if v := c.Lookup("TF_VAR_app_keys"); len(v) != 1 || v[0] != `{"labels"="app-labels","planning"="app-planning","readonly"="app-readonly","repos"="app-repos"}` {

@@ -669,7 +669,7 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 - **A repository's own ruleset holds only what the organization's doesn't** (tackler#248): its
   required checks, and `deletion` and `update` for `backup/*`. The other rules `loom-main` had
   (pull request, linear history, deletion, force pushes) go when Tackler takes it over; the
-  organization's `default-branch` ruleset, still set by hand, is then the only one holding them.
+  organization's `protected-branches` ruleset, still set by hand, is then the only one holding them.
 - **The bypass list stays as loom's repo-setup set it** (operators, for pull requests only), and
   Tackler doesn't show it: Plan's read-only access can't see it. A ruleset Tackler creates has none.
 - **A ruleset taken out of the configuration is deleted** on GitHub, as a label is.
@@ -685,7 +685,7 @@ Dropped by change `drop-gandi-dns` before it managed anything; DNS comes back in
 
 - **A sealed plan is kept seven days** (tackler#309), to outlast a review; one day before. It is
   encrypted with the stage's state key. Alternative: any number of days up to GitHub's limit.
-- **Plan runs on every push to every branch**, with or without a pull request. Alternative: only
+- **Plan runs on every push to every branch** (but `main`, since tackler#350), with or without a pull request. Alternative: only
   branches with an open pull request, which a `push` run can't tell without asking GitHub first.
 
 ## Change repository-topics

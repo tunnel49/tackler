@@ -26,16 +26,11 @@ const goodRecord = `{
 }
 `
 
-const providerBin = "2-project-factory/.terraform/providers/registry.opentofu.org/hashicorp/google/6.0.0/linux_amd64/terraform-provider-google_v6.0.0"
-
 // fetched are the files of a good sealed plan of stage 2-project-factory.
 func fetched() map[string]string {
 	return map[string]string{
-		"plan-meta.json":                                 goodRecord,
-		"2-project-factory/plan.tfplan":                  "plan",
-		"2-project-factory/.terraform.lock.hcl":          "lock",
-		providerBin:                                      "binary",
-		"2-project-factory/.terraform/terraform.tfstate": "backend",
+		"plan-meta.json":                goodRecord,
+		"2-project-factory/plan.tfplan": "plan",
 	}
 }
 
@@ -51,13 +46,13 @@ func openDir(t *testing.T, files map[string]string, change func(dir string)) str
 		change(dir)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "fetched")); err != nil {
-		return "555:0123456789abcdef"
+		return "main:555:0123456789abcdef"
 	}
 	hash, err := planid.HashDir(filepath.Join(dir, "fetched"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "555:" + hash
+	return "main:555:" + hash
 }
 
 // untouched checks that tofu/ holds only main.tf.
@@ -99,8 +94,8 @@ func TestOpenReportsTheRecord(t *testing.T) {
 // Scenario: The sealed files are laid over the checkout
 func TestOpenLaysTheFilesOverTheCheckout(t *testing.T) {
 	id := openDir(t, fetched(), func(dir string) {
-		write(t, dir, map[string]string{"tofu/2-project-factory/.terraform.lock.hcl": "checked-in lock"})
-		if err := os.Chmod(filepath.Join(dir, "tofu/2-project-factory/.terraform.lock.hcl"), 0o600); err != nil {
+		write(t, dir, map[string]string{"tofu/2-project-factory/plan.tfplan": "an older plan"})
+		if err := os.Chmod(filepath.Join(dir, "tofu/2-project-factory/plan.tfplan"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.MkdirAll(filepath.Join(dir, "fetched/2-project-factory/.terraform/modules"), 0o755); err != nil {
@@ -125,19 +120,12 @@ func TestOpenLaysTheFilesOverTheCheckout(t *testing.T) {
 			t.Errorf("tofu/%s = %q, want %q", k, got[k], v)
 		}
 	}
-	if _, err := os.Stat("tofu/2-project-factory/.terraform/modules"); err == nil {
+	if _, err := os.Stat("tofu/2-project-factory/.terraform"); err == nil {
 		t.Errorf("an empty directory was placed")
 	}
-	for name, mode := range map[string]os.FileMode{
-		"2-project-factory/plan.tfplan":                  0o644,
-		"2-project-factory/.terraform.lock.hcl":          0o644,
-		"2-project-factory/.terraform/terraform.tfstate": 0o644,
-		providerBin: 0o755,
-	} {
-		st, err := os.Stat(filepath.Join("tofu", name))
-		if err != nil || st.Mode().Perm() != mode {
-			t.Errorf("tofu/%s: mode %v, want %v (%v)", name, st.Mode().Perm(), mode, err)
-		}
+	st, err := os.Stat("tofu/2-project-factory/plan.tfplan")
+	if err != nil || st.Mode().Perm() != 0o644 {
+		t.Errorf("tofu/2-project-factory/plan.tfplan: %v, want mode 0644 (%v)", st, err)
 	}
 }
 
@@ -153,7 +141,7 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		"1 before 2: not a plan ID, no directory": {
 			change: func(dir string) { os.RemoveAll(filepath.Join(dir, "fetched")) },
 			id:     func(string) string { return "yes" },
-			want:   `"yes" is not a plan ID: a plan ID is <run number>:<16 hex digits>, as the Plan run's page shows it`,
+			want:   `"yes" is not a plan ID: a plan ID is <branch>:<run number>:<16 hex digits>, as the Plan run's page shows it`,
 		},
 		"2: no directory": {
 			change: func(dir string) { os.RemoveAll(filepath.Join(dir, "fetched")) },
@@ -175,7 +163,7 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		},
 		"3 before 4: a file outside the seal": {
 			files: with(fetched(), "2-project-factory/main.tf", "x"),
-			id:    func(string) string { return "555:0000000000000000" },
+			id:    func(string) string { return "main:555:0000000000000000" },
 			want:  "2-project-factory/main.tf is not part of the sealed plan",
 		},
 		"3: a file of another stage": {
@@ -185,6 +173,14 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		"3: an empty directory outside the stage": {
 			change: func(dir string) { os.MkdirAll(filepath.Join(dir, "fetched/0-org-setup/x"), 0o755) },
 			want:   "0-org-setup/x is not part of the sealed plan",
+		},
+		"3: a provider": {
+			files: with(fetched(), "2-project-factory/.terraform/providers/p/binary", "x"),
+			want:  "2-project-factory/.terraform/providers/p/binary is not part of the sealed plan",
+		},
+		"3: a dependency lock": {
+			files: with(fetched(), "2-project-factory/.terraform.lock.hcl", "x"),
+			want:  "2-project-factory/.terraform.lock.hcl is not part of the sealed plan",
 		},
 		"3: a file at the top": {
 			files: with(fetched(), "README.md", "x"),
@@ -201,9 +197,9 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		},
 		"3: a link to a directory": {
 			change: func(dir string) {
-				os.Symlink(filepath.Join(dir, "tofu"), filepath.Join(dir, "fetched/2-project-factory/.terraform/linked"))
+				os.Symlink(filepath.Join(dir, "tofu"), filepath.Join(dir, "fetched/2-project-factory/linked"))
 			},
-			want: "2-project-factory/.terraform/linked is not part of the sealed plan",
+			want: "2-project-factory/linked is not part of the sealed plan",
 		},
 		"3: no record": {
 			change: func(dir string) { os.Remove(filepath.Join(dir, "fetched/plan-meta.json")) },
@@ -211,15 +207,15 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 		},
 		"4 before 5: another hash, a malformed record": {
 			files: with(fetched(), "plan-meta.json", `{"stage":"2-project-factory","extra":1}`),
-			id:    func(string) string { return "555:0000000000000000" },
-			want:  "the files of plan run 555 don't match plan ID 555:0000000000000000: apply only a plan ID that a Plan run showed",
+			id:    func(string) string { return "main:555:0000000000000000" },
+			want:  "the files of plan run 555 don't match plan ID main:555:0000000000000000: apply only a plan ID that a Plan run showed",
 		},
 		"5 before 6: a malformed record of another run": {
 			files: with(fetched(), "plan-meta.json", strings.Replace(strings.Replace(goodRecord, `"555"`, `"556"`, 1), "labels", "Labels", 1)),
 			want:  "the record of the sealed plan is malformed",
 		},
 		"6: another run": {
-			id:   func(id string) string { return "556" + strings.TrimPrefix(id, "555") },
+			id:   func(id string) string { return strings.Replace(id, ":555:", ":556:", 1) },
 			want: "the sealed plan is of run 555, not 556",
 		},
 		"6: other files": {
@@ -235,9 +231,6 @@ func TestOpenRefusesAtTheFirstFailingStep(t *testing.T) {
 			files: with(fetched(), "plan-meta.json", strings.Replace(goodRecord, "2-project-factory", "2-github", 1),
 				"2-github/plan.tfplan", "plan"),
 			change: func(dir string) {
-				for _, f := range []string{"2-project-factory/plan.tfplan", "2-project-factory/.terraform.lock.hcl", providerBin, "2-project-factory/.terraform/terraform.tfstate"} {
-					os.Remove(filepath.Join(dir, "fetched", f))
-				}
 				os.RemoveAll(filepath.Join(dir, "fetched/2-project-factory"))
 			},
 			want: "unknown stage 2-github",
@@ -328,8 +321,8 @@ func TestOpenReadsTheRecordStrictly(t *testing.T) {
 // Scenario: A removed sealed file is refused (empty directories inside the stage are ignored)
 func TestOpenIgnoresEmptyDirectoriesInsideTheStage(t *testing.T) {
 	id := openDir(t, fetched(), nil)
-	// The provider binary goes, its directories stay: the hash no longer matches.
-	if err := os.Remove(filepath.Join("fetched", providerBin)); err != nil {
+	// The saved plan goes, its directory stays: the hash no longer matches.
+	if err := os.Remove("fetched/2-project-factory/plan.tfplan"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := planid.Open("", "fetched", id, tree1)

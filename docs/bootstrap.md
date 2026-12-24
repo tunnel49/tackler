@@ -21,7 +21,7 @@ that already has Tackler's objects, it stops before changing anything.
    deleted one: its ID stays taken for 30 days) or a `tackler-…` service account. Such an
    organization comes in through adoption, not this run.
 3. Picks the names, once per seed project, and keeps them for every later preview and run: the
-   key ring, the three state keys and the four App keys `t49-<6>`, the bucket
+   key ring, the five state keys and the four App keys `t49-<6>`, the bucket
    `t49-tackler-state-<6>` (6 random lowercase letters or digits, all different).
 4. Downloads the OpenTofu release the pipeline pins (`TOFU_VERSION` and `TOFU_SHA256` in
    `.github/actions/install-toolchain/action.yaml`, read from your clone) and checks its SHA-256
@@ -33,7 +33,7 @@ that already has Tackler's objects, it stops before changing anything.
    `0-org-setup/` in the bucket stage 0 labels `tackler-role=iac-org-state`, encrypted with stage 0's state key (the
    key labelled `tackler-role=state-0-org-setup`), reads it back with that key alone, and only
    then deletes the local state and the passphrase.
-7. Starts the states of `2-project-factory` and `2-github`: for each one that isn't there yet,
+7. Starts the states of `2-project-factory`, `2-github` and `3-weave`: for each one that isn't there yet,
    writes an empty state at the place the stage names (its `state-place.json`)
    with OpenTofu, encrypted with that stage's own
    state key (the key labelled `tackler-role=state-<stage>`), and reads it back with that key
@@ -56,9 +56,9 @@ opaque ID: `t49-` and six random lowercase letters or digits, as every Tackler p
 ### How to run it
 
 Open **Cloud Shell** in the seed project. Check `go version` (1.21 or later fetches the pinned
-toolchain from `go.mod`, checked against Go's checksum database). The repository is private, so
-sign in to GitHub for the clone, and read the repository's and its owner's GitHub IDs (stage 0
-trusts only runs of that repository and owner) before signing out.
+toolchain from `go.mod`, checked against Go's checksum database). Sign in to
+GitHub to clone the repository and read its and its owner's GitHub IDs (stage 0 trusts only runs of
+that repository and owner) before signing out.
 The GitHub sign-in is throwaway: its settings and the git credential helper live in temporary
 files, nothing is kept in your home directory, and the token expires without refresh.
 `gh auth setup-git --force` comes first, so the sign-in doesn't ask about the credential helper.
@@ -76,14 +76,13 @@ cd tackler
 export PROJECT=$(gcloud config get-value project)
 export ORG=$(gcloud projects get-ancestors "$PROJECT" --format='value(id)' | tail -n1)
 export BILLING=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName.basename())')
-read -r -p 'Alert address (as GCP_ALERT_EMAIL): ' ALERT_EMAIL; export ALERT_EMAIL
+read -r -p 'Alert address: ' ALERT_EMAIL; export ALERT_EMAIL
 echo "project $PROJECT, organization $ORG, billing $BILLING, repository $REPO_ID, owner $OWNER_ID"
 PLAN=1 go run ./cmd/gcp-bootstrap
 ```
 
 `PROJECT`, `ORG`, `BILLING`, `REPO_ID`, `OWNER_ID` (these two digits only) and `ALERT_EMAIL`
-(the essential contacts' address, the same as the repository variable `GCP_ALERT_EMAIL`; the
-program passes it to stage 0 in OpenTofu's environment and never prints it) are needed;
+(the essential contacts' address, printed only among the settings to commit) are needed;
 `REPO` defaults to `tunnel49/tackler`. A missing or malformed one stops it before any call,
 naming each. `PROJECT` must be `t49-<6>`, which stage 0 checks.
 
@@ -120,16 +119,10 @@ is secret). That branch holds only this organization's settings and shares no hi
 | `KEYRING` | The key ring, `projects/<p>/locations/<l>/keyRings/<r>` | `kms_key_ring` |
 | `ORG_ID` | The organization's ID | `org_id` |
 | `BILLING_ACCOUNT` | The billing account | `billing_account` |
-
-First set the one setting that is not in the repository, in GitHub: `tunnel49/tackler` → Settings →
-Secrets and variables → Actions → Variables:
-
-| Variable | What it is | Reaches the stage as |
-|---|---|---|
-| `GCP_ALERT_EMAIL` | The address Google's security, billing and outage mail goes to (essential contacts). An outside address, not a group: Cloud Identity Free has no mailboxes, and a group member would get the group's roles. Kept out of the repository; no plan text shows it | `ALERT_EMAIL` → `alert_email` |
+| `ALERT_EMAIL` | The address Google's security, billing and outage mail goes to (essential contacts). An outside address, not a group: Cloud Identity Free has no mailboxes, and a group member would get the group's roles. It is public there; no plan text shows it | `alert_email` |
 
 A stage gets the settings it declares, and a declared one left unset stops the run with a message
-naming it (stage 0's Plan stops naming `ALERT_EMAIL` until it is set). The repository's and owner's IDs
+naming it. The repository's and owner's IDs
 are not settings: the runner's own reach stage 0. A change on `environment` starts no Plan: run
 **Setup · Plan** by hand.
 
@@ -228,7 +221,7 @@ version, and plans the rest. Its run page has a section "Stage 2-github: modules
 naming each module, its App, what is missing and where to fix it (the sign-in page's
 `/setup?app=<App>`, this page's steps 1 to 4), and its last section says "Left out until their
 Apps are ready: …". The same steps reach you as a GitHub issue, "Tackler: steps to take by hand"
-(label `tackler:manual` once stage 2 has made it), which each Plan run that reaches stage 2
+(label `tackler:manual` once stage 2 has made it), which each Plan started by hand on `main` that reaches stage 2
 opens or updates, and closes once nothing is left out. Nothing in a module left out
 changes, and Setup · Apply leaves out the same modules, until a new Plan run finds its App ready.
 Plan can't see whether an App is installed: a missing installation still stops Apply, after
@@ -241,8 +234,8 @@ is created from the service's own setup page, `/setup?app=t49-tackler-signin`, w
 (`config/github/apps/signin.json`, given to the service by stage 2).
 
 1. Approve and merge the PR that brings the sign-in service.
-2. Setup · Plan runs on the merge and stops at stage 0; start Actions → **Setup · Apply** with
-   the plan ID from its run page. Stage 0 makes the APIs, the image repository `tackler`, the
+2. The PR's Setup · Plan stopped at stage 0; start Actions → **Setup · Apply** with the plan ID
+   from the PR's comment. Stage 0 makes the APIs, the image repository `tackler`, the
    account `tackler-web`, the secret `github-app-signin` (no version yet) and the grants.
 3. Run **Setup · Plan** again; it stops at stage 2 with the service. Start **Setup · Apply**
    with its plan ID: Apply builds the image again, pushes it to the repository and deploys it.

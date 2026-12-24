@@ -480,23 +480,12 @@ func TestPlanAndApplyNeverRunAtTheSameTime(t *testing.T) {
 	}
 }
 
-// fromVars are the env: entries of a step that come from repository variables.
-func fromVars(s step) map[string]string {
-	out := map[string]string{}
-	for k, v := range s.entries("env") {
-		if strings.Contains(v, "vars.") {
-			out[k] = expr(v)
-		}
-	}
-	return out
-}
-
 // --- Requirement: The Apply workflow takes its settings from the branch `environment`
 // (openspec/specs/stage-apply/spec.md) ---
 
 // Scenario: Apply's settings come from the branch `environment`
 func TestApplysSettingsComeFromTheEnvironmentBranch(t *testing.T) {
-	settingsFromTheBranch(t, applyWorkflow, "apply", "stage apply", alertEmail)
+	settingsFromTheBranch(t, applyWorkflow, "apply", "stage apply")
 	_, lines := read(t, applyWorkflow)
 	ss := steps(lines)
 	if a := stepRunning(t, ss, "stage apply"); a >= 0 {

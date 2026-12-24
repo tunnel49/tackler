@@ -4,16 +4,19 @@ skillsScope: project
 
 # Constraints an agent can't infer from the code. Behaviour itself belongs in openspec/specs/.
 context: |
-  Tackler is tunnel49's setup as code (Google Cloud organization, GitHub, Gandi DNS) with
-  OpenTofu and Tackler's own GitHub provider, in numbered stages (tofu/<n>-<name>/).
-  This branch is a spec-first rebuild: no behaviour without a spec scenario, and no code
-  without a failing test first. Every test names the spec scenario it covers.
-  Agents never run Plan or Apply and never call Google Cloud, GitHub or Gandi for real:
-  tests use fakes only.
+  Tackler is tunnel49's setup as code (Google Cloud organization and GitHub) with OpenTofu and
+  Tackler's own GitHub provider, in numbered stages (tofu/<n>-<name>/). main is live.
+  No behaviour without a spec scenario. Every test names the spec scenario it covers.
+  Tests use fakes only: they never call Google Cloud or GitHub for real.
 
 rules:
   proposal:
     - Name the spec requirements the change adds, modifies or removes
+    - Before choosing anything, read the list in docs/decisions/README.md and open the records whose
+      line fits the change. Write what follows from them into the proposal, specs and design in full,
+      so that the agent building the change needs no record
+    - A choice that goes against a record, or that a later change would have to make again, gets a new
+      record together with the proposal, never a task in tasks.md
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - Describe behaviour seen from outside (commands, workflows, files, API calls), not code structure
@@ -26,7 +29,8 @@ rules:
     - tasks.md is the test list, taken from the spec scenarios and their cases - one line per behaviour to show
       ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items as it learns
-    - End with a task to update the documentation (README.md, CLAUDE.md, docs/) so it reflects the change
+    - End with a task to correct the documentation the change makes wrong (README.md, docs/).
+      CLAUDE.md changes only when an agent would get something wrong without the new text
 
 operations:
   apply:

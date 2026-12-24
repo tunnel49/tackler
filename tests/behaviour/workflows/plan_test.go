@@ -5,7 +5,6 @@
 package workflows_test
 
 import (
-	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -65,8 +64,8 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 		switch l.key {
 		case "push":
 			push := children(lines, i)
-			if got := keys(direct(push)); strings.Join(got, ",") != "branches" {
-				t.Errorf("push holds %q, want only branches", got)
+			if got := keys(direct(push)); strings.Join(got, ",") != "branches-ignore" {
+				t.Errorf("push holds %q, want only branches-ignore", got)
 				continue
 			}
 			b := push[0]
@@ -78,8 +77,8 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 				}
 				value = "[" + strings.Join(items, ",") + "]"
 			}
-			if value != "[**]" {
-				t.Errorf("push branches are %s, want ['**'] (any branch)", value)
+			if value != "[main]" {
+				t.Errorf("push ignores the branches %s, want [main] only", value)
 			}
 		}
 	}
@@ -246,11 +245,10 @@ func TestTheWorkflowKeepsTheSealedPlanForSevenDays(t *testing.T) {
 		t.Errorf("the upload (line %d) comes before the step that runs `stage plan-run` (line %d)", s.start, ss[run].start)
 	}
 	for key, want := range map[string]string{
-		"name":                 "plan",
-		"path":                 "sealed-plan/",
-		"include-hidden-files": "true",
-		"retention-days":       "7",
-		"if-no-files-found":    "ignore",
+		"name":              "plan",
+		"path":              "sealed-plan/",
+		"retention-days":    "7",
+		"if-no-files-found": "ignore",
 	} {
 		if v, ok := s.with(key); !ok || strings.TrimSpace(v) != want {
 			t.Errorf("line %d: with.%s is %q (set %v), want %q", s.start, key, v, ok, want)
@@ -267,7 +265,7 @@ func TestTheWorkflowKeepsTheSealedPlanForSevenDays(t *testing.T) {
 var caches = regexp.MustCompile(`^actions/(cache|setup-go|setup-node)(/restore)?@`)
 
 // Scenario: The workflow restores no cache
-// (an earlier push to a branch could have filled it, and Apply runs what the sealed plan holds)
+// (an earlier push to a branch could have filled it)
 func TestTheWorkflowRestoresNoCache(t *testing.T) {
 	for _, file := range []string{planWorkflow, "../actions/install-toolchain/action.yaml"} {
 		_, lines := read(t, file)
@@ -287,9 +285,8 @@ const readSettings = `cat environment/bootstrap.env >> "$GITHUB_ENV"`
 
 // settingsFromTheBranch checks that a workflow's job takes the bootstrap's settings from the
 // branch environment only: read once, after the checkouts and before the sign-in, which uses them;
-// set nowhere else; and no repository variable read but those in vars, each on the step that
-// runs command.
-func settingsFromTheBranch(t *testing.T, workflow, jobName, command string, vars map[string]string) {
+// set nowhere else; and no repository variable read.
+func settingsFromTheBranch(t *testing.T, workflow, jobName, command string) {
 	t.Helper()
 	text, lines := read(t, workflow)
 	ss := steps(job(t, lines, jobName))
@@ -320,25 +317,18 @@ func settingsFromTheBranch(t *testing.T, workflow, jobName, command string, vars
 	}
 	for _, l := range lines {
 		switch l.key {
-		case "WIF_PROVIDER", "SEED_PROJECT", "SEED_PROJECT_NUMBER", "STATE_BUCKET", "KEYRING", "ORG_ID", "BILLING_ACCOUNT":
+		case "WIF_PROVIDER", "SEED_PROJECT", "SEED_PROJECT_NUMBER", "STATE_BUCKET", "KEYRING", "ORG_ID", "BILLING_ACCOUNT", "ALERT_EMAIL":
 			t.Errorf("line %d sets %s, which only bootstrap.env may", l.n, l.key)
 		}
 	}
-	if got := fromVars(ss[at]); !maps.Equal(got, vars) {
-		t.Errorf("the step that runs %s sets %v from repository variables, want %v", command, got, vars)
-	}
-	if n := strings.Count(text, "vars."); n != len(vars) {
-		t.Errorf("%s reads %d repository variables, want %d", workflow, n, len(vars))
+	if strings.Contains(text, "vars.") {
+		t.Errorf("%s reads a repository variable", workflow)
 	}
 }
 
-// alertEmail is the one setting that stays a repository variable: an address, kept out of the
-// repository.
-var alertEmail = map[string]string{"ALERT_EMAIL": "${{ vars.GCP_ALERT_EMAIL }}"}
-
 // Scenario: Plan's settings come from the branch `environment`
 func TestPlansSettingsComeFromTheEnvironmentBranch(t *testing.T) {
-	settingsFromTheBranch(t, planWorkflow, "plan", "stage plan-run", alertEmail)
+	settingsFromTheBranch(t, planWorkflow, "plan", "stage plan-run")
 	// The runner sets these itself; neither an env: key nor a line written to $GITHUB_ENV may.
 	_, lines := read(t, planWorkflow)
 	for _, l := range lines {

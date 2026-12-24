@@ -12,7 +12,7 @@ directory that holds `tofu/2-project-factory/`, with the settings `SEED_PROJECT=
 `KEYRING=projects/example-seed/locations/europe-north1/keyRings/example-ring`,
 and `GITHUB_OUTPUT` and `GITHUB_STEP_SUMMARY` naming writable files; the stage's read-only
 access (that of `tackler-project-factory-ro@example-seed.iam.gserviceaccount.com`) can be obtained, the
-state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-github`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-github`'s `…/key-2`), and `tofu` succeeds. How the access is obtained
+state object's generation is `1700000000000001`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2`, `key-weave` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-github`, `state-3-weave`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-github`'s `…/key-2`), and `tofu` succeeds. How the access is obtained
 is in the design (by impersonation, after the job's single sign-in). In a valid run
 `config/github/apps/` holds main's App manifests (`readonly.json`, `repos.json`, `labels.json`,
 `planning.json`) and beside each its client ID `<role>.client-id`, and each App key, its versions
@@ -96,6 +96,10 @@ copy of the stage in the working directory, removed before the command ends.
 #### Scenario: No lock is taken
 - **WHEN** a valid run is made
 - **THEN** both the `tofu init` and the `tofu plan` call have the argument `-lock=false`
+
+#### Scenario: The stage is initialised with the committed lock's providers only
+- **WHEN** a valid run is made
+- **THEN** its `tofu init` call has the argument `-lockfile=readonly`, so a provider the committed dependency lock doesn't name stops the plan
 
 #### Scenario: No writing command is called
 - **WHEN** any run is made, valid or stopped
@@ -387,7 +391,7 @@ command. Other stages SHALL get neither input.
 
 #### Scenario: Stage 0 gets its key names from the ring
 - **WHEN** `stage plan 0-org-setup` is run with valid settings and `tofu/0-org-setup/` exists
-- **THEN** OpenTofu gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-github" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`, and its encryption uses `…/cryptoKeys/key-0`
+- **THEN** OpenTofu gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-github" = "key-2", "3-weave" = "key-weave"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`, and its encryption uses `…/cryptoKeys/key-0`
 
 #### Scenario: A key stage 0 names is missing
 - **WHEN** `stage plan 0-org-setup` is run with valid settings but the key ring holds no key labelled `tackler-role=app-planning`, and again none labelled `tackler-role=state-0-org-setup`
@@ -396,7 +400,7 @@ command. Other stages SHALL get neither input.
 
 #### Scenario: A later stage's missing key is left out
 - **WHEN** `stage plan 0-org-setup` is run with valid settings but the key ring holds no key labelled `tackler-role=state-2-github`
-- **THEN** the command exits 0, and OpenTofu gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf"}` and the four App keys
+- **THEN** the command exits 0, and OpenTofu gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "3-weave" = "key-weave"}` and the four App keys
 
 #### Scenario: A doubled key stops it
 - **WHEN** `stage plan 0-org-setup` is run with valid settings but the key ring holds two keys labelled `tackler-role=state-2-github`, `key-2` and `key-2b`
@@ -597,3 +601,12 @@ the command SHALL stop before `tofu`, saying how many it found. A caller's own
 - **WHEN** `stage plan 2-project-factory` is run with valid settings and `tofu/2-project-factory/` declaring `outputs_bucket`, but no bucket of the seed project is labelled `tackler-role=iac-outputs`
 - **THEN** it stops with a message that contains `0 buckets labelled tackler-role=iac-outputs`
 - **AND** it runs no `tofu` call
+
+### Requirement: Plan never holds Tackler's Temporal key
+OpenTofu SHALL get the placeholder `none` as the input `token_temporal` at Plan, whatever the
+environment held, and Plan SHALL read no secret.
+
+#### Scenario: Plan gets a placeholder for the Temporal key
+- **WHEN** a valid run is made with `TF_VAR_token_temporal=example-temporal-key` in its environment and `tofu/2-project-factory/` declares `token_temporal`
+- **THEN** the stage is planned, and OpenTofu gets `none`, and nothing else, as `token_temporal`
+- **AND** no secret is read

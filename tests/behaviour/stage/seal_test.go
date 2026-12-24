@@ -30,12 +30,10 @@ const (
 	lockFile = ".terraform.lock.hcl"
 )
 
-// initFiles are the contents `tofu init` and `tofu plan` leave in each stage; each is a format
-// with one %s, the stage's name, so the contents name the stage. Empty means the default.
+// initFiles is the content `tofu plan` leaves in each stage's saved plan: a format with one %s,
+// the stage's name. Empty means the default.
 type initFiles struct {
-	plan, lock, provider string
-	// extra are more files `tofu init` leaves (relative to the stage -> format).
-	extra map[string]string
+	plan string
 }
 
 func or(s, def string) string {
@@ -49,11 +47,8 @@ func or(s, def string) string {
 func (f *initFiles) files(s roStage) (saved, left map[string]string) {
 	saved = map[string]string{"plan.tfplan": fmt.Sprintf(or(f.plan, "saved plan of %s"), s.name)}
 	left = map[string]string{
-		lockFile: fmt.Sprintf(or(f.lock, "lock of %s"), s.name),
-		provider: fmt.Sprintf(or(f.provider, "provider binary of %s"), s.name),
-	}
-	for name, format := range f.extra {
-		left[name] = fmt.Sprintf(format, s.name)
+		lockFile: "lock of " + s.name,
+		provider: "provider binary of " + s.name,
 	}
 	return saved, left
 }
@@ -69,7 +64,7 @@ func sealRun(t *testing.T, r planRun) inproc.Result {
 
 // planIDBlock is how the run page shows a plan ID: the line `Plan ID:`, an empty line, and the
 // ID alone in its own fenced code block (change plan-id-copy-and-apply-link).
-var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([0-9]+:[0-9a-f]{16})\n```$")
+var planIDBlock = regexp.MustCompile("(?m)^Plan ID:\n\n```\n([^\\s:]+:[0-9]+:[0-9a-f]{16})\n```$")
 
 // planIDs are the plan IDs on the run page, in order.
 func planIDs(summary string) []string {
@@ -175,7 +170,7 @@ func TestTheStageToApplyIsSealed(t *testing.T) {
 	stageFiles := readFiles(t, res.Path(factory.dir()))
 	want := map[string]bool{record: true}
 	for f := range stageFiles {
-		if f == "plan.tfplan" || f == lockFile || strings.HasPrefix(f, ".terraform/") {
+		if f == "plan.tfplan" {
 			want[factory.name+"/"+f] = true
 		}
 	}
@@ -276,8 +271,8 @@ func TestThePlanIDOnTheRunPage(t *testing.T) {
 	// Scenario: The plan ID on the run page (change plan-id-copy-and-apply-link): the line
 	// `Plan ID:`, an empty line, then the ID alone between two lines of three backticks.
 	ids := planIDs(sec)
-	if len(ids) != 1 || !strings.HasPrefix(ids[0], "555:") {
-		t.Errorf("the section holds plan IDs %q, want one: a line `Plan ID:`, an empty line, then ``` / 555:[0-9a-f]{16} / ```:\n%s", ids, sec)
+	if len(ids) != 1 || !strings.HasPrefix(ids[0], "main:555:") {
+		t.Errorf("the section holds plan IDs %q, want one: a line `Plan ID:`, an empty line, then ``` / main:555:[0-9a-f]{16} / ```:\n%s", ids, sec)
 	}
 	// Right after the block, an empty line and the line on how to apply it, linking to Setup ·
 	// Apply's workflow page.
@@ -298,18 +293,18 @@ func TestThePlanIDOnTheRunPage(t *testing.T) {
 
 // Scenario: The plan ID on a branch's run page
 func TestThePlanIDOnABranchsRunPage(t *testing.T) {
-	res := sealRun(t, planRun{changes: factory.name, env: map[string]string{"GITHUB_REF": "refs/heads/feature"}})
+	res := sealRun(t, planRun{changes: factory.name, env: map[string]string{"GITHUB_REF": "refs/heads/fix/Labels"}})
 	succeeded(t, res)
 	sec := sectionFrom(res.Summary, "## Stage to apply: 2-project-factory")
 	ids := planIDs(sec)
-	if len(ids) != 1 || !strings.HasPrefix(ids[0], "555:") {
-		t.Fatalf("the section holds plan IDs %q, want one of run 555:\n%s", ids, sec)
+	if len(ids) != 1 || !strings.HasPrefix(ids[0], "fix/Labels:555:") {
+		t.Fatalf("the section holds plan IDs %q, want one of fix/Labels and run 555:\n%s", ids, sec)
 	}
 	how := "To apply it, merge this branch first, then [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval."
 	if !strings.Contains(sec, "\n```\n"+ids[0]+"\n```\n\n"+how+"\n") {
 		t.Errorf("the line after the plan ID's block and an empty line is not %q:\n%s", how, sec)
 	}
-	holds := "The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, use the plan ID of main's own Setup · Plan run."
+	holds := "The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. If Apply refuses it, start Setup · Plan on main and use its plan ID."
 	if !hasLine(sec, holds) {
 		t.Errorf("the section has no line %q:\n%s", holds, sec)
 	}
@@ -402,14 +397,11 @@ func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 	base := planIDOf(t, first)
 
 	variants := map[string]planRun{
-		"the saved plan's content":       {init: &initFiles{plan: "another saved plan of %s"}},
-		"the dependency lock's content":  {init: &initFiles{lock: "another lock of %s"}},
-		"the provider binary's content":  {init: &initFiles{provider: "another provider binary of %s"}},
-		"an extra file under .terraform": {init: &initFiles{extra: map[string]string{".terraform/modules/modules.json": `{"Modules":[],"stage":"%s"}`}}},
-		"the state generation":           {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
-		"the modules":                    {show: showJSON([]change{{"module.repos", []string{"create"}}}, false)},
-		"the run's number":               {env: map[string]string{"GITHUB_RUN_ID": "556"}},
-		"the checkout's tree":            {answers: []fakecli.Rule{treeIs(otherTree)}},
+		"the saved plan's content": {init: &initFiles{plan: "another saved plan of %s"}},
+		"the state generation":     {answers: []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "1700000000000009\n"}, "gcloud", "storage", "objects", "describe", factory.object())}},
+		"the modules":              {show: showJSON([]change{{"module.repos", []string{"create"}}}, false)},
+		"the run's number":         {env: map[string]string{"GITHUB_RUN_ID": "556"}},
+		"the checkout's tree":      {answers: []fakecli.Rule{treeIs(otherTree)}},
 	}
 	for name, r := range variants {
 		t.Run(name, func(t *testing.T) {
@@ -420,8 +412,8 @@ func TestADifferentSealGivesADifferentPlanID(t *testing.T) {
 			if id == base {
 				t.Errorf("the run shows the plan ID %s, the same as the first run's", id)
 			}
-			if name == "the run's number" && !strings.HasPrefix(id, "556:") {
-				t.Errorf("the plan ID %s does not start with 556:", id)
+			if name == "the run's number" && !strings.HasPrefix(id, "main:556:") {
+				t.Errorf("the plan ID %s does not start with main:556:", id)
 			}
 		})
 	}

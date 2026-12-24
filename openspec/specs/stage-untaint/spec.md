@@ -35,7 +35,7 @@ objects to untaint there. Without them, empty, or with the stage `none` and no a
 SHALL be exactly as without this capability.
 
 #### Scenario: A run without untaint inputs is as before
-- **WHEN** a valid run in which stage `2-project-factory` has changes is made with the untaint inputs unset, again with both empty (as a push to main gives them), and again with the stage `none` and no addresses
+- **WHEN** a valid run in which stage `2-project-factory` has changes is made with the untaint inputs unset, again with both empty (as a push gives them), and again with the stage `none` and no addresses
 - **THEN** the three runs make the same external calls and write the same `GITHUB_OUTPUT`, run page and `sealed-plan/`
 - **AND** `plan-id open` of that seal reports `untaint=` (empty)
 
@@ -294,7 +294,7 @@ through `env:`, never in a shell line.
 
 #### Scenario: Plan's untaint inputs
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-org-setup`, `2-project-factory` and `2-github` with default `none`, and the addresses, a `string` with an empty default
+- **THEN** `workflow_dispatch` holds exactly two inputs, named as design.md (Decision 3) says, neither required: the stage, a `choice` of `none`, `0-org-setup`, `2-project-factory`, `2-github` and `3-weave` with default `none`, and the addresses, a `string` with an empty default
 
 #### Scenario: The untaint inputs never reach a shell line
 - **WHEN** `.github/workflows/plan.yaml` is read as text

@@ -118,10 +118,8 @@ func TestNotAPlanIDWhenOpening(t *testing.T) {
 // Scenario: A changed sealed file is refused
 func TestAChangedSealedFileIsRefused(t *testing.T) {
 	cases := map[string]func(t testing.TB, dir string){
-		"the saved plan":      changeByte("2-project-factory/plan.tfplan"),
-		"the dependency lock": changeByte("2-project-factory/" + lockFile),
-		"a provider binary":   changeByte("2-project-factory/" + provider),
-		"the record":          changeRecord,
+		"the saved plan": changeByte("2-project-factory/plan.tfplan"),
+		"the record":     changeRecord,
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -134,22 +132,20 @@ func TestAChangedSealedFileIsRefused(t *testing.T) {
 
 // Scenario: A removed sealed file is refused
 func TestARemovedSealedFileIsRefused(t *testing.T) {
-	for name, rel := range map[string]string{
-		"the dependency lock": "2-project-factory/" + lockFile,
-		"a provider binary":   "2-project-factory/" + provider,
-	} {
-		t.Run(name, func(t *testing.T) {
-			o := runOpen(t, open{change: remove(rel)})
-			msg := refused(t, o.Result, "", o.before)
-			mentions(t, msg, "don't match plan ID")
-		})
-	}
+	o := runOpen(t, open{change: remove("2-project-factory/plan.tfplan")})
+	msg := refused(t, o.Result, "", o.before)
+	mentions(t, msg, "don't match plan ID")
 }
 
 // Scenario: An added file is refused
 func TestAnAddedFileIsRefused(t *testing.T) {
-	o := runOpen(t, open{change: add("2-project-factory/.terraform/providers/extra")})
-	refused(t, o.Result, "", o.before)
+	for _, f := range []string{"2-project-factory/" + provider, "2-project-factory/" + lockFile} {
+		t.Run(f, func(t *testing.T) {
+			o := runOpen(t, open{change: add(f)})
+			msg := refused(t, o.Result, "", o.before)
+			mentions(t, msg, f+" is not part of the sealed plan")
+		})
+	}
 }
 
 // Scenario: Another hash is refused
@@ -225,10 +221,10 @@ func TestASymbolicLinkIsRefused(t *testing.T) {
 // Scenario: The files of another run
 func TestTheFilesOfAnotherRun(t *testing.T) {
 	o := runOpen(t, open{planID: func(id string) string {
-		if !strings.HasPrefix(id, "555:") {
+		if !strings.HasPrefix(id, "main:555:") {
 			t.Fatalf("the sealed plan's ID %s is not of run 555", id)
 		}
-		return "556:" + strings.TrimPrefix(id, "555:")
+		return "main:556:" + strings.TrimPrefix(id, "main:555:")
 	}})
 	msg := refused(t, o.Result, "", o.before)
 	mentions(t, msg, "sealed plan is of run 555, not 556")
@@ -269,10 +265,8 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 		}
 		want["2-project-factory/"+rel] = string(data)
 	}
-	for _, f := range []string{"2-project-factory/plan.tfplan", "2-project-factory/" + lockFile, "2-project-factory/" + provider} {
-		if _, ok := want[f]; !ok {
-			t.Fatalf("the sealed plan holds no %s; it holds %q", f, listFiles(t, o.sealed))
-		}
+	if _, ok := want["2-project-factory/plan.tfplan"]; !ok {
+		t.Fatalf("the sealed plan holds no saved plan; it holds %q", listFiles(t, o.sealed))
 	}
 
 	got := listFiles(t, o.Path("tofu"))
@@ -299,25 +293,6 @@ func TestTheSealedFilesAreLaidOverTheCheckout(t *testing.T) {
 		if !have[f] {
 			t.Errorf("tofu/%s does not exist", f)
 		}
-	}
-
-	providers := 0
-	for _, f := range got {
-		if !strings.HasPrefix(f, "2-project-factory/.terraform/providers/") {
-			continue
-		}
-		providers++
-		info, err := os.Stat(o.Path("tofu/" + f))
-		if err != nil {
-			t.Errorf("tofu/%s: %v", f, err)
-			continue
-		}
-		if info.Mode().Perm()&0o100 == 0 {
-			t.Errorf("tofu/%s is not executable (mode %v)", f, info.Mode().Perm())
-		}
-	}
-	if providers == 0 {
-		t.Errorf("no provider binary under tofu/2-project-factory/.terraform/providers/")
 	}
 }
 
@@ -428,7 +403,7 @@ func resealedOf(t *testing.T, s seal, edit func(record map[string]any)) (dir, id
 	if err != nil {
 		t.Fatal(err)
 	}
-	return dir, "555:" + hash
+	return dir, "main:555:" + hash
 }
 
 // Scenario: A record with a malformed untaint list is refused (no untaint list)
@@ -583,7 +558,7 @@ func TestASealedPlanOfStage1IsRefused(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			id = "555:" + hash
+			id = "main:555:" + hash
 			o := runOpenOf(t, open{files: map[string]string{"tofu/" + name + "/main.tf": mainTF}}, dir, id)
 			msg := refused(t, o.Result, "", o.before)
 			mentions(t, msg, "malformed")

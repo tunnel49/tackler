@@ -885,6 +885,15 @@ func TestNoLockIsTaken(t *testing.T) {
 	}
 }
 
+// Scenario: The stage is initialised with the committed lock's providers only
+func TestTheStageIsInitialisedWithTheCommittedLocksProvidersOnly(t *testing.T) {
+	res := startRO(t, run{})
+	inits := calls(res, "tofu", "init")
+	if len(inits) != 1 || !names(inits[0], "-lockfile=readonly") {
+		t.Errorf("want one tofu init, with -lockfile=readonly; calls:\n%s", callList(res))
+	}
+}
+
 // stopCauses are runs with the first change's fakes that stop at each step, for the scenario
 // about "any run" in "People read "stage", never "root"".
 var stopCauses = map[string]run{
@@ -1511,7 +1520,7 @@ func TestALaterStagesMissingKeyIsLeftOut(t *testing.T) {
 		t.Errorf("exit code = %d, want 0\nstderr:\n%s", res.Code, res.Stderr)
 	}
 	for _, c := range tofuCalls(t, res) {
-		keyInput(t, c, "state_keys", map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf"})
+		keyInput(t, c, "state_keys", map[string]string{"0-org-setup": "key-0", "1-resman": "key-1", "2-project-factory": "key-pf", "3-weave": "key-weave"})
 		keyInput(t, c, "app_keys", wantAppKeys)
 	}
 }

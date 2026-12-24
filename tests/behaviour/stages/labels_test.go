@@ -36,6 +36,16 @@ func TestMainsSmokeLabelStays(t *testing.T) {
 	})
 }
 
+// Scenario: Weave has loom's labels for ideas and outdated issues
+func TestWeaveHasLoomsLabels(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Weave has loom's labels for ideas and outdated issues",
+		stage: "2-github",
+		file:  "weave-labels.tftest.hcl",
+	})
+}
+
 // Scenario: Each configured label is planned
 func TestEachConfiguredLabelIsPlanned(t *testing.T) {
 	t.Parallel()
@@ -140,7 +150,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 		switch {
 		case c.Address == to:
 			renamed = &changes[i]
-		case c.Address == signinService || listedSettings[c.Address] || listedProjects[c.Address] || strings.HasPrefix(c.Address, rulesetAddresses): // not applied: the first apply targets module.labels
+		case c.Address == signinService || listedSettings[c.Address] || createdRepositories[c.Address] || listedProjects[c.Address] || strings.HasPrefix(c.Address, rulesetAddresses): // not applied: the first apply targets module.labels
 		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
 			t.Errorf("the plan proposes %v for %s, want no change but the rename", c.Change.Actions, c.Address)
 		}
@@ -216,26 +226,28 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 	s := newLiveStage(t, "2-github", api, "")
 	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, stage2Inputs...)...)
 
-	// The repository's labels: each created in tackler, and nothing else proposed.
-	want := map[string]string{
-		`module.labels.github_label.this["tackler/tackler:smoke"]`:  "tackler:smoke",
-		`module.labels.github_label.this["tackler/tackler:manual"]`: "tackler:manual",
+	// The repository's labels: each created in its own repository, and nothing else proposed.
+	want := map[string][2]string{
+		`module.labels.github_label.this["tackler/tackler:smoke"]`:  {"tackler", "tackler:smoke"},
+		`module.labels.github_label.this["tackler/tackler:manual"]`: {"tackler", "tackler:manual"},
+		`module.labels.github_label.this["weave/idea"]`:             {"weave", "idea"},
+		`module.labels.github_label.this["weave/outdated"]`:         {"weave", "outdated"},
 	}
 	created := map[string]bool{}
 	for _, c := range s.changes("plan") {
-		name, ok := want[c.Address]
+		label, ok := want[c.Address]
 		switch {
 		case ok && slices.Equal(c.Change.Actions, []string{"create"}):
 			created[c.Address] = true
-			if c.Change.After["repository"] != "tackler" || c.Change.After["name"] != name {
-				t.Errorf("the plan creates %v in %v, want %s in tackler", c.Change.After["name"], c.Change.After["repository"], name)
+			if c.Change.After["repository"] != label[0] || c.Change.After["name"] != label[1] {
+				t.Errorf("the plan creates %v in %v, want %s in %s", c.Change.After["name"], c.Change.After["repository"], label[1], label[0])
 			}
 		case c.Address == signinService: // Google's, outside this scenario
-		case listedSettings[c.Address] && slices.Equal(c.Change.Actions, []string{"create"}): // config/github/repos.yaml's
+		case (listedSettings[c.Address] || createdRepositories[c.Address]) && slices.Equal(c.Change.Actions, []string{"create"}): // config/github/repos.yaml's
 		case listedProjects[c.Address]: // config/github/projects.yaml's, spec github-projects
 		case strings.HasPrefix(c.Address, rulesetAddresses): // config/github/rulesets.yaml's, spec github-rulesets
 		default:
-			t.Errorf("the plan proposes %v for %s, want only tackler:smoke, tackler:manual and the listed repository settings created", c.Change.Actions, c.Address)
+			t.Errorf("the plan proposes %v for %s, want only the configured labels and the listed repositories and settings created", c.Change.Actions, c.Address)
 		}
 	}
 	for address := range want {

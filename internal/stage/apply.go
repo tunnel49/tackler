@@ -78,10 +78,10 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	if msg != "" {
 		return stop(stderr, msg)
 	}
-	checked, checkAs := at, as // the place whose state must be the planned one
+	checked, checkAs, checkToken := at, as, token // the place whose state must be the planned one
 	if moving {
 		checked = *from
-		if _, checkAs, msg = actAsWriter(from.account("rw", seed), gcloud, stdout); msg != "" {
+		if checkToken, checkAs, msg = actAsWriter(from.account("rw", seed), gcloud, stdout); msg != "" {
 			return stop(stderr, msg)
 		}
 	}
@@ -105,6 +105,13 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	}
 	tofu := func(out, errw io.Writer, args ...string) (run.Result, error) {
 		return tofuWith(nil, out, errw, args...)
+	}
+	// Apply runs only the providers it fetches here, which the checkout's dependency lock names
+	// (init stops on any other), never files of the Plan run. The stage's state names providers
+	// too, so it is read at the place it is at, before a move.
+	if res, err := j.run(run.Command{Name: "tofu", Dir: dir, Env: withFound(withSettings(TofuEnvironment(env, checkToken, keys, nil), declared, get), declared, names),
+		Args: []string{"init", "-input=false", "-no-color", "-lockfile=readonly", "-backend-config=bucket=" + checked.bucket, "-backend-config=prefix=" + checked.prefix}, Stdout: stdout, Stderr: stderr}); res.Failed(err) != nil {
+		return stop(stderr, "nothing was applied to stage "+stage+": tofu init failed: "+res.Failed(err).Error())
 	}
 	cantRead := "can't read the plan of stage " + stage
 	shown, err := tofu(nil, nil, "show", "-json", "plan.tfplan")
@@ -133,6 +140,17 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 		if readCreds, err = creds.read(left); err != nil {
 			return stop(stderr, err.Error())
 		}
+	}
+	if declared[temporalInput] {
+		key, err := temporalKey(seed, gcloud, stdout)
+		if err != nil {
+			msg := "nothing was applied to stage " + stage + ": " + err.Error()
+			if err := j.showStageKeys(stage, seed, cfg.summary, stderr); err != nil {
+				msg += " (its steps can't be shown: " + oneLine(err) + ")"
+			}
+			return stop(stderr, msg)
+		}
+		readCreds = map[string]string{"TF_VAR_" + temporalInput: key}
 	}
 	// The sealed move: the state is copied, unchanged, then the stage's backend is the new place
 	// (design.md Decision 3 of stage-state-move).
@@ -288,7 +306,56 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, "stage "+stage+" was applied, but "+msg)
 		}
 	}
+	handKeys, err := readHandKeys(j.root, seed)
+	if err == nil {
+		err = j.showKeys(dueKeys(handKeys, time.Now(), gcloud, stderr), cfg.summary, stderr)
+	}
+	if err != nil {
+		return stop(stderr, "stage "+stage+" was applied, but the keys to make by hand can't be shown: "+oneLine(err))
+	}
 	return 0
+}
+
+// temporalInput is the input a stage declares to get Tackler's key for Temporal Cloud, and
+// temporalSecret the secret in the seed project that holds it (openspec/specs/stage-apply, "Apply
+// gives Tackler's Temporal key to the stage that asks for it").
+const (
+	temporalInput  = "token_temporal"
+	temporalSecret = "temporal-admin-key"
+)
+
+// temporalKey reads Tackler's key for Temporal Cloud with the job's own sign-in, and masks it.
+func temporalKey(seed string, gcloud func(...string) (run.Result, error), stdout io.Writer) (string, error) {
+	res, err := gcloud("secrets", "versions", "access", "latest", "--secret="+temporalSecret, "--project="+seed)
+	key := strings.TrimSpace(res.Stdout)
+	if f := res.Failed(err); f != nil || key == "" {
+		return "", fmt.Errorf("can't read Tackler's key for Temporal Cloud from the secret %s in project %s: %w", temporalSecret, seed, orEmpty(f, "its newest version is empty"))
+	}
+	fmt.Fprintln(stdout, "::add-mask::"+key)
+	return key, nil
+}
+
+// showStageKeys puts the steps for the keys described for stage on the run page.
+func (j job) showStageKeys(stage, seed, summary string, stderr io.Writer) error {
+	keys, err := readHandKeys(j.root, seed)
+	if err != nil {
+		return err
+	}
+	var needed []dueKey
+	for _, k := range keys {
+		if k.stage == stage {
+			needed = append(needed, dueKey{handKey: k, why: "Apply can't read it."})
+		}
+	}
+	return j.showKeys(needed, summary, stderr)
+}
+
+// showKeys puts the steps for the keys in due on the run page, if there are any.
+func (j job) showKeys(due []dueKey, summary string, stderr io.Writer) error {
+	if len(due) == 0 {
+		return nil
+	}
+	return runpage.Append(j.path(summary), stderr, handKeysSection(due))
 }
 
 // StartWait and startTries: a later stage's account and key may be minutes old when stage 0's
@@ -577,7 +644,7 @@ func (j job) moveState(stage string, from, to where, generation, fromAs, toAs st
 	if f := wrote.Failed(err); f != nil {
 		return nothing + "its state can't be copied to " + to.object() + ": " + f.Error()
 	}
-	if res, err := tofu(nil, nil, "init", "-reconfigure", "-input=false", "-no-color", "-backend-config=bucket="+to.bucket, "-backend-config=prefix="+to.prefix); res.Failed(err) != nil {
+	if res, err := tofu(nil, nil, "init", "-reconfigure", "-input=false", "-no-color", "-lockfile=readonly", "-backend-config=bucket="+to.bucket, "-backend-config=prefix="+to.prefix); res.Failed(err) != nil {
 		return "the state of stage " + stage + " was copied to " + to.object() + ", but tofu init failed there, so nothing was applied: " + res.Failed(err).Error() + "; run Setup · Plan again"
 	}
 	return ""

@@ -43,7 +43,7 @@ func sealRunOf(t *testing.T, c sealCase) inproc.Result {
 	files := appFiles(t)
 	files["sealed-plan/plan-meta.json"], files["sealed-plan/2-project-factory/plan.tfplan"] = "stale", "stale"
 	return runStage(t, sealFake(t, c.changed, c.extra...), options{Args: []string{"plan-run"}, Invocation: inproc.Invocation{
-		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-project-factory", "tofu/2-github"}, Files: files}})
+		Env: env, Unset: c.unset, Dirs: []string{"tofu/0-org-setup", "tofu/2-project-factory", "tofu/2-project-factory", "tofu/2-github", "tofu/3-weave"}, Files: files}})
 }
 
 // Scenario: The stage to apply is sealed
@@ -111,8 +111,8 @@ func TestTheRunPageShowsThePlanIDOfWhatWasSealed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "## Stage to apply: 2-github\n\nModules that need write access at Apply: none\n\n" +
-		"Plan ID:\n\n```\n555:" + hash + "\n```\n\n" +
+	want := "## Stage to apply: 2-github\n\nModules that need write access at Apply: none\nNot planned: 3-weave. The next Plan run plans them, after 2-github is applied.\n\n" +
+		"Plan ID:\n\n```\nmain:555:" + hash + "\n```\n\n" +
 		"To apply it, [start Setup · Apply](https://github.com/tunnel49/tackler/actions/workflows/apply.yaml) with this plan ID. Starting that run is the approval.\n" +
 		"The plan ID holds only while main has the files planned here (git tree bbbbccccdddd), and for seven days. After that, run Setup · Plan again.\n"
 	if !strings.HasSuffix(res.Summary, want) {

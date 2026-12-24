@@ -14,7 +14,7 @@ fake that serves the runs a scenario describes and records every request, and th
 `ghs_example`. "An acceptable run" is run 555 of the repository: a run of the workflow
 `.github/workflows/plan.yaml` ("Setup · Plan"), on branch `main`, started by a push, finished and
 successful, of a commit whose tree GitHub names as the tree. "A valid check" is `plan-id check-run` with the plan ID
-`555:0123456789abcdef`, the repository, the fake API and the token, while GitHub holds
+`main:555:0123456789abcdef`, the repository, the fake API and the token, while GitHub holds
 an acceptable run 555. "A sealed plan" is a copy of the directory `sealed-plan/` that a valid
 `stage plan-run` (spec `plan-run`) with run number 555 in a checkout with the tree left when stage `2-project-factory`
 had changes in modules `labels` and `repos` at state generation `1700000000000002`, and "its
@@ -51,26 +51,27 @@ exactly what the plan ID names; every other outcome is refused.
 - **AND** no request is made to GitHub
 
 ### Requirement: A plan ID is read as people type it
-A plan ID SHALL be the Plan run's number, a colon, and 16 hexadecimal digits, so that the run
-number's digits and the hash's are never joined into one number as a card number would be. Spaces, tabs and
-line breaks around it and upper-case hexadecimal digits SHALL be accepted as the same plan ID.
+A plan ID SHALL be the name of the branch the Plan run was of, a colon, the run's number, a colon,
+and 16 hexadecimal digits. Spaces, tabs and line breaks around it and upper-case hexadecimal digits
+SHALL be accepted as the same plan ID. The branch's name SHALL be read as it is written, case
+included.
 
 #### Scenario: A pasted plan ID with spaces and upper case is checked
-- **WHEN** a valid check is made with the plan ID ` 555:0123456789ABCDEF ` followed by a line break
+- **WHEN** a valid check is made with the plan ID ` main:555:0123456789ABCDEF ` followed by a line break
 - **THEN** the command exits 0 and `GITHUB_OUTPUT` holds `run=555`
 
 #### Scenario: A pasted plan ID with spaces and upper case is opened
-- **WHEN** a valid open is made with its plan ID in upper case, with spaces before and after it
+- **WHEN** a valid open is made with its plan ID's hexadecimal digits in upper case, with spaces before and after it
 - **THEN** the command exits 0
 
 ### Requirement: Something that is not a plan ID is refused
 A value that is not a plan ID SHALL be refused, by `check-run` and by `open`, with a message
 that says what a plan ID looks like, before anything is requested or read. A plan ID in the
-earlier form, with a dash in place of the colon, is not a plan ID.
+earlier form, with a dash in place of the colon, or without a branch, is not a plan ID.
 
 #### Scenario: Not a plan ID
-- **WHEN** a valid check is made with the plan ID `yes please`, `555`, `555:0123`, `555:0123456789abcdeg`, `abc:0123456789abcdef`, `:555:0123456789abcdef`, `555:0123456789abcdef0` or `555-0123456789abcdef`
-- **THEN** it is refused with a message that contains `is not a plan ID` and `<run number>:<16 hex digits>`
+- **WHEN** a valid check is made with the plan ID `yes please`, `555`, `555:0123456789abcdef`, `:555:0123456789abcdef`, `main:555:0123`, `main:555:0123456789abcdeg`, `main:abc:0123456789abcdef`, `main:555:0123456789abcdef0`, `main:555-0123456789abcdef` or `a branch:555:0123456789abcdef`
+- **THEN** it is refused with a message that contains `is not a plan ID` and `<branch>:<run number>:<16 hex digits>`
 - **AND** no request is made to GitHub
 
 #### Scenario: Not a plan ID when opening
@@ -98,9 +99,9 @@ It SHALL run no program but `git`, to read the tree of Apply's checkout. It SHAL
 
 ### Requirement: Each way a Plan run is unacceptable is refused with its own message
 `plan-id check-run` SHALL refuse a plan ID whose run is not found, is of another repository, is
-not a run of the Plan workflow, was not started by a push or by hand, has not
+not a run of the Plan workflow, was not started by a push or by hand, is of another branch than the plan ID names, has not
 finished, has not succeeded, or planned other files than Apply's checkout holds, each with a message that names
-the run and says which. The branch it ran on SHALL NOT matter.
+the run and says which. Which branch it ran on SHALL NOT matter, as long as the plan ID names it.
 
 #### Scenario: A run started by hand is accepted
 - **WHEN** a valid check is made and run 555 was started by hand instead of by a push
@@ -119,12 +120,16 @@ the run and says which. The branch it ran on SHALL NOT matter.
 - **THEN** it is refused with a message that contains `run 555 is not a Plan run` and `.github/workflows/apply.yaml`
 
 #### Scenario: The run did not plan main
-- **WHEN** a valid check is made and run 555 ran on branch `feature`, of a commit whose tree is the tree
+- **WHEN** a valid check is made with the plan ID `feature:555:0123456789abcdef` and run 555 ran on branch `feature`, of a commit whose tree is the tree
 - **THEN** the command exits 0 and `GITHUB_OUTPUT` holds `run=555`
 
 #### Scenario: A branch's run planned other files than main has
-- **WHEN** a valid check is made and run 555 ran on branch `feature`, of a commit whose tree is `2222333344445555666677778888999900001111`
-- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or apply the plan ID of main's own Setup · Plan run`
+- **WHEN** a valid check is made with the plan ID `feature:555:0123456789abcdef` and run 555 ran on branch `feature`, of a commit whose tree is `2222333344445555666677778888999900001111`
+- **THEN** it is refused with a message that contains `main has other files than plan run 555 planned on branch feature`, `222233334444`, `bbbbccccdddd` and `merge the branch first, or start Setup · Plan on main and apply its plan ID`
+
+#### Scenario: The plan ID names another branch than the run's
+- **WHEN** a valid check is made with the plan ID `feature:555:0123456789abcdef`, and again with `Main:555:0123456789abcdef`, while run 555 ran on branch `main`
+- **THEN** each time it is refused with a message that contains `plan run 555 is of branch main, not ` and the branch the plan ID names
 
 #### Scenario: The run was not started by a merge or by hand
 - **WHEN** a valid check is made and run 555 was started by a `schedule`, a `pull_request`, a `workflow_run` or a `repository_dispatch` event
@@ -160,16 +165,16 @@ changed, added or removed sealed file, or a plan ID with another hash, is refuse
 that says the files don't match the plan ID.
 
 #### Scenario: A changed sealed file is refused
-- **WHEN** a valid open is made after one of the sealed plan's files (the saved plan, the dependency lock, a provider binary or the record) was changed by one byte
+- **WHEN** a valid open is made after one of the sealed plan's files (the saved plan or the record) was changed by one byte
 - **THEN** it is refused with a message that contains `don't match plan ID`
 
 #### Scenario: A removed sealed file is refused
-- **WHEN** a valid open is made after the sealed plan's dependency lock, or a provider binary, was removed
+- **WHEN** a valid open is made after the sealed plan's saved plan was removed
 - **THEN** it is refused with a message that contains `don't match plan ID`
 
 #### Scenario: An added file is refused
-- **WHEN** a valid open is made after a file `2-project-factory/.terraform/providers/extra` was added to the sealed plan
-- **THEN** it is refused
+- **WHEN** a valid open is made after a provider binary under `2-project-factory/.terraform/providers/`, or a dependency lock `2-project-factory/.terraform.lock.hcl`, was added to the sealed plan
+- **THEN** it is refused with a message that contains `not part of the sealed plan` and that file's path
 
 #### Scenario: Another hash is refused
 - **WHEN** a valid open is made with its plan ID's last hexadecimal digit changed
@@ -181,9 +186,8 @@ that says the files don't match the plan ID.
 
 ### Requirement: Nothing outside the seal is accepted
 `plan-id open <dir>` SHALL refuse the files when `<dir>` holds anything that is not part of the
-seal, such as a file of another stage, a file of the stage other than its saved plan, dependency
-lock and provider directory (and for stage `2-github` its record of the modules left out, spec
-`plan-run`), or a symbolic link, naming what is outside it.
+seal, such as a file of another stage, a file of the stage other than its saved plan (and for
+stage `2-github` its record of the modules left out, spec `plan-run`), or a symbolic link, naming what is outside it.
 
 #### Scenario: A file outside the seal is refused
 - **WHEN** a valid open is made after a file `2-project-factory/main.tf`, `0-org-setup/plan.tfplan` or `README.md` was added to the sealed plan
@@ -210,7 +214,7 @@ After the checks pass, `plan-id open <dir>` SHALL write `stage`, `state-generati
 `untaint` (the objects to untaint, spec `stage-untaint`, separated by spaces, empty when there
 are none) and `imports` (the objects to import, spec `stage-import`, separated by spaces, empty
 when there are none) to `GITHUB_OUTPUT` from the record, and SHALL place the stage's sealed files
-in `tofu/<stage>/` of the current directory, with the provider binaries executable.
+in `tofu/<stage>/` of the current directory.
 
 #### Scenario: Outputs of an opened plan
 - **WHEN** a valid open is made
@@ -218,8 +222,8 @@ in `tofu/<stage>/` of the current directory, with the provider binaries executab
 
 #### Scenario: The sealed files are laid over the checkout
 - **WHEN** a valid open is made
-- **THEN** `tofu/2-project-factory/plan.tfplan`, `tofu/2-project-factory/.terraform.lock.hcl` and every file under `tofu/2-project-factory/.terraform/` have exactly the content the sealed plan holds for them, and `tofu/2-project-factory/main.tf` is unchanged
-- **AND** every provider binary under `tofu/2-project-factory/.terraform/providers/` is executable, and nothing else is created under `tofu/`
+- **THEN** `tofu/2-project-factory/plan.tfplan` has exactly the content the sealed plan holds for it, and `tofu/2-project-factory/main.tf` is unchanged
+- **AND** nothing else is created under `tofu/`
 
 #### Scenario: A stage 2 plan's modules
 - **WHEN** a valid open is made of a sealed plan whose stage was `2-github`, with changes only outside any module, and `tofu/2-github/` exists
@@ -248,7 +252,7 @@ and its message SHALL NOT contain the stage, state generation or modules of the 
 
 ### Requirement: A sealed plan is of one of the stages
 `plan-id open` SHALL refuse a sealed plan whose record names a stage other than `0-org-setup`,
-`2-project-factory` and `2-github`, as a malformed record, and SHALL tell Apply nothing.
+`2-project-factory`, `2-github` and `3-weave`, as a malformed record, and SHALL tell Apply nothing.
 
 #### Scenario: A sealed plan of stage 1 is refused
 - **WHEN** a valid open is made of a sealed plan whose record names the stage `1-resman`, and again `3-nothing`

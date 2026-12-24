@@ -1,7 +1,6 @@
 package stage_test
 
-// Unit tests of stage 2's module table (design.md of apply-credentials-for-stage-2, Decision
-// 4) and its write set (Decision 3).
+// Unit tests of stage 2's write set (design.md of apply-credentials-for-stage-2, Decision 3).
 
 import (
 	"maps"
@@ -10,21 +9,6 @@ import (
 
 	"github.com/tunnel49/tackler/internal/stage"
 )
-
-func TestTheModuleTable(t *testing.T) {
-	var got []string
-	for _, m := range stage.Credentialed {
-		got = append(got, m.Module+" "+m.Input+" "+m.App)
-	}
-	want := []string{
-		"labels TF_VAR_token_labels labels",
-		"planning TF_VAR_token_planning planning",
-		"repos TF_VAR_token_repos repos",
-	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("table:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
 
 func TestTheReadHalfReadsEveryPermissionButContents(t *testing.T) {
 	for name, tc := range map[string]struct{ in, want map[string]string }{
