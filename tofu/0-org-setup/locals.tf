@@ -48,15 +48,17 @@ locals {
     resman            = "1-resman"
     "project-factory" = "2-project-factory"
     workloads         = "2-github"
+    weave             = "3-weave"
   }
   # FAST's IaC service accounts (FAST v61.0.0, iac-0's service_accounts): iac-<stage>-ro and -rw,
   # with FAST's display names. org is stage 0, pf the project factory, github the GitHub and
-  # sign-in stage (FAST has none; docs/fast.md), stage 2-github. Each
-  # uses the state key of the stage it stands for.
+  # sign-in stage (FAST has none; docs/fast.md), stage 2-github, weave the
+  # application weave's stage, 3-weave. Each uses the state key of the stage it stands for.
   iac_stages = {
     org    = { stage = "bootstrap", title = "org setup" }
     pf     = { stage = "project-factory", title = "project factory" }
     github = { stage = "workloads", title = "GitHub" }
+    weave  = { stage = "weave", title = "weave" }
   }
   iac_accounts = merge([
     for name, s in local.iac_stages : {

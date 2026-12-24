@@ -1,6 +1,6 @@
 # Evidence for 0001: Tackler manages GitHub only with its own provider
 
-Open this only to question [the decision](../0001-own-github-provider.md).
+Open this only to question [the decision](adr.md).
 
 Tackler manages GitHub with an OpenTofu provider of its own (`internal/githubprovider`, about 2,400
 lines). A published one exists, [`integrations/github`](https://github.com/integrations/terraform-provider-github),

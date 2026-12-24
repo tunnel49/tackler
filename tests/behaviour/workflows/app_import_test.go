@@ -112,7 +112,7 @@ func TestTheAppImportChecksTheOperatorFirst(t *testing.T) {
 
 // Scenario: The import's settings come from the branch `environment`
 func TestTheImportsSettingsComeFromTheEnvironmentBranch(t *testing.T) {
-	settingsFromTheBranch(t, appImportWorkflow, "import", "./cmd/app-import", nil)
+	settingsFromTheBranch(t, appImportWorkflow, "import", "./cmd/app-import")
 }
 
 // Scenario: Imports started one after another all run

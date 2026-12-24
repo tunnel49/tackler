@@ -18,7 +18,7 @@ committed dependency lock `.terraform.lock.hcl`; with the settings
 `PLANNED_GENERATION=1700000000000002`, and `GITHUB_STEP_SUMMARY` naming a writable file. In a
 valid apply the stage's read-write access (that of
 `tackler-project-factory-rw@example-seed.iam.gserviceaccount.com`) can be obtained and gives the token
-`ya29.token-rw`, the state object's generation is `1700000000000002`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-github`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-github`'s `…/key-2`), OpenTofu succeeds, "the
+`ya29.token-rw`, the state object's generation is `1700000000000002`, the key ring, listed with the job's own sign-in, holds `key-0`, `key-1`, `key-pf`, `key-2`, `key-weave` labelled `tackler-role=state-0-org-setup`, `state-1-resman` (stage 1's key, which stage 0 makes until tackler#176), `state-2-project-factory`, `state-2-github`, `state-3-weave`, and `app-readonly`, `app-repos`, `app-labels`, `app-planning` labelled `tackler-role=app-<role>`, unless the scenario says otherwise (stage `0-bootstrap`'s key is `…/keyRings/example-ring/cryptoKeys/key-0`, `2-project-factory`'s `…/key-pf`, `2-github`'s `…/key-2`), OpenTofu succeeds, "the
 approved plan" (the saved plan `plan.tfplan`, as OpenTofu shows it) updates `google_folder.units`
 by changing its `display_name`, and "the new plan" (the plan Apply makes itself) proposes exactly
 the same. The stage is "applied" when OpenTofu has applied a saved plan in `tofu/2-project-factory/`.
@@ -572,18 +572,17 @@ missing or doubled key, or a listing that fails, SHALL stop it before the read-w
 
 #### Scenario: Stage 0's Apply gets the names of its keys
 - **WHEN** `stage apply 0-org-setup` is made as a valid apply but for stage `0-org-setup`, with `PLANNED_GENERATION=1700000000000001` and that state generation
-- **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-github" = "key-2"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
+- **THEN** the stage is applied, and every `tofu` call that plans gets `state_keys` = `{"0-org-setup" = "key-0", "1-resman" = "key-1", "2-project-factory" = "key-pf", "2-github" = "key-2", "3-weave" = "key-weave"}` and `app_keys` = `{"readonly" = "app-readonly", "repos" = "app-repos", "labels" = "app-labels", "planning" = "app-planning"}`
 
 ### Requirement: The Apply workflow takes its settings from the branch `environment`
 `.github/workflows/apply.yaml` SHALL take its settings as `.github/workflows/plan.yaml` does (spec
-`plan-run`): `ALERT_EMAIL` from its repository variable, and the ones the bootstrap run made from `bootstrap.env` on the
-branch `environment` only.
+`plan-run`): from `bootstrap.env` on the branch `environment` only.
 
 #### Scenario: Apply's settings come from the branch `environment`
 - **WHEN** `.github/workflows/apply.yaml` is read as text
 - **THEN** exactly one step of the job `apply` checks out `refs/heads/environment` into the directory `environment`, and the next one appends `environment/bootstrap.env` to `GITHUB_ENV` and does nothing else, both after the checkout of the code and before the sign-in
 - **AND** the sign-in takes its provider from `env.WIF_PROVIDER` and its project from `env.SEED_PROJECT`, and no line of the file sets one of the names in `bootstrap.env`
-- **AND** of repository variables (`vars.`) the file reads only `ALERT_EMAIL`, from `vars.GCP_ALERT_EMAIL`
+- **AND** the file reads no repository variable (`vars.`)
 - **AND** the step that runs `stage apply` gets nothing from `github.token`
 
 ### Requirement: Apply gives the stage the settings Plan gives it
@@ -793,3 +792,25 @@ iac-outputs' name"). A caller's own value SHALL NOT reach OpenTofu.
 - **WHEN** a valid apply is made in which `tofu/2-project-factory/` declares `outputs_bucket`, the seed project's bucket labelled `tackler-role=iac-outputs` is `t49-outabc`, and `TF_VAR_outputs_bucket=other` is in its environment
 - **THEN** the stage is applied, every `tofu` call that plans gets `outputs_bucket` = `t49-outabc`
 - **AND** `other` reaches no `tofu` call
+
+### Requirement: Apply gives Tackler's Temporal key to the stage that asks for it
+When the stage's code declares the input `token_temporal`, Apply SHALL read the newest version of the
+secret `temporal-admin-key` in the seed project with the job's own sign-in, mask it, and give it to
+OpenTofu as that input where OpenTofu reads or changes live objects. For any other stage it SHALL read
+no such secret. A key that can't be read SHALL stop it, with the upstream reason, before a new plan.
+
+In the scenarios the secret holds `example-temporal-key` and a newline.
+
+#### Scenario: The stage gets the Temporal key
+- **WHEN** a valid apply is made and `tofu/2-project-factory/` declares `token_temporal`
+- **THEN** the stage is applied, and OpenTofu gets `example-temporal-key` as `token_temporal` when it makes the new plan and when it applies it
+- **AND** stdout holds the line `::add-mask::example-temporal-key`, and the key is nowhere else in stdout or stderr, nowhere in `GITHUB_STEP_SUMMARY`, and in no argument of any call
+
+#### Scenario: A stage that doesn't ask gets no Temporal key
+- **WHEN** a valid apply is made and `tofu/2-project-factory/` doesn't declare `token_temporal`
+- **THEN** the stage is applied, no secret is read, and OpenTofu gets `none` as `token_temporal`
+
+#### Scenario: The Temporal key can't be read
+- **WHEN** a valid apply is made, `tofu/2-project-factory/` declares `token_temporal`, and the secret has no version, and again with a version that is empty
+- **THEN** it stops with a message that contains `temporal-admin-key`, and the first time also Google Cloud's own message
+- **AND** OpenTofu makes no new plan

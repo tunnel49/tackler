@@ -35,7 +35,8 @@ const bucketsListing = `[{"name": "example-state", "labels": {"tackler-role": "e
 const ringListing = `[{"name": "` + stateKey + `", "labels": {"managed-by": "tackler", "tackler-role": "state-2-project-factory"}},
   {"name": "` + ring + `/cryptoKeys/key-0", "labels": {"tackler-role": "state-0-org-setup"}},
   {"name": "` + ring + `/cryptoKeys/key-1", "labels": {"tackler-role": "state-1-resman"}},
-  {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-github"}}]`
+  {"name": "` + ring + `/cryptoKeys/key-2", "labels": {"tackler-role": "state-2-github"}},
+  {"name": "` + ring + `/cryptoKeys/key-3", "labels": {"tackler-role": "state-3-weave"}}]`
 
 var (
 	tokenCall    = []string{"auth", "print-access-token", "--impersonate-service-account=" + factoryRO}
@@ -252,7 +253,7 @@ func runFake(t *testing.T, changed string) *fakecli.Fake {
 // plan-finds-keys-by-label, Decision 1).
 func fullListing() string {
 	var entries []string
-	for name, role := range map[string]string{"key-0": "state-0-org-setup", "key-1": "state-1-resman", "key-2": "state-2-github", "key-pf": "state-2-project-factory",
+	for name, role := range map[string]string{"key-0": "state-0-org-setup", "key-1": "state-1-resman", "key-2": "state-2-github", "key-3": "state-3-weave", "key-pf": "state-2-project-factory",
 		"app-readonly": "app-readonly", "app-repos": "app-repos", "app-labels": "app-labels", "app-planning": "app-planning"} {
 		entries = append(entries, `{"name": "`+ring+`/cryptoKeys/`+name+`", "labels": {"tackler-role": "`+role+`"}}`)
 	}
@@ -265,7 +266,7 @@ func runRules(changed string) []fakecli.Rule {
 		fakecli.Exact(fakecli.Answer{Stdout: fullListing()}, "gcloud", listCall...),
 		fakecli.Exact(fakecli.Answer{Stdout: bucketsListing}, "gcloud", bucketsCall...),
 		fakecli.Prefix(fakecli.Answer{Stdout: "ENABLED\n"}, "gcloud", "kms", "keys", "versions", "list")}
-	for _, stage := range []string{"0-org-setup", "2-project-factory", "2-project-factory", "2-github"} {
+	for _, stage := range []string{"0-org-setup", "2-project-factory", "2-project-factory", "2-github", "3-weave"} {
 		_, name, _ := strings.Cut(stage, "-")
 		ro := "tackler-" + name + "-ro@example-seed.iam.gserviceaccount.com"
 		exit := 0

@@ -23,11 +23,12 @@ func TestASeededLabelPlansAsTheCreatedOne(t *testing.T) {
 	const smoke = `module.labels.github_label.this["tackler/tackler:smoke"]`
 	api := githubapi.New(t)
 	api.SetRepo("tunnel49/tackler")
+	api.SetRepo("tunnel49/weave")
 	s := newLiveStage(t, "2-github", api, "")
 	inputs := append([]string{"-input=false"}, stage2Inputs...)
 
-	// Stage 2's labels applied with real OpenTofu: the repository's labels.yaml holds
-	// tackler:smoke only, so its for_each resource has that one instance.
+	// Stage 2's labels applied with real OpenTofu: tackler:smoke is one of
+	// those in the repository's labels.yaml.
 	s.must(append([]string{"apply", "-auto-approve", "-target=module.labels"}, inputs...)...)
 
 	// The plan against the recorded state.
