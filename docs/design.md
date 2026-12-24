@@ -353,7 +353,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   they are) and one `github_project_view` per view (`views`, by Tackler's own name, in the address
   as `weave/board`; taken out, the view is deleted). The live Weave project, its Status options and
   its views are imported (`maintenance.tf`, `imports/`; tackler#299), `By type` with one
-  replacement, since GitHub doesn't show its grouping by the issue type. Its linked repositories,
+  replacement, since GitHub doesn't show its grouping by the issue type. The view `Pull requests` is
+  made by stage 2. Its linked repositories,
   and the issue types, are still loom's `planning` flow's (tackler#168).
 - **One credential per module:** no default `github` provider configuration; the
   labels module gets `github.labels`, whose token is `var.token_labels`, the repos module
@@ -1618,11 +1619,11 @@ checks it. Change it in a pull request, then set the workflow on the project's
 | Auto-close issue | on | Done on the board means the issue is closed |
 | Pull request linked to issue | on | An issue with a pull request shows as being worked on |
 | Item reopened | on, sets Status to Todo | A reopened issue leaves Done |
-| Auto-archive items | on, filter `is:issue is:closed updated:<@today-14d` | Closed issues leave the board two weeks after their last update; archived items can be restored |
+| Auto-archive items | on, filter `is:closed,merged updated:<@today-14d` | Closed issues and pull requests leave the board two weeks after their last update; archived items can be restored |
 | Sync with issue status | on | An issue's status and its project Status stay the same |
-| Auto-add to project | off | loom's intake adds the issues |
+| Auto-add to project | off | loom's intake adds the issues and the open pull requests |
 | Item added to project | off | It would force Todo on every added item and, through the sync, on the issue |
-| Code changes requested | off | Only issues are on the project; their status comes from the issue |
+| Code changes requested | off | loom's intake sets a pull request's Status from its draft state alone; an issue's comes from the issue |
 | Code review approved | off | As Code changes requested |
 
 ## Branch sweep (`sweep-branches`)
