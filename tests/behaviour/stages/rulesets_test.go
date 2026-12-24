@@ -74,6 +74,15 @@ func configuredChecks(r githubapi.Ruleset) map[string]int64 {
 	return checks
 }
 
+// configuredQueue is the merge queue the configuration gives the ruleset at address: loom's alone has one.
+func configuredQueue(address string) *githubapi.MergeQueue {
+	if address != rulesetAddresses+`loom/loom-main"]` {
+		return nil
+	}
+	return &githubapi.MergeQueue{MergeMethod: "SQUASH", GroupingStrategy: "ALLGREEN", MaxToBuild: 5, MaxToMerge: 5,
+		MinToMerge: 1, MinWaitMinutes: 0, TimeoutMinutes: 30}
+}
+
 // Scenario: The live rulesets are imported and left with their configuration
 // (As "The Weave project is imported without a write", with the repository's own maintenance.tf.)
 func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
@@ -119,8 +128,9 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 			t.Errorf("the plan proposes %v for %s, importing %s, want an import with %v", c.Actions, live.address, c.Importing, actions)
 		}
 		for name, after := range c.After {
-			if name != "rules" && name != "required_checks" && !reflect.DeepEqual(c.Before[name], after) {
-				t.Errorf("the plan changes %s of %s from %v to %v, want only rules and required_checks changed", name, live.address, c.Before[name], after)
+			queued := name == "merge_queue" && configuredQueue(live.address) != nil
+			if name != "rules" && name != "required_checks" && !queued && !reflect.DeepEqual(c.Before[name], after) {
+				t.Errorf("the plan changes %s of %s from %v to %v, want only rules, required_checks and loom's merge_queue changed", name, live.address, c.Before[name], after)
 			}
 		}
 		checks := map[string]any{}
@@ -145,7 +155,7 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
 	for _, live := range liveRulesets() {
 		want := live.ruleset
-		want.Checks = configuredChecks(want)
+		want.Checks, want.MergeQueue = configuredChecks(want), configuredQueue(live.address)
 		if want.Name == "loom-main" {
 			want.Rules = nil
 		}

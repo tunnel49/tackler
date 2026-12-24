@@ -19,10 +19,22 @@ type Ruleset struct {
 	Enforcement string // active, evaluate or disabled
 	Include     []string
 	Exclude     []string
-	Rules       []string         // rule types, such as deletion or pull_request, without required_status_checks
+	Rules       []string         // rule types, such as deletion or pull_request, without those below
 	Checks      map[string]int64 // required checks: the check's name to its App's ID, 0 for any App
 	UpToDate    bool             // the checks count only on a branch that is up to date (strict)
+	MergeQueue  *MergeQueue      // the merge_queue rule's settings, nil without one
 	BypassRoles []int64          // repository roles on the bypass list, never shown in an answer
+}
+
+// MergeQueue is the parameters of a merge_queue rule, all of which GitHub requires.
+type MergeQueue struct {
+	MergeMethod      string `json:"merge_method"`
+	GroupingStrategy string `json:"grouping_strategy"`
+	MaxToBuild       int    `json:"max_entries_to_build"`
+	MaxToMerge       int    `json:"max_entries_to_merge"`
+	MinToMerge       int    `json:"min_entries_to_merge"`
+	MinWaitMinutes   int    `json:"min_entries_to_merge_wait_minutes"`
+	TimeoutMinutes   int    `json:"check_response_timeout_minutes"`
 }
 
 // rulesetBody is a ruleset as GitHub's API spells it.
@@ -49,8 +61,8 @@ type rulesetConditions struct {
 }
 
 type rulesetRule struct {
-	Type       string         `json:"type"`
-	Parameters *rulesetChecks `json:"parameters,omitempty"`
+	Type       string          `json:"type"`
+	Parameters json.RawMessage `json:"parameters,omitempty"`
 }
 
 // rulesetChecks are the parameters of a required_status_checks rule.
@@ -64,7 +76,10 @@ type rulesetCheck struct {
 	IntegrationID int64  `json:"integration_id,omitempty"`
 }
 
-const checksRule = "required_status_checks"
+const (
+	checksRule = "required_status_checks"
+	queueRule  = "merge_queue"
+)
 
 var rulesetPath = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/rulesets(?:/([0-9]+))?$`)
 
@@ -192,18 +207,28 @@ func (rs *Ruleset) take(body rulesetBody) string {
 	if body.Rules == nil {
 		return ""
 	}
-	rs.Rules, rs.Checks, rs.UpToDate = nil, nil, false
+	rs.Rules, rs.Checks, rs.UpToDate, rs.MergeQueue = nil, nil, false, nil
 	for _, rule := range *body.Rules {
+		if rule.Type == queueRule {
+			var sent map[string]any
+			_ = json.Unmarshal(rule.Parameters, &sent)
+			rs.MergeQueue = &MergeQueue{}
+			if err := json.Unmarshal(rule.Parameters, rs.MergeQueue); err != nil || len(sent) != 7 {
+				return "Invalid rule 'merge_queue': it takes its seven parameters"
+			}
+			continue
+		}
 		if rule.Type != checksRule {
 			rs.Rules = append(rs.Rules, rule.Type)
 			continue
 		}
-		if rule.Parameters == nil || rule.Parameters.Strict == nil {
+		var sent rulesetChecks
+		if err := json.Unmarshal(rule.Parameters, &sent); err != nil || sent.Strict == nil {
 			return "Invalid rule 'required_status_checks': strict_required_status_checks_policy is required"
 		}
-		rs.UpToDate = *rule.Parameters.Strict
+		rs.UpToDate = *sent.Strict
 		rs.Checks = map[string]int64{}
-		for _, c := range rule.Parameters.Checks {
+		for _, c := range sent.Checks {
 			rs.Checks[c.Context] = c.IntegrationID
 		}
 	}
@@ -221,11 +246,19 @@ func (rs Ruleset) body() rulesetBody {
 		for _, name := range slices.Sorted(maps.Keys(rs.Checks)) {
 			checks.Checks = append(checks.Checks, rulesetCheck{Context: name, IntegrationID: rs.Checks[name]})
 		}
-		rules = append(rules, rulesetRule{Type: checksRule, Parameters: checks})
+		rules = append(rules, rulesetRule{Type: checksRule, Parameters: raw(checks)})
+	}
+	if rs.MergeQueue != nil {
+		rules = append(rules, rulesetRule{Type: queueRule, Parameters: raw(rs.MergeQueue)})
 	}
 	conditions := &rulesetConditions{}
 	conditions.RefName.Include = append([]string{}, rs.Include...)
 	conditions.RefName.Exclude = append([]string{}, rs.Exclude...)
 	return rulesetBody{ID: rs.ID, Name: &rs.Name, Target: &rs.Target, SourceType: "Repository",
 		Enforcement: &rs.Enforcement, Conditions: conditions, Rules: &rules}
+}
+
+func raw(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
 }
