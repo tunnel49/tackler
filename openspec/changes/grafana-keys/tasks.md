@@ -21,6 +21,10 @@
 
 - [ ] 3.1 Scenario "Plan gets a placeholder for the Grafana key"
 
-## 4. Documentation
+## 4. hand-made-keys
 
-- [ ] 4.1 `docs/design.md` says how Tackler makes keys at Grafana Cloud, and which input a stage declares to use them
+- [ ] 4.1 Scenario "A key that doesn't expire"
+
+## 5. Documentation
+
+- [ ] 5.1 `docs/design.md` says how Tackler makes keys at Grafana Cloud, and which input a stage declares to use them

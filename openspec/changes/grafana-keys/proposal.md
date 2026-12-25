@@ -13,6 +13,8 @@ Task: [tackler#415](https://github.com/tunnel49/tackler/issues/415), part of
   stored, it is deleted again.
 - A stage that declares the input `token_grafana` gets Tackler's own Grafana key at Apply, from the secret
   `grafana-admin-key`, and the placeholder `none` at Plan. Both work as for `token_temporal`.
+- A key that a person makes may be one that never expires, as Tackler's own Grafana key is: its description in `config/keys/` then
+  leaves out `lifetime-days`, and no run asks to renew it.
 
 ## Limits to hold to
 
@@ -39,9 +41,12 @@ Task: [tackler#415](https://github.com/tunnel49/tackler/issues/415), part of
 
 - `stage-apply`: adds "Apply gives Tackler's Grafana key to the stage that asks for it".
 - `stage-plan`: adds "Plan never holds Tackler's Grafana key".
+- `hand-made-keys`: "Plan shows a key that is about to expire" and "A description that can't be used stops Plan first" allow a key
+  without a lifetime.
 
 ## Impact
 
 - `cmd/`, `internal/` and `docs/design.md`. Nothing changes live.
 - Decision record: [0010](../../../docs/decisions/0010-tackler-makes-grafana-keys/adr.md).
-- Using it is OpenTofu, and a Task of its own: [tackler#417](https://github.com/tunnel49/tackler/issues/417).
+- Using it is OpenTofu, and a Task of its own: [tackler#417](https://github.com/tunnel49/tackler/issues/417). That Task also takes the
+  lifetime out of `config/keys/grafana-admin-key.md`.
