@@ -81,7 +81,7 @@ project that lists none.
 #### Scenario: The Weave project's Status options and views are configured
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/projects.yaml`
 - **THEN** project 2's Status options are planned as `Backlog`, `Todo`, `In progress`, `In review`, `Done`, `Not planned` and `Duplicate`, in that order
-- **AND** exactly four views are planned, all for project 2: `Board`, a board with the filter `is:issue -status:"In review","Not planned",Duplicate` and the columns `Status`, `By type`, a table with the filter `is:open`, grouped by `Type`, `Pull requests`, a board with the filter `is:pr is:open status:"In progress","In review"` and the columns `Status`, and `Needs approval`, a table with the filter `is:pr is:open status:"In review" -reviews:approved`
+- **AND** exactly four views are planned, all for project 2: `Board`, a board with the filter `is:issue -status:"In review","Not planned",Duplicate` and the columns `Status`, `By type`, a table with the filter `is:open`, grouped by `Type`, `Pull requests`, a board with the filter `is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d` and the columns `Status`, and `Needs approval`, a table with the filter `is:pr is:open status:"In review" -reviews:approved`
 
 ### Requirement: Taking Status options or a view out of the configuration
 Taking a project's Status options out of the configuration SHALL leave them on GitHub as they are.

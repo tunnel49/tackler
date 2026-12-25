@@ -51,10 +51,11 @@ weave:
       filter: is:open
       group_by: Type
     # loom's intake keeps their Status: In progress for a draft, In review for one that is ready.
+    # Done holds those merged or closed that changed today or yesterday, to show the most recent work.
     pull-requests:
       name: Pull requests
       layout: board
-      filter: is:pr is:open status:"In progress","In review"
+      filter: is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d
       vertical_group_by: Status
     # In review is every pull request that isn't a draft. GitHub itself keeps the review state.
     needs-approval:

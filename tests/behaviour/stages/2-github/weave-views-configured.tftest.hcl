@@ -46,7 +46,7 @@ run "the_weave_projects_status_options_and_views_are_configured" {
       ]) == toset([
       jsonencode([2, "Board", "board", "is:issue -status:\"In review\",\"Not planned\",Duplicate", null, "Status"]),
       jsonencode([2, "By type", "table", "is:open", "Type", null]),
-      jsonencode([2, "Pull requests", "board", "is:pr is:open status:\"In progress\",\"In review\"", null, "Status"]),
+      jsonencode([2, "Pull requests", "board", "is:pr is:open status:\"In progress\",\"In review\" OR is:pr status:Done updated:>=@today-1d", null, "Status"]),
       jsonencode([2, "Needs approval", "table", "is:pr is:open status:\"In review\" -reviews:approved", null, null]),
     ])
     error_message = "stage 2 does not plan exactly the views Board, By type, Pull requests and Needs approval of project 2, as configured"

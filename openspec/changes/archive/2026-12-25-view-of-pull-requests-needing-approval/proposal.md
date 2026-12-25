@@ -14,7 +14,8 @@ Task: [tackler#410](https://github.com/tunnel49/tackler/issues/410).
 - The Weave project gets a view `Needs approval`: a table of the open pull requests that are In review and not
   approved. GitHub keeps the review state itself, so no field has to be set, and nothing can lag behind.
 - The view `Board` shows only issues, without the columns In review, Not planned and Duplicate.
-- The view `Pull requests` shows only the columns In progress and In review.
+- The view `Pull requests` shows only the columns In progress, In review and Done. Done holds the pull requests merged or
+  closed that changed today or yesterday, so that the most recent work can be seen too.
 
 GitHub has no setting in its API for a board's columns. A board
 [hides the columns its filter leaves out](https://github.blog/changelog/2022-09-02-the-new-github-issues-september-2nd-update/),
