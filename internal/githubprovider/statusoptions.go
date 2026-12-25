@@ -114,12 +114,22 @@ func holdsOption(options []statusOptionModel, name string) bool {
 	return slices.ContainsFunc(options, func(o statusOptionModel) bool { return strings.EqualFold(o.Name.ValueString(), name) })
 }
 
-// write makes want the whole list of options of the Status field f, each that stays named by its
-// ID so its items keep it: the live option of the same name, or, for one the plan shows renamed,
-// the one known (the state's options) holds at its place. A live option in neither want nor
-// known is one the plan didn't show, so nothing is written rather than remove it (design.md of
-// project-status-options, Decisions 1 and 2).
+// write makes want the whole list of options of the Status field f; see writeOptions.
 func (r *statusOptionsResource) write(ctx context.Context, number int64, f *github.ProjectV2Field, known, want []statusOptionModel) string {
+	input, problem := r.c.optionsInput(number, f, known, want)
+	if problem != "" {
+		return problem
+	}
+	return r.c.graphQL(ctx, "update the Status options of the "+r.c.project(number), updateProjectV2Field, map[string]any{"input": input}, nil)
+}
+
+// optionsInput is the input of updateProjectV2Field that makes want the whole list of options of
+// the single-select field f, each that stays named by its ID so its items keep it: the live
+// option of the same name, or, for one the plan shows renamed, the one known (the state's
+// options) holds at its place. A live option in neither want nor known is one the plan didn't
+// show, so a problem is returned rather than remove it (design.md of project-status-options,
+// Decisions 1 and 2). It serves every single-select field (spec object-writes).
+func (c *client) optionsInput(number int64, f *github.ProjectV2Field, known, want []statusOptionModel) (map[string]any, string) {
 	var unshown []string
 	for _, o := range f.Options {
 		if name := o.GetName().GetRaw(); !holdsOption(want, name) && !holdsOption(known, name) {
@@ -127,26 +137,33 @@ func (r *statusOptionsResource) write(ctx context.Context, number int64, f *gith
 		}
 	}
 	if len(unshown) > 0 {
-		return "The Status field of the " + r.c.project(number) + " has options the plan didn't show: " + strings.Join(unshown, ", ") +
-			". Removing an option clears the Status of every item that has it, so nothing was written. Add them to the configuration, or import the options so the plan shows their removal."
+		return nil, "The " + f.GetName() + " field of the " + c.project(number) + " has options the plan didn't show: " + strings.Join(unshown, ", ") +
+			". Removing an option clears the " + f.GetName() + " of every item that has it, so nothing was written. Add them to the configuration, or import the options so the plan shows their removal."
 	}
-	options := make([]map[string]any, len(want))
+	options := newOptionsInput(want)
 	for i, w := range want {
 		stays := optionNamed(f.Options, w.Name.ValueString())
 		if stays == nil && i < len(known) && !holdsOption(want, known[i].Name.ValueString()) {
 			stays = optionNamed(f.Options, known[i].Name.ValueString())
 		}
+		if stays != nil {
+			options[i]["id"] = stays.GetID()
+		}
+	}
+	return map[string]any{"fieldId": f.GetNodeID(), "singleSelectOptions": options}, ""
+}
+
+// newOptionsInput is want as GraphQL's options, without IDs.
+func newOptionsInput(want []statusOptionModel) []map[string]any {
+	options := make([]map[string]any, len(want))
+	for i, w := range want {
 		options[i] = map[string]any{
 			"name": w.Name.ValueString(), "description": w.Description.ValueString(),
 			// GitHub's colours are in capitals.
 			"color": strings.ToUpper(w.Color.ValueString()),
 		}
-		if stays != nil {
-			options[i]["id"] = stays.GetID()
-		}
 	}
-	input := map[string]any{"fieldId": f.GetNodeID(), "singleSelectOptions": options}
-	return r.c.graphQL(ctx, "update the Status options of the "+r.c.project(number), updateProjectV2Field, map[string]any{"input": input}, nil)
+	return options
 }
 
 // Create sets the configured options on the project's existing Status field.

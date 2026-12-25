@@ -88,8 +88,14 @@ func (c *client) projectFields(ctx context.Context, number int64) ([]*github.Pro
 
 // get is the owner's project number, or a problem when it doesn't exist or GitHub can't give it.
 func (r *projectResource) get(ctx context.Context, number int64) (*github.ProjectV2, string) {
-	p, res, err := r.c.gh.Projects.GetOrganizationProject(ctx, r.c.owner, int(number))
-	name := r.c.project(number)
+	return r.c.getProject(ctx, number)
+}
+
+// getProject is the owner's project number, or a problem when it doesn't exist or GitHub can't
+// give it.
+func (c *client) getProject(ctx context.Context, number int64) (*github.ProjectV2, string) {
+	p, res, err := c.gh.Projects.GetOrganizationProject(ctx, c.owner, int(number))
+	name := c.project(number)
 	if res != nil && res.StatusCode == http.StatusNotFound {
 		return nil, "The " + name + " can't be seen: it doesn't exist, or the token can't reach it. " + err.Error()
 	}

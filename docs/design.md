@@ -1223,6 +1223,18 @@ Apply is in "Stage 2".
   option sent without its ID is a new one and the items that had it lose their Status. A live
   option in neither the configuration nor the state fails the apply before the write. Delete
   writes nothing. Import by the project's number.
+- **`github_project_field`** (change `project-field`): one single-select field of the `owner`'s
+  existing project `project` (its number; a new one replaces the resource): `name` and `options`
+  (as those of `github_project_status_options`), `id` the field's node ID. Create reads the
+  project and its fields: a missing field is made by one GraphQL `createProjectV2Field` (`projectId`,
+  `dataType: SINGLE_SELECT`, `name`, and `singleSelectOptions` each with `name`, `color` in
+  capitals and `description`); a single-select field of that name is taken over by one
+  `updateProjectV2Field`; one of another type fails. Update sends `updateProjectV2Field` with the
+  `name` and the whole list of options, built by the same code as the Status options, so each
+  option that stays keeps its ID and one the plan didn't show fails before the write. Read finds
+  the field by its node ID (gone: made again; a project that can't be seen fails). Delete writes
+  nothing, since deleting the field would clear its value on every item: the field stays and only
+  the state forgets it. No import. The fake GitHub API makes fields with `createProjectV2Field`.
 - **`github_project_view`** (change `project-views`): one view of the `owner`'s existing project
   `project`: `name`, `layout`, `filter` (empty by default), `group_by` and `vertical_group_by` (a
   board's columns; required for a board, refused for another layout), the last two by a field's
@@ -1265,7 +1277,7 @@ Apply is in "Stage 2".
   proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings
   issue types and projects (with a GraphQL endpoint for the queries of a project's views and
   linked repositories and the mutations `updateIssueType`, `updateProjectV2`,
-  `updateProjectV2Field`, `updateProjectV2View`, `deleteProjectV2View`,
+  `createProjectV2Field`, `updateProjectV2Field`, `updateProjectV2View`, `deleteProjectV2View`,
   `linkProjectV2ToRepository` and `unlinkProjectV2FromRepository` only). After every test,
   the fake must have got no `PUT` but of one ruleset or one repository's topics, and no write
   naming more than one label.
