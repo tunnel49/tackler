@@ -35,15 +35,15 @@ run "only_looms_repositories_have_the_topic_loom" {
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave"])
-    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple and weave"
+    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave", "recordings"])
+    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple, weave and recordings"
   }
   assert {
     condition     = alltrue([for r in ["loom", "temple"] : module.repos.settings[r].topics == toset(["loom"])])
     error_message = "loom's or temple's settings are not planned with the topic loom only"
   }
   assert {
-    condition     = alltrue([for r in ["tackler", "weave"] : try(length(module.repos.settings[r].topics) == 0, false)])
-    error_message = "tackler's or weave's settings are not planned with topics empty"
+    condition     = alltrue([for r in ["tackler", "weave", "recordings"] : try(length(module.repos.settings[r].topics) == 0, false)])
+    error_message = "tackler's, weave's or recordings' settings are not planned with topics empty"
   }
 }

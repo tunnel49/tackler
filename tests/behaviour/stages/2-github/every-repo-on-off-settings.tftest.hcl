@@ -35,8 +35,8 @@ run "every_repository_has_no_wiki_and_every_merge_method_and_only_loom_has_auto_
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave"])
-    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple and weave"
+    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave", "recordings"])
+    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple, weave and recordings"
   }
   assert {
     condition     = alltrue([for s in module.repos.settings : s.has_wiki == false])

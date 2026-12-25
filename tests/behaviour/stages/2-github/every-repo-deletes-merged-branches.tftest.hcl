@@ -35,8 +35,8 @@ run "every_repository_deletes_merged_branches" {
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave"])
-    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple and weave"
+    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave", "recordings"])
+    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple, weave and recordings"
   }
   assert {
     condition     = alltrue([for repo, s in module.repos.settings : s.repository == repo && s.delete_branch_on_merge == true])
