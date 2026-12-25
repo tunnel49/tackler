@@ -25,11 +25,11 @@ plan exactly one `github_repository_settings` with the listed settings, and no o
 
 #### Scenario: Every repository deletes merged branches
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** exactly five repository settings are planned, for `tackler`, `loom`, `temple`, `weave` and `recordings`, each with `delete_branch_on_merge` true
+- **THEN** exactly five repository settings are planned, for `tackler`, `loom`, `temple`, `weave` and `starling`, each with `delete_branch_on_merge` true
 
 #### Scenario: Every repository takes pull requests from collaborators only
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `recordings` each have `pull_request_creation_policy` `collaborators_only`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `starling` each have `pull_request_creation_policy` `collaborators_only`
 
 ### Requirement: A changed setting is corrected in place
 When a configured repository's setting changes, stage 2 SHALL plan to update that repository's
@@ -58,7 +58,7 @@ Tackler's own provider, with the placeholder token `none`, sending no request to
 
 #### Scenario: Repository settings are planned with no request to GitHub
 - **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs, the repository's `config/github/repos.yaml`, `config/github/labels.yaml` and `config/gcp/project-factory/`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
-- **THEN** the plan succeeds and proposes creating the settings of `tackler`, `loom`, `temple`, `weave` and `recordings`, each with `delete_branch_on_merge` true
+- **THEN** the plan succeeds and proposes creating the settings of `tackler`, `loom`, `temple`, `weave` and `starling`, each with `delete_branch_on_merge` true
 - **AND** the fake GitHub API received no request
 
 ### Requirement: Merge commits take the pull request's title and description
@@ -67,7 +67,7 @@ commits that take the pull request's title and description.
 
 #### Scenario: Every repository's merge commits take the pull request's title and description
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `recordings` each have both titles `PR_TITLE` and both messages `PR_BODY`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `starling` each have both titles `PR_TITLE` and both messages `PR_BODY`
 
 ### Requirement: Only collaborators open issues
 On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan that only
@@ -75,21 +75,22 @@ collaborators may open issues.
 
 #### Scenario: Every repository takes issues from collaborators only
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `recordings` each have `issue_creation_policy` `collaborators_only`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `starling` each have `issue_creation_policy` `collaborators_only`
 
 ### Requirement: Loom's repositories have the topic loom
 Stage 2 SHALL plan the topic `loom`, and no other, on loom and temple, and no topic on tackler,
-weave or recordings, which loom's own setup must not take for its repositories.
+weave or starling, which loom's own setup must not take for its repositories.
 
 #### Scenario: Only Loom's repositories have the topic loom
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `loom` and `temple` each have `topics` holding `loom` only, and those for `tackler`, `weave` and `recordings` have `topics` empty
+- **THEN** the settings planned for `loom` and `temple` each have `topics` holding `loom` only, and those for `tackler`, `weave` and `starling` have `topics` empty
 
 ### Requirement: Stage 2 creates the repositories configured to be created
 For each repository that `config/github/repos.yaml` lists with `create`, the `repos` module of
 stage 2 SHALL plan exactly one `github_repository` with the listed visibility and template, and
 SHALL create it before its settings and rulesets, in the same apply. It SHALL plan no other
-repository: one listed without `create` has to exist already.
+repository: one listed without `create` has to exist already. A repository renamed in the configuration,
+with a `moved` block in the same change, SHALL be renamed in place.
 
 #### Scenario: Only the repositories with create are planned to be created
 - **WHEN** stage 2 is planned with the test inputs and a configuration that lists `tackler` without `create`, `heddle` with `create` public from the template `loom-template`, and `shuttle` with `create` private and no template
@@ -101,9 +102,14 @@ repository: one listed without `create` has to exist already.
 - **THEN** `tunnel49/heddle` exists, generated from `tunnel49/loom-template`, and `tunnel49/shuttle` exists, private, with a README
 - **AND** both have their configured settings, and `heddle` has the ruleset `loom-main` only
 
-#### Scenario: The repositories weave and recordings are created public, with a README only
+#### Scenario: A repository is renamed with its note, not created again
+- **WHEN** that apply is done, `shuttle` is renamed to `bobbin` in the configuration, with a `moved` block for the repository and one for its settings, and the stage's `repos` module is planned and applied
+- **THEN** the plan updates the repository in place, and creates and deletes none
+- **AND** `tunnel49/bobbin` exists, private and with its configured settings, and `tunnel49/shuttle` doesn't
+
+#### Scenario: The repositories weave and starling are created public, with a README only
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** exactly two repositories are planned to be created: `weave` and `recordings`, both public, with no template
+- **THEN** exactly two repositories are planned to be created: `weave` and `starling`, both public, with no template
 
 ### Requirement: Repositories have no wiki and every merge method, and only loom has auto-merge
 On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan the wiki off, and
@@ -112,5 +118,5 @@ merge queue, and off for the others.
 
 #### Scenario: Every repository has no wiki and every merge method, and only loom has auto-merge
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `recordings` each have `has_wiki` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
-- **AND** `allow_auto_merge` is true for `loom` and false for `tackler`, `temple`, `weave` and `recordings`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave` and `starling` each have `has_wiki` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
+- **AND** `allow_auto_merge` is true for `loom` and false for `tackler`, `temple`, `weave` and `starling`
