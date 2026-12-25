@@ -22,13 +22,13 @@ rules:
     - Describe behaviour seen from outside (commands, workflows, files, API calls), not code structure
   design:
     - The change's behaviour is fixed in advance by its spec scenarios; only the implementation
-      design emerges through TDD. Write design.md only for a real choice the specs leave open (an approach picked over another,
+      design is left open. Write design.md only for a real choice the specs leave open (an approach picked over another,
       a risk, a migration); otherwise skip it. Never fix file names, functions, flags or call
-      shapes in advance; the code's design comes out of the TDD loop.
+      shapes in advance.
   tasks:
-    - tasks.md is the test list, taken from the spec scenarios and their cases - one line per behaviour to show
-      ("Scenario <name>", or a case under it), in the order they will be taken
-    - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items as it learns
+    - tasks.md lists what the tests have to show, taken from the spec scenarios and their cases - one line per
+      behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
+    - Add no tasks for code structure or for writing tests; items are added and removed as the work shows what is needed
     - End with a task to correct the documentation the change makes wrong (README.md, docs/).
       CLAUDE.md changes only when an agent would get something wrong without the new text
 
@@ -37,25 +37,18 @@ operations:
     guidance:
       - >-
         The behaviour is known in advance: the change's spec scenarios. Only the implementation
-        design emerges here. Canon TDD (Kent Beck): take one item from the test list in tasks.md, turn it into one
-        concrete, runnable test, and watch it fail for the expected reason (red). Decide how the
-        behaviour is invoked while writing that test. Never write the tests for several items
-        ahead.
+        design is left open. Each item in tasks.md gets a concrete, runnable test. Tests and code
+        can be written in any order.
       - >-
-        Write the least code that makes that test and every earlier test pass (green). Don't
-        refactor while making it pass, never delete an assertion, and never paste a computed
-        value in as the expected one.
+        Write the least code that makes every test pass. Never delete an assertion, and never
+        paste a computed value in as the expected one.
       - >-
-        Refactor while everything stays green, only as far as this change needs; duplication is
-        a hint, not a command. Commit and push after each cycle, then tick the item.
+        Refactor while every test passes, only as far as this change needs; duplication is
+        a hint, not a command. Commit and push when an item is done, then tick it.
       - >-
-        Add cases you discover to the test list instead of handling them right away; remove items
-        the design made moot. When a case is outside the spec, stop and propose a spec change
-        rather than implementing it.
-      - >-
-        Overlap is allowed one test ahead only: while one test goes green, the next item's test
-        may be drafted assuming that green lands as planned. Before it is run, rewrite it if the
-        green step changed what it relies on.
+        Add cases you discover to the list in tasks.md, and remove items the design
+        made moot. When a case is outside the spec, stop and propose a spec change rather than
+        implementing it.
       - >-
         Behaviour tests call the code's API in-process: the package's entry point with its
         dependencies passed in (a runner for external programs, API base URLs, environment,
