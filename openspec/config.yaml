@@ -12,6 +12,8 @@ context: |
 rules:
   proposal:
     - Name the spec requirements the change adds, modifies or removes
+    - Link the Task the change works on, as a line "Task: [tackler#12](<its address>)", so that the change leads
+      back to where it came from (weave/ADR-0025)
     - Before choosing anything, read the list in docs/decisions/README.md and open the records whose
       line fits the change. Write what follows from them into the proposal, specs and design in full,
       so that the agent building the change needs no record
