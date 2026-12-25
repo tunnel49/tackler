@@ -23,5 +23,7 @@ it applies. A replaced decision leaves the list.
   itself a limit. Then Tackler keeps the list. [0009](0009-apps-on-all-repositories/adr.md)
 - **Giving something access to Grafana Cloud:** an Apply makes its key, with the one key Tackler has there.
   [0010](0010-tackler-makes-grafana-keys/adr.md)
+- **Adding or changing a dashboard, or something else inside our Grafana:** Grafana reads dashboards from weave's
+  repository itself. [0011](0011-grafana-reads-dashboards-from-git/adr.md)
 
 How to write a record: [the same way as in loom](https://github.com/tunnel49/loom/blob/main/docs/decisions/README.md#writing-a-record).
