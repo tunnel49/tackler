@@ -187,13 +187,13 @@ For each role a secret lists under `iam`, stage 2 SHALL grant that role on the s
 - **THEN** exactly two grants are planned on the secret: `roles/secretmanager.secretAccessor` to `principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/acme/demo:build` and `roles/secretmanager.secretVersionAdder` to `group:admins@example.com`
 
 ### Requirement: Loom's project holds Loom's secrets
-The repository's configuration SHALL give project `loom` of unit `weave` exactly two secrets, both kept in `europe-north1`: `temporal-api-key`, whose value only `tunnel49/loom`'s GitHub environment `build` may read, and `claude-token`, whose value only its environment `act` may read. The organization's admin group SHALL be able to see both and add versions to them, and SHALL get no role on them that reads a value.
+The repository's configuration SHALL give project `loom` of unit `weave` exactly three secrets, all kept in `europe-north1`: `temporal-api-key` and `grafana-write-key`, whose values only `tunnel49/loom`'s GitHub environment `build` may read, and `claude-token`, whose value only its environment `act` may read. The organization's admin group SHALL be able to see them and add versions to them, and SHALL get no role on them that reads a value.
 
 #### Scenario: Each of Loom's secrets, for its one environment
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/gcp/project-factory/`
-- **THEN** `t49-weave-loom` gets exactly the secrets `temporal-api-key` and `claude-token`, each kept in `europe-north1` only
-- **AND** `roles/secretmanager.secretAccessor` is granted exactly twice: on `temporal-api-key` to the pool's principals for `tunnel49/loom:build`, and on `claude-token` to those for `tunnel49/loom:act`
-- **AND** the only other grants on the two are `roles/secretmanager.viewer` and `roles/secretmanager.secretVersionAdder` to `group:gcp-organization-admins@tunnel49.net`, on each
+- **THEN** `t49-weave-loom` gets exactly the secrets `temporal-api-key`, `claude-token` and `grafana-write-key`, each kept in `europe-north1` only
+- **AND** `roles/secretmanager.secretAccessor` is granted exactly three times: on `temporal-api-key` and on `grafana-write-key` to the pool's principals for `tunnel49/loom:build`, and on `claude-token` to those for `tunnel49/loom:act`
+- **AND** the only other grants on the three are `roles/secretmanager.viewer` and `roles/secretmanager.secretVersionAdder` to `group:gcp-organization-admins@tunnel49.net`, on each
 - **AND** the project turns on `secretmanager.googleapis.com`
 
 ### Requirement: The sandbox's jobs sign in only from a flow's run or a push

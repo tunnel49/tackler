@@ -273,8 +273,8 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `global_replica_locations`, `iam`): one `google_secret_manager_secret` of that name each, labelled
   `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
   role and member, members as for a key. No version is declared or read, so no value is in code,
-  plan or state. Loom's are `temporal-api-key` (its environment `build`; stage `3-weave` adds the value) and
-  `claude-token` (`act`; added by hand in Google Cloud's console).
+  plan or state. Loom's are `temporal-api-key` (its environment `build`; stage `3-weave` adds the value),
+  `claude-token` (`act`) and `grafana-write-key` (`build`), both added by hand in Google Cloud's console.
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
