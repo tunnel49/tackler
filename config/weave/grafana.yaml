@@ -1,0 +1,13 @@
+# What weave has at Grafana Cloud (tofu/3-weave): its access policies, each for the one stack and with only the
+# scopes it needs. Tackler makes each one's key, and a new one every year, and adds it to the secret key_secret names.
+
+# The stack tunnel49, made by hand. Grafana shows both on the stack's page: its Instance ID, and its region.
+stack:
+  id: "1978734"
+  region: prod-eu-west-2
+
+access_policies:
+  # Loom's builds send what they did as traces.
+  loom-builds:
+    scopes: ["traces:write"]
+    key_secret: projects/t49-ja2hvq/secrets/grafana-write-key # of project loom, read by its builds

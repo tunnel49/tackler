@@ -5,3 +5,11 @@ variable "token_temporal" {
   ephemeral   = true
   sensitive   = true
 }
+
+# Ephemeral: never written to the plan or the state.
+variable "token_grafana" {
+  description = "Tackler's key for Grafana Cloud: `stage` reads it from Secret Manager at Apply, and gives \"none\" at Plan."
+  type        = string
+  ephemeral   = true
+  sensitive   = true
+}

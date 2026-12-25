@@ -71,9 +71,16 @@ func TestTheStageMakesNoKeyAndKeepsNone(t *testing.T) {
 			t.Errorf("%s:%d: %s %s: the provider keeps the key in the state", b.file, b.line, b.kind, b.typ)
 		}
 	}
+	wantSecretInput(t, files, "token_temporal")
+}
+
+// wantSecretInput fails the test unless the stage declares the input name so that neither a plan nor a
+// state ever holds it.
+func wantSecretInput(t *testing.T, files []codeFile, name string) {
+	t.Helper()
 	declared := false
 	for _, v := range hclBlocks(files, "variable") {
-		if v.name != "token_temporal" {
+		if v.name != name {
 			continue
 		}
 		declared = true
@@ -84,7 +91,7 @@ func TestTheStageMakesNoKeyAndKeepsNone(t *testing.T) {
 		}
 	}
 	if !declared {
-		t.Error("the stage declares no input token_temporal")
+		t.Errorf("the stage declares no input %s", name)
 	}
 }
 
