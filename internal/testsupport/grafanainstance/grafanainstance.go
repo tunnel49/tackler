@@ -72,8 +72,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	var in map[string]any
 	_ = json.Unmarshal(body, &in)
-	name := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, Path), "/")
-	if !strings.HasPrefix(r.URL.Path, Path) {
+	name, named := strings.CutPrefix(r.URL.Path, Path+"/")
+	if r.URL.Path == Path {
+		name = ""
+	} else if !named || name == "" {
 		reply(http.StatusNotFound, map[string]any{"message": "example: no " + r.URL.Path})
 		return
 	}

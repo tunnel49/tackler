@@ -120,12 +120,11 @@ func Main(args, env []string, stdout, stderr io.Writer) (code int) {
 
 // set makes the repository, or changes it when it exists. Never a PUT.
 func set(a keymaker.API, name string, body map[string]any) error {
-	a.URL += "/"
 	err := a.Call("POST", "", "make repository "+name, body, nil)
 	var refused *keymaker.RefusedError
 	if errors.As(err, &refused) && refused.Code == http.StatusConflict {
 		a.Header = map[string]string{"Content-Type": "application/merge-patch+json"}
-		err = a.Call("PATCH", url.PathEscape(name), "change repository "+name, body, nil)
+		err = a.Call("PATCH", "/"+url.PathEscape(name), "change repository "+name, body, nil)
 	}
 	return err
 }
@@ -151,7 +150,6 @@ func (m messages) String() string { return strings.Join(m, "; ") }
 
 // read waits until Grafana has read the repository, and is an error with Grafana's message when it can't.
 func read(a keymaker.API, name string) error {
-	a.URL += "/"
 	deadline := time.Now().Add(Wait)
 	for {
 		var got struct {
@@ -168,7 +166,7 @@ func read(a keymaker.API, name string) error {
 				}
 			}
 		}
-		if err := a.Call("GET", url.PathEscape(name), "get repository "+name, nil, &got); err != nil {
+		if err := a.Call("GET", "/"+url.PathEscape(name), "get repository "+name, nil, &got); err != nil {
 			return err
 		}
 		st := got.Status
