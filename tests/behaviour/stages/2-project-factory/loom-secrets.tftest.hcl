@@ -29,14 +29,15 @@ run "each_of_looms_secrets_for_its_one_environment" {
     condition = {
       for name, s in module.unit["weave"].secrets : name => [for r in s.replication[0].user_managed[0].replicas : r.location]
       } == {
-      "loom/temporal-api-key" = ["europe-north1"]
-      "loom/claude-token"     = ["europe-north1"]
+      "loom/temporal-api-key"  = ["europe-north1"]
+      "loom/claude-token"      = ["europe-north1"]
+      "loom/grafana-write-key" = ["europe-north1"]
     }
-    error_message = "t49-weave-loom doesn't get exactly the secrets temporal-api-key and claude-token, each kept in europe-north1 only"
+    error_message = "t49-weave-loom doesn't get exactly the secrets temporal-api-key, claude-token and grafana-write-key, each kept in europe-north1 only"
   }
   assert {
     condition = sort([for g in values(module.unit["weave"].secret_grants) : "${g.secret_id} ${g.role} ${g.member}"]) == sort(flatten([
-      for name, env in { "temporal-api-key" = "build", "claude-token" = "act" } : [
+      for name, env in { "temporal-api-key" = "build", "claude-token" = "act", "grafana-write-key" = "build" } : [
         "${module.unit["weave"].secrets["loom/${name}"].id} roles/secretmanager.secretAccessor principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/tunnel49/loom:${env}",
         "${module.unit["weave"].secrets["loom/${name}"].id} roles/secretmanager.viewer group:gcp-organization-admins@tunnel49.net",
         "${module.unit["weave"].secrets["loom/${name}"].id} roles/secretmanager.secretVersionAdder group:gcp-organization-admins@tunnel49.net",
