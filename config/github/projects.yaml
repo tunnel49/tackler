@@ -54,3 +54,8 @@ weave:
       layout: board
       filter: is:pr is:open
       vertical_group_by: Status
+    # In review is every pull request that isn't a draft. GitHub itself keeps the review state.
+    needs-approval:
+      name: Needs approval
+      layout: table
+      filter: is:pr is:open status:"In review" -reviews:approved
