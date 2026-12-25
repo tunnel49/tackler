@@ -19,11 +19,14 @@ import (
 	"github.com/tunnel49/tackler/internal/signinimage"
 )
 
-// ReadHalf is permissions with every level read.
+// ReadHalf is permissions with every level read, without contents: a repository's files are read
+// only when a repository is created from a template (spec app-permissions).
 func ReadHalf(permissions map[string]string) map[string]string {
 	out := make(map[string]string, len(permissions))
 	for name := range permissions {
-		out[name] = "read"
+		if name != "contents" {
+			out[name] = "read"
+		}
 	}
 	return out
 }

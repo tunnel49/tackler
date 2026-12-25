@@ -10,9 +10,9 @@ import (
 	"github.com/tunnel49/tackler/internal/stage"
 )
 
-func TestTheReadHalfReadsEveryPermission(t *testing.T) {
+func TestTheReadHalfReadsEveryPermissionButContents(t *testing.T) {
 	for name, tc := range map[string]struct{ in, want map[string]string }{
-		"repos":    {map[string]string{"administration": "write", "metadata": "read"}, map[string]string{"administration": "read", "metadata": "read"}},
+		"repos":    {map[string]string{"administration": "write", "contents": "read", "metadata": "read"}, map[string]string{"administration": "read", "metadata": "read"}},
 		"labels":   {map[string]string{"issues": "write", "metadata": "read"}, map[string]string{"issues": "read", "metadata": "read"}},
 		"planning": {map[string]string{"issue_types": "write", "organization_projects": "write", "metadata": "read"}, map[string]string{"issue_types": "read", "organization_projects": "read", "metadata": "read"}},
 	} {
