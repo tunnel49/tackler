@@ -1,0 +1,60 @@
+package stages_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// The scenarios of openspec/specs/grafana-cloud on stage 3-weave.
+
+// Requirement: Loom's builds may only write traces to our stack
+
+// Scenario: The access policy of Loom's builds
+func TestTheAccessPolicyOfLoomsBuilds(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The access policy of Loom's builds",
+		stage: "3-weave",
+		file:  "grafana-policy.tftest.hcl",
+	})
+}
+
+// Requirement: No Grafana key is in the state
+
+// Scenario: The stage makes no Grafana key and keeps none
+func TestTheStageMakesNoGrafanaKeyAndKeepsNone(t *testing.T) {
+	t.Parallel()
+	files := readStage(t, "3-weave")
+	for _, b := range blocks(files) {
+		if strings.HasPrefix(b.typ, "grafana_") && b.typ != "grafana_cloud_access_policy" {
+			t.Errorf("%s:%d: %s %s: only access policies are made with Grafana's provider", b.file, b.line, b.kind, b.typ)
+		}
+	}
+	wantSecretInput(t, files, "token_grafana")
+}
+
+// Requirement: Tackler makes and renews the builds' Grafana key
+
+// Scenario: The plan shows the Grafana key
+func TestThePlanShowsTheGrafanaKey(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The plan shows the Grafana key",
+		stage:   "3-weave",
+		file:    "grafana-key-planned.tftest.hcl",
+		planRun: "the_plan_shows_the_grafana_key",
+		check: func(t *testing.T, plan string) {
+			year := time.Now().UTC().Add(-4380 * time.Hour).Format("2006")
+			for _, want := range []string{
+				`module.grafana_key["loom-builds"].terraform_data.this will be created`,
+				`secret = "projects/t49-ja2hvq/secrets/grafana-write-key"`,
+				`year   = "` + year + `"`,
+			} {
+				if !strings.Contains(plan, want) {
+					t.Errorf("the plan doesn't hold %q:\n%s", want, plan)
+				}
+			}
+		},
+	})
+}

@@ -3,15 +3,20 @@
 # Runs with the repository's config/weave/.
 
 mock_provider "temporalcloud" {}
+mock_provider "grafana" {}
 
-# The key's module runs a program that calls Temporal and Google (its own tests: ../../temporal-key).
+# The keys' modules run programs that call Temporal, Grafana and Google (their own tests: ../../temporal-key, ../../grafana-key).
 override_module {
   target = module.key
 }
+override_module {
+  target = module.grafana_key
+}
 
-# Plan's placeholder for Tackler's key.
+# Plan's placeholders for Tackler's keys.
 variables {
   token_temporal = "none"
+  token_grafana  = "none"
 }
 
 run "the_namespace_loom_and_its_one_account" {

@@ -385,10 +385,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   installs `tunnel49.local/*/*` from there only. Packed, so `tofu init` puts the provider in
   `.terraform/` as a regular file. Apply builds and installs its own the same way.
 
-## Stage 3-weave (spec: `temporal-cloud`)
+## Stage 3-weave (specs: `temporal-cloud`, `grafana-cloud`)
 
 `tofu/3-weave/` sets up what the application weave has outside Google Cloud and GitHub, today at
-Temporal Cloud. An application gets a stage of its own (decision 0003). It is planned last, so nothing
+Temporal Cloud and Grafana Cloud. An application gets a stage of its own (decision 0003). It is planned last, so nothing
 waits for it.
 
 - **Temporal Cloud:** `config/weave/temporal.yaml` lists the namespaces (`region`, `retention_days`,
@@ -406,9 +406,12 @@ waits for it.
   reads the newest one, for a stage that declares the input `token_temporal`, and stops before it plans
   when there is none. A new key is pasted as a new version before the old one expires. Plan gives
   `none`, so it warns once, while a namespace is new, that it couldn't check the region.
+- **Grafana Cloud:** `config/weave/grafana.yaml` names our one stack, made by hand, and lists the access policies (`scopes`,
+  `key_secret`). Each is one `grafana_cloud_access_policy` for that stack alone (decision 0010). `tofu/3-weave/modules/grafana-key`
+  makes its key with `cmd/grafana-key`, which lasts and is renewed as Temporal's are.
 - **Access:** `iac-weave-ro`/`-rw` reach the stage's state and its key. `iac-weave-rw` may also add versions to the
   secrets in the units' projects, and read none.
-- **Versions and state:** OpenTofu `~> 1.13`, `temporalio/temporalcloud` 1.13.0 with the OpenTofu
+- **Versions and state:** OpenTofu `~> 1.13`, `temporalio/temporalcloud` 1.13.0 and `grafana/grafana` 5.3.0 with the OpenTofu
   registry's hashes in the committed lock, `backend "gcs"` with prefix `3-weave`, enforced encryption as
   the other stages.
 
@@ -422,7 +425,7 @@ secret's newest version and deletes it again (`DELETE tokens/<id>`) if that fail
 to the second, is added to `-name`; an older key is left to expire. The key is in no plan, state or log.
 
 A stage that declares the input `token_grafana` gets Tackler's own key, the newest version of the secret `grafana-admin-key` in the
-seed project, at Apply, and `none` at Plan, as `token_temporal` works. No stage declares it yet.
+seed project, at Apply, and `none` at Plan, as `token_temporal` works. Stage `3-weave` declares it.
 
 ## Keys made by hand (spec: `hand-made-keys`)
 

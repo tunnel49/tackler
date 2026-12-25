@@ -4,10 +4,12 @@
 # config/weave/temporal.yaml. Run 2 plans the stage: that plan must fail. The Go test reads its message.
 
 mock_provider "temporalcloud" {}
+mock_provider "grafana" {}
 
-# Plan's placeholder for Tackler's key.
+# Plan's placeholders for Tackler's keys.
 variables {
   token_temporal = "none"
+  token_grafana  = "none"
 }
 
 run "take_the_project_out" {

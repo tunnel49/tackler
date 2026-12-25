@@ -86,8 +86,8 @@ secrets:
         - group:gcp-organization-admins@tunnel49.net
       roles/secretmanager.secretVersionAdder:
         - group:gcp-organization-admins@tunnel49.net
-  # The key Loom's builds send data to Grafana Cloud with: a token of an access policy there that may only
-  # write metrics, logs and traces.
+  # The key Loom's builds send data to Grafana Cloud with: a token of the access policy loom-builds,
+  # which may only write traces. Stage 3-weave adds it (config/weave/grafana.yaml).
   grafana-write-key:
     global_replica_locations:
       europe-north1:

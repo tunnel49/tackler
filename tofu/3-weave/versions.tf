@@ -1,5 +1,5 @@
 # Stage 3, 3-weave: what the application weave has outside Google Cloud and GitHub, today at Temporal
-# Cloud (docs/design.md, Stage 3). An application gets a stage of its own, so that its Apply touches
+# Cloud and Grafana Cloud (docs/design.md, Stage 3). An application gets a stage of its own, so that its Apply touches
 # nothing of another's.
 terraform {
   required_version = "~> 1.13"
@@ -8,6 +8,10 @@ terraform {
     temporalcloud = {
       source  = "temporalio/temporalcloud"
       version = "1.13.0" # exact: a new version comes in by PR
+    }
+    grafana = {
+      source  = "grafana/grafana"
+      version = "5.3.0" # exact: a new version comes in by PR
     }
   }
 
