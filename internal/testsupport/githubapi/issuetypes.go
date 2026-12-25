@@ -270,12 +270,14 @@ func (s *Server) serveGraphQL(w http.ResponseWriter, r *http.Request, sent []byt
 		s.deleteProjectViewLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "updateIssueType"):
 		s.updateIssueTypeLocked(w, body.Variables.Input)
+	case strings.Contains(body.Query, "createProjectV2Field"):
+		s.createProjectFieldLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "updateProjectV2Field"):
 		s.updateProjectFieldLocked(w, body.Variables.Input)
 	case strings.Contains(body.Query, "updateProjectV2"):
 		s.updateProjectLocked(w, body.Variables.Input)
 	default:
-		graphQLError(w, "", "the fake GitHub API answers only the queries of a project's views and linked repositories and of a repository's issue policy, and the mutations updateRepository, updateIssueType, updateProjectV2, updateProjectV2Field, updateProjectV2View, deleteProjectV2View, linkProjectV2ToRepository and unlinkProjectV2FromRepository")
+		graphQLError(w, "", "the fake GitHub API answers only the queries of a project's views and linked repositories and of a repository's issue policy, and the mutations updateRepository, updateIssueType, updateProjectV2, createProjectV2Field, updateProjectV2Field, updateProjectV2View, deleteProjectV2View, linkProjectV2ToRepository and unlinkProjectV2FromRepository")
 	}
 	return true
 }
