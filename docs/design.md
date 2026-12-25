@@ -412,10 +412,22 @@ waits for it.
   registry's hashes in the committed lock, `backend "gcs"` with prefix `3-weave`, enforced encryption as
   the other stages.
 
+## Keys at Grafana Cloud (spec: `grafana-cloud`)
+
+`cmd/grafana-key` (`internal/grafanakey`) makes a key for an access policy at Grafana Cloud, as `cmd/temporal-key` does at
+Temporal; what the two share is in `internal/keymaker`. Its flags are `-policy`, `-region`, `-name`, `-secret` and `-days`, and it takes
+Tackler's key from `TF_VAR_token_grafana` and Google's from `GOOGLE_OAUTH_ACCESS_TOKEN`. It checks that the secret can be
+written, makes the key (`POST tokens?region=` at `https://www.grafana.com/api/v1/`, `GRAFANA_CLOUD_API_URL` in tests), adds it as the
+secret's newest version and deletes it again (`DELETE tokens/<id>`) if that fails. A key's name at Grafana is unique, so the time in UTC,
+to the second, is added to `-name`; an older key is left to expire. The key is in no plan, state or log.
+
+A stage that declares the input `token_grafana` gets Tackler's own key, the newest version of the secret `grafana-admin-key` in the
+seed project, at Apply, and `none` at Plan, as `token_temporal` works. No stage declares it yet.
+
 ## Keys made by hand (spec: `hand-made-keys`)
 
 Some keys can only be made by a person, in another service's console. Each has one file,
-`config/keys/<name>.md`: which secret holds it, how many days it lasts, the stage that reads it if one does,
+`config/keys/<name>.md`: which secret holds it, how many days it lasts (left out for a key that never expires), the stage that reads it if one does,
 and the steps to make and renew it. That file is the documentation, and the runs show it. `{seed}` in it is the seed
 project, `{versions}` the console's page where a value is added.
 

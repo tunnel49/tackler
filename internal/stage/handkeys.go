@@ -26,7 +26,7 @@ const renewWithin = 30 * 24 * time.Hour
 type handKey struct {
 	name, project string        // the secret that holds it
 	stage         string        // the stage that reads it, or ""
-	lifetime      time.Duration // how long it lasts, by the choice its steps name
+	lifetime      time.Duration // how long it lasts, by the choice its steps name; 0 when it never expires
 	title, steps  string        // the file's text, with its links filled in
 }
 
@@ -74,9 +74,13 @@ func parseHandKey(text, seed string) (handKey, error) {
 	if secret == nil {
 		return handKey{}, errors.New("its secret isn't projects/<project>/secrets/<name>")
 	}
-	days, err := strconv.Atoi(fields["lifetime-days"])
-	if err != nil || days <= 0 {
-		return handKey{}, errors.New("its lifetime-days isn't a positive number")
+	// A key that never expires has no lifetime-days; one that is given has to make sense.
+	days := 0
+	if value, given := fields["lifetime-days"]; given {
+		var err error
+		if days, err = strconv.Atoi(value); err != nil || days <= 0 {
+			return handKey{}, errors.New("its lifetime-days isn't a positive number")
+		}
 	}
 	k := handKey{project: secret[1], name: secret[2], stage: fields["stage"], lifetime: time.Duration(days) * 24 * time.Hour}
 	if k.stage != "" && !slices.Contains(stages, k.stage) {
@@ -133,7 +137,7 @@ func dueKeys(keys []handKey, now time.Time, gcloud func(...string) (run.Result, 
 			unknown(k, "gcloud's list can't be read", err)
 		case !found:
 			due = append(due, dueKey{handKey: k, missing: true, why: "It has no value yet."})
-		case expires.Sub(now) < renewWithin:
+		case k.lifetime > 0 && expires.Sub(now) < renewWithin:
 			due = append(due, dueKey{handKey: k, why: "It expires: renew it before " + expires.Format(time.DateOnly) + "."})
 		}
 	}

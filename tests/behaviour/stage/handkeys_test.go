@@ -107,6 +107,16 @@ func TestAKeyThatExpiresSoon(t *testing.T) {
 	textInOrder(t, res.Summary, keysSection, keyTitle, "renew it before "+time.Now().UTC().AddDate(0, 0, 25).Format(time.DateOnly), keyStep)
 }
 
+// Scenario: A key that doesn't expire
+func TestAKeyThatDoesntExpire(t *testing.T) {
+	text := strings.Replace(keyText, "lifetime-days: 365\n", "", 1)
+	res := startRun(t, planRun{files: map[string]string{keyFile: text}, answers: madeDaysAgo(1000)})
+	succeeded(t, res)
+	if strings.Contains(res.Summary, keysSection) {
+		t.Errorf("the run page names a key to make:\n%s", res.Summary)
+	}
+}
+
 // Scenario: The stage to apply needs the key
 func TestTheStageToApplyNeedsTheKey(t *testing.T) {
 	res := startRun(t, planRun{files: described, answers: noValue, changes: "3-weave"})
