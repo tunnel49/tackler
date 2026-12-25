@@ -352,11 +352,13 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
   them, also one `github_project_status_options` (`status_options`; taken out, the options stay as
-  they are) and one `github_project_view` per view (`views`, by Tackler's own name, in the address
+  they are), one `github_project_field` per field (`fields`; taken out, the field stays on GitHub) and
+  one `github_project_view` per view (`views`, by Tackler's own name, in the address
   as `weave/board`; taken out, the view is deleted). The live Weave project, its Status options and
   its views are imported (`maintenance.tf`, `imports/`; tackler#299), `By type` with one
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
-  and `Needs approval` are made by stage 2. A board hides the columns its filter leaves out, and GitHub's
+  and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
+  intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
   API has no other setting for them. Its linked repositories, and the issue types, are still
   loom's `planning` flow's (tackler#168).
 - **One credential per module:** no default `github` provider configuration; the

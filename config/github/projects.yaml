@@ -7,6 +7,9 @@
 # status_options (optional): every option of the project's Status field, in order. Renaming one in
 # place keeps the Status of its issues; taking one out clears it. Without the list, the options are
 # left as they are on GitHub.
+# fields (optional): single-select fields of the project's own, each by Tackler's own name for it. A new
+# name for a field, or for an option in its place, keeps the values of its items. Taking a field out leaves
+# it on GitHub.
 # views (optional): each by Tackler's own name for it, which stays when the view's name changes.
 # group_by and vertical_group_by (a board's columns) name a field of the project; a new layout or
 # grouping makes the view again. Taking a view out deletes it. Its sort order and visible columns
@@ -39,6 +42,24 @@ weave:
       color: gray
       description: Closed as a duplicate
   # A board has no setting for its columns: it hides those of a Status its filter leaves out.
+  fields:
+    # loom's intake sets it on every open pull request. Which files make which kind is a list in loom's
+    # config/planning.json, whose kinds have to be the options here.
+    pr-kind:
+      name: PR kind
+      options:
+        - name: Decision
+          color: pink
+          description: A decision record
+        - name: Design
+          color: purple
+          description: What should be built
+        - name: Code
+          color: blue
+          description: Something built or changed
+        - name: Other
+          color: gray
+          description: The rest, such as documentation
   views:
     board:
       name: Board
@@ -56,9 +77,11 @@ weave:
       name: Pull requests
       layout: board
       filter: is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d
+      group_by: PR kind
       vertical_group_by: Status
     # In review is every pull request that isn't a draft. GitHub itself keeps the review state.
     needs-approval:
       name: Needs approval
       layout: table
       filter: is:pr is:open status:"In review" -reviews:approved
+      group_by: PR kind
