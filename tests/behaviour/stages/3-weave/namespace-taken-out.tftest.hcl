@@ -23,6 +23,9 @@ run "apply_with_the_namespace" {
   override_module {
     target = module.grafana_key
   }
+  override_module {
+    target = module.grafana_repository
+  }
 }
 
 run "take_the_namespace_out" {

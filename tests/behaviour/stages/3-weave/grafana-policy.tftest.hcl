@@ -12,6 +12,9 @@ override_module {
 override_module {
   target = module.grafana_key
 }
+override_module {
+  target = module.grafana_repository
+}
 
 # Plan's placeholders for Tackler's keys.
 variables {
@@ -25,7 +28,7 @@ run "the_access_policy_of_looms_builds" {
   assert {
     condition = [for p in values(grafana_cloud_access_policy.this) : {
       name = p.name, region = p.region, scopes = tolist(p.scopes), realms = [for r in p.realm : { type = r.type, identifier = r.identifier, labels = length(r.label_policy) }]
-    }] == [{ name = "loom-builds", region = "prod-eu-west-2", scopes = tolist(["traces:write"]), realms = [{ type = "stack", identifier = "1978734", labels = 0 }] }]
+    }] == [{ name = "loom-builds", region = "prod-eu-west-4", scopes = tolist(["traces:write"]), realms = [{ type = "stack", identifier = "1978734", labels = 0 }] }]
     error_message = "the stage doesn't make exactly the access policy loom-builds, for the stack 1978734 alone, with the scope traces:write alone"
   }
 }

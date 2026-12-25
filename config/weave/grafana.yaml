@@ -1,13 +1,24 @@
 # What weave has at Grafana Cloud (tofu/3-weave): its access policies, each for the one stack and with only the
-# scopes it needs. Tackler makes each one's key, and a new one every year, and adds it to the secret key_secret names.
+# scopes it needs, and where its dashboards are. Tackler makes each policy's key, and a new one every year, and adds
+# it to the secret key_secret names.
 
-# The stack tunnel49, made by hand. Grafana shows both on the stack's page: its Instance ID, and its region.
+# The stack, made by hand. Its ID is the Instance ID on the stack's page. Its region is in the name that
+# tunnel49.grafana.net leads to (hg-gateway-cf-prod-eu-west-4.grafana.net).
 stack:
+  name: tunnel49
   id: "1978734"
-  region: prod-eu-west-2
+  region: prod-eu-west-4
 
 access_policies:
   # Loom's builds send what they did as traces.
   loom-builds:
     scopes: ["traces:write"]
     key_secret: projects/t49-ja2hvq/secrets/grafana-write-key # of project loom, read by its builds
+
+# Public GitHub repositories our Grafana reads dashboards from, once a minute. A dashboard is added or changed there.
+dashboards:
+  weave:
+    title: Weave
+    url: https://github.com/tunnel49/weave
+    branch: main
+    path: grafana/

@@ -12,6 +12,9 @@ override_module {
 override_module {
   target = module.grafana_key
 }
+override_module {
+  target = module.grafana_repository
+}
 
 # Plan's placeholders for Tackler's keys.
 variables {

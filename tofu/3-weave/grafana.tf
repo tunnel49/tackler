@@ -29,3 +29,12 @@ module "grafana_key" {
   region   = local.grafana.stack.region
   secret   = each.value.key_secret
 }
+
+# The dashboards are files in a repository, which Grafana reads itself (docs/decisions/0011-grafana-reads-dashboards-from-git/adr.md).
+module "grafana_repository" {
+  source     = "./modules/grafana-repository"
+  for_each   = local.grafana.dashboards
+  stack      = { name = local.grafana.stack.name, id = local.grafana.stack.id }
+  name       = each.key
+  repository = each.value
+}

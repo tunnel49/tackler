@@ -409,6 +409,9 @@ waits for it.
 - **Grafana Cloud:** `config/weave/grafana.yaml` names our one stack, made by hand, and lists the access policies (`scopes`,
   `key_secret`). Each is one `grafana_cloud_access_policy` for that stack alone (decision 0010). `tofu/3-weave/modules/grafana-key`
   makes its key with `cmd/grafana-key`, which lasts and is renewed as Temporal's are.
+- **Our Grafana's dashboards:** `config/weave/grafana.yaml` lists the repositories they are read from (`dashboards`, today weave's folder
+  `grafana/`). `tofu/3-weave/modules/grafana-repository` sets each up with `cmd/grafana-repository`, and again when its settings change. Grafana
+  then reads it by itself, so a new dashboard needs no Apply (decision 0011). An entry taken out stays at Grafana until a person deletes it.
 - **Access:** `iac-weave-ro`/`-rw` reach the stage's state and its key. `iac-weave-rw` may also add versions to the
   secrets in the units' projects, and read none.
 - **Versions and state:** OpenTofu `~> 1.13`, `temporalio/temporalcloud` 1.13.0 and `grafana/grafana` 5.3.0 with the OpenTofu
@@ -441,7 +444,7 @@ before it ends, also after a failure; if that fails, the message holds the accou
 `https://<stack>.grafana.net` (`GRAFANA_URL` in tests) under `/apis/provisioning.grafana.app/v0alpha1/namespaces/stacks-<stack ID>/repositories`:
 `POST` makes it and, on a 409, `PATCH` with `application/merge-patch+json` changes it, never a `PUT`. The program then asks `GET <name>` until
 `status.observedGeneration` equals `metadata.generation`, for two minutes at most. An unhealthy repository, or a sync that ends as `warning` or
-`error`, fails the program with Grafana's own messages. Nothing in `config/` or `tofu/` uses it yet.
+`error`, fails the program with Grafana's own messages.
 
 ## Keys made by hand (spec: `hand-made-keys`)
 

@@ -46,11 +46,12 @@ the key at Grafana. Either way it SHALL fail with the service's own message.
 
 ### Requirement: Loom's builds may only write traces to our stack
 The repository's configuration SHALL give Grafana Cloud exactly one access policy, `loom-builds`, for our stack `tunnel49` alone (its ID is
-`1978734`), with the scope `traces:write` alone.
+`1978734`), in the stack's region `prod-eu-west-4`, with the scope `traces:write` alone.
 
 #### Scenario: The access policy of Loom's builds
 - **WHEN** the stage `3-weave` is applied with the repository's configuration and a stand-in provider
-- **THEN** exactly one access policy is made, `loom-builds`, for the stack `1978734` alone, with the scope `traces:write` alone
+- **THEN** exactly one access policy is made, `loom-builds`, in the region `prod-eu-west-4`, for the stack `1978734` alone, with the scope
+  `traces:write` alone
 
 ### Requirement: Tackler makes and renews the builds' Grafana key
 For each access policy the configuration lists, an Apply of `3-weave` SHALL make a key at Grafana that lasts 548 days and add it to the secret
@@ -120,3 +121,12 @@ the account before it ends, also when a step fails.
 #### Scenario: Deleting the service account fails
 - **WHEN** the program is run and Grafana refuses to delete the service account
 - **THEN** it fails with Grafana's message and the ID of the account to delete by hand, and the output holds no token
+
+### Requirement: Our Grafana reads the dashboards in weave
+For each repository the configuration lists, an Apply of `3-weave` SHALL tell the Grafana of our stack to read dashboards from it, and SHALL do so
+again when its address, branch, folder or title changes. The repository's configuration SHALL list exactly one, `weave`: the folder `grafana/`
+on `main` of `https://github.com/tunnel49/weave`.
+
+#### Scenario: The plan shows the repository Grafana reads
+- **WHEN** the stage is planned with the repository's configuration
+- **THEN** the plan sets up exactly one repository, `weave`, for the stack `1978734`, and names its address, branch and folder
