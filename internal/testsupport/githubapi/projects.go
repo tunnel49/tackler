@@ -214,6 +214,9 @@ func (s *Server) updateProjectFieldLocked(w http.ResponseWriter, input map[strin
 				}
 				options = append(options, o)
 			}
+			if name, ok := input["name"].(string); ok && name != "" {
+				f.Name = name
+			}
 			if len(options) > 0 { // GitHub ignores an empty input
 				s.setOptionsLocked(data, f, options)
 			}
@@ -224,6 +227,63 @@ func (s *Server) updateProjectFieldLocked(w http.ResponseWriter, input map[strin
 		}
 	}
 	graphQLError(w, "NOT_FOUND", "Could not resolve to a node with the global id of '"+id+"'")
+}
+
+// createProjectFieldLocked carries out createProjectV2Field with input: a single-select field
+// with the options sent, each with name, colour in capitals and description; a name the project
+// has is refused; s.mu must be held.
+func (s *Server) createProjectFieldLocked(w http.ResponseWriter, input map[string]any) {
+	id, _ := input["projectId"].(string)
+	name, _ := input["name"].(string)
+	if input["dataType"] != "SINGLE_SELECT" || name == "" {
+		graphQLError(w, "", "Variable $input of type CreateProjectV2FieldInput! was provided invalid value for dataType or name")
+		return
+	}
+	var options []ProjectOption
+	sent, _ := input["singleSelectOptions"].([]any)
+	for _, v := range sent {
+		m, _ := v.(map[string]any)
+		var o ProjectOption
+		var named, colored, described bool
+		o.Name, named = m["name"].(string)
+		o.Color, colored = m["color"].(string)
+		o.Description, described = m["description"].(string)
+		if !named || !colored || !described || o.Color != strings.ToUpper(o.Color) {
+			graphQLError(w, "", "Variable $input of type CreateProjectV2FieldInput! was provided invalid value for singleSelectOptions")
+			return
+		}
+		options = append(options, o)
+	}
+	for _, projects := range s.projects {
+		for _, p := range projects {
+			if p.NodeID != id {
+				continue
+			}
+			data := s.projectDataLocked(id)
+			if slices.ContainsFunc(data.fields, func(f *ProjectField) bool { return strings.EqualFold(f.Name, name) }) {
+				graphQLError(w, "UNPROCESSABLE", "Name has already been taken")
+				return
+			}
+			s.projectIDs++
+			f := &ProjectField{NodeID: fmt.Sprintf("PVTSSF_fake%04d", s.projectIDs), Name: name}
+			data.fields = append(data.fields, f)
+			s.setOptionsLocked(data, f, options)
+			writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"createProjectV2Field": map[string]any{
+				"projectV2Field": map[string]any{"id": f.NodeID},
+			}}})
+			return
+		}
+	}
+	graphQLError(w, "NOT_FOUND", "Could not resolve to a node with the global id of '"+id+"'")
+}
+
+// DeleteProjectField takes the field name out of org's project number, as a change made outside
+// Tackler: no request is recorded.
+func (s *Server) DeleteProjectField(org string, number int, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data := s.projectDataLocked(s.projects[strings.ToLower(org)][number].NodeID)
+	data.fields = slices.DeleteFunc(data.fields, func(f *ProjectField) bool { return f.Name == name })
 }
 
 // SetProject puts p in org, replacing the project of the same number but keeping its node ID,
