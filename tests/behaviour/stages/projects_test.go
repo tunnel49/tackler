@@ -49,6 +49,7 @@ func TestTheWeaveProjectIsConfigured(t *testing.T) {
 // Requirement: Stage 2 plans the configured Status options and views
 
 // Scenario: Listed Status options and views are planned
+// Scenario: A listed field is planned
 func TestListedStatusOptionsAndViewsArePlanned(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
@@ -60,6 +61,7 @@ func TestListedStatusOptionsAndViewsArePlanned(t *testing.T) {
 }
 
 // Scenario: The Weave project's Status options and views are configured
+// Scenario: The Weave project's field PR kind is configured
 func TestTheWeaveProjectsStatusOptionsAndViewsAreConfigured(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
@@ -127,6 +129,7 @@ func TestAProjectTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 // Requirement: Taking Status options or a view out of the configuration
 
 // Scenario: Status options taken out stay on GitHub, a view taken out is deleted
+// Scenario: A field taken out stays on GitHub
 func TestStatusOptionsTakenOutStayAndAViewTakenOutIsDeleted(t *testing.T) {
 	t.Parallel()
 	api := githubapi.New(t)
@@ -144,6 +147,11 @@ func TestStatusOptionsTakenOutStayAndAViewTakenOutIsDeleted(t *testing.T) {
 		t.Fatalf("after the first apply project 7 has the views %v and the options %+v, want Lanes, Open and two options", got, options.Options)
 	}
 
+	size, ok := api.ProjectFieldNamed("tunnel49", 7, "Size")
+	if !ok || len(size.Options) != 2 {
+		t.Fatalf("after the first apply project 7's field Size is %+v, want it with two options", size)
+	}
+
 	s.plant("2-github", "board-with-one-view.projects.yaml", "config/github/projects.yaml")
 	before := len(api.Requests())
 	s.must(apply...)
@@ -156,6 +164,9 @@ func TestStatusOptionsTakenOutStayAndAViewTakenOutIsDeleted(t *testing.T) {
 	}
 	if now, _ := api.ProjectFieldNamed("tunnel49", 7, "Status"); !reflect.DeepEqual(now, options) {
 		t.Errorf("project 7's Status field is %+v, want it kept, %+v", now, options)
+	}
+	if now, _ := api.ProjectFieldNamed("tunnel49", 7, "Size"); !reflect.DeepEqual(now, size) {
+		t.Errorf("project 7's field Size is %+v, want it kept, %+v", now, size)
 	}
 }
 
@@ -210,9 +221,10 @@ func TestProjectsArePlannedWithNoRequestToGitHub(t *testing.T) {
 
 // Requirement: The live Weave project is adopted unchanged
 
-// The addresses of the Weave project's Status options and views in stage 2.
+// The addresses of the Weave project's Status options, field and views in stage 2.
 const (
 	weaveOptions = `module.planning.github_project_status_options.this["weave"]`
+	weaveKind    = `module.planning.github_project_field.this["weave/pr-kind"]`
 	weaveBoard   = `module.planning.github_project_view.this["weave/board"]`
 	weaveByType  = `module.planning.github_project_view.this["weave/by-type"]`
 	weavePulls   = `module.planning.github_project_view.this["weave/pull-requests"]`
@@ -220,7 +232,7 @@ const (
 )
 
 // listedProjects are the addresses of what the repository's config/github/projects.yaml lists.
-var listedProjects = map[string]bool{weaveProject: true, weaveOptions: true, weaveBoard: true, weaveByType: true, weavePulls: true, weaveNeeds: true}
+var listedProjects = map[string]bool{weaveProject: true, weaveOptions: true, weaveKind: true, weaveBoard: true, weaveByType: true, weavePulls: true, weaveNeeds: true}
 
 // describedWeave are the repository's descriptions of the Weave project's objects, by address.
 func describedWeave(t *testing.T) map[string]importdesc.Description {
@@ -292,7 +304,7 @@ func TestTheDescribedWeaveProjectPlansOnlyChangesToViews(t *testing.T) {
 	t.Parallel()
 	_, changes := seededPlan(t, "module.planning", describedWeave(t))
 	want := map[string][]string{
-		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveBoard: {"update"}, weaveByType: {"delete", "create"}, weavePulls: {"create"}, weaveNeeds: {"create"},
+		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveKind: {"create"}, weaveBoard: {"update"}, weaveByType: {"delete", "create"}, weavePulls: {"create"}, weaveNeeds: {"create"},
 	}
 	for address, c := range changes {
 		if !slices.Equal(c.Change.Actions, want[address]) {
@@ -360,20 +372,21 @@ func liveWeave(t *testing.T, descs map[string]importdesc.Description) *githubapi
 	return api
 }
 
-// onlyTheseViewWrites says whether writes change one view, delete one and make By type, Pull requests and Needs approval, in any
-// order but with By type made after the delete.
-func onlyTheseViewWrites(writes []string) bool {
+// onlyTheseWrites says whether writes make the field PR kind, change one view, delete one and make By type, Pull requests and
+// Needs approval, in any order but with By type made after the delete, and the views grouped by the field after the field.
+func onlyTheseWrites(writes []string) bool {
 	at := func(text string) int {
 		return slices.IndexFunc(writes, func(w string) bool { return strings.Contains(w, text) })
 	}
 	deleted, byType := at("deleteProjectV2View"), at(`"name":"By type"`)
 	pulls, needs := at(`"name":"Pull requests"`), at(`"name":"Needs approval"`)
-	updated := at("updateProjectV2View")
-	return len(writes) == 5 && updated >= 0 && deleted >= 0 && deleted < byType && pulls >= 0 && needs >= 0
+	updated, field := at("updateProjectV2View"), at("createProjectV2Field")
+	return len(writes) == 6 && field >= 0 && field < pulls && field < needs && updated >= 0 && deleted >= 0 && deleted < byType
 }
 
 // Scenario: The Weave project is imported without a write
 // Scenario: The By type view is imported and replaced
+// Scenario: The field is made before the views grouped by it
 // (With the repository's own maintenance.tf, whose import blocks the harness takes out of the
 // stage's copy; what the plan reads is compared as Apply compares it, stage.LiveDifferences, and
 // the plan with the one Plan seals, stage.CompareImporting.)
@@ -401,7 +414,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 	fresh := []byte(s.must("show", "-json", "plan"))
 
 	for address, c := range moduleChanges(s, "module.planning", "plan") {
-		if address == weavePulls || address == weaveNeeds {
+		if address == weaveKind || address == weavePulls || address == weaveNeeds {
 			continue // made, not imported
 		}
 		want := []string{"no-op"}
@@ -428,8 +441,8 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 
 	// The saved plan holds every input but the ephemeral tokens.
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
-	if got := projectWrites(api.Requests()); !onlyTheseViewWrites(got) {
-		t.Errorf("the writes %v, want only Board changed, By type deleted and made, and Pull requests and Needs approval made", got)
+	if got := projectWrites(api.Requests()); !onlyTheseWrites(got) {
+		t.Errorf("the writes %v, want only PR kind made, Board changed, By type deleted and made, and Pull requests and Needs approval made after PR kind", got)
 	}
 	if got := viewNames(api, 2); !slices.Equal(got, []string{"Board", "By type", "Needs approval", "Pull requests"}) {
 		t.Errorf("project 2 has the views %v, want Board, By type, Needs approval and Pull requests once each", got)

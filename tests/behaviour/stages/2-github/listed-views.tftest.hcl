@@ -1,4 +1,5 @@
 # Scenario: Listed Status options and views are planned
+# Scenario: A listed field is planned
 # (openspec/specs/github-projects/spec.md.)
 # Runs with the test projects of board-with-views.projects.yaml.
 
@@ -47,6 +48,12 @@ run "listed_status_options_and_views_are_planned" {
       ["Done", "green", ""],
     ])
     error_message = "project 7's Status options are not planned as listed"
+  }
+  assert {
+    condition = jsonencode([
+      for key, f in module.planning.fields : [key, f.project, f.name, [for o in f.options : [o.name, o.color, o.description]]]
+    ]) == jsonencode([["board/size", 7, "Size", [["Small", "green", "A day"], ["Large", "red", ""]]]])
+    error_message = "stage 2 does not plan exactly the field board/size, as listed"
   }
   assert {
     condition     = toset(keys(module.planning.views)) == toset(["board/lanes", "board/open"])

@@ -1,4 +1,4 @@
-# The test projects with board's Status options and views (openspec/specs/github-projects/spec.md).
+# The test projects with board's Status options, field and views (openspec/specs/github-projects/spec.md).
 board:
   number: 7
   title: Board
@@ -9,6 +9,15 @@ board:
       description: Ready
     - name: Done
       color: green
+  fields:
+    size:
+      name: Size
+      options:
+        - name: Small
+          color: green
+          description: A day
+        - name: Large
+          color: red
   views:
     lanes:
       name: Lanes
