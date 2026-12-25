@@ -427,6 +427,22 @@ to the second, is added to `-name`; an older key is left to expire. The key is i
 A stage that declares the input `token_grafana` gets Tackler's own key, the newest version of the secret `grafana-admin-key` in the
 seed project, at Apply, and `none` at Plan, as `token_temporal` works. Stage `3-weave` declares it.
 
+## Dashboards at our Grafana (spec: `grafana-cloud`)
+
+The dashboards are files in weave's repository, so that a change of one is reviewed and can be taken back. `cmd/grafana-repository`
+(`internal/grafanarepository`) tells a stack's Grafana to read them from a folder and branch of a public GitHub repository, once a
+minute, with no GitHub key and no right to write (`workflows` is empty). Grafana's own pages insist on a GitHub token and leave nothing
+written down, but its API takes the setting without one. Its flags are `-stack`, `-stack-id`, `-name`, `-title`, `-url`, `-branch` and `-path`;
+Tackler's key comes from `TF_VAR_token_grafana`, and `none` (Plan) fails before anything is called.
+
+It signs in with a service account it makes for itself (`POST instances/<stack>/api/serviceaccounts`, role `Admin`, named with the time in
+UTC, and a token of 600 seconds) at `https://www.grafana.com/api/` (`GRAFANA_CLOUD_API_URL` in tests, without the `v1/` of `grafana-key`), and deletes it
+before it ends, also after a failure; if that fails, the message holds the account's ID. The repository is an object at
+`https://<stack>.grafana.net` (`GRAFANA_URL` in tests) under `/apis/provisioning.grafana.app/v0alpha1/namespaces/stacks-<stack ID>/repositories`:
+`POST` makes it and, on a 409, `PATCH` with `application/merge-patch+json` changes it, never a `PUT`. The program then asks `GET <name>` until
+`status.observedGeneration` equals `metadata.generation`, for two minutes at most. An unhealthy repository, or a sync that ends as `warning` or
+`error`, fails the program with Grafana's own messages. Nothing in `config/` or `tofu/` uses it yet.
+
 ## Keys made by hand (spec: `hand-made-keys`)
 
 Some keys can only be made by a person, in another service's console. Each has one file,
