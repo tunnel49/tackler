@@ -61,7 +61,7 @@ kms:
 
 # The secrets of Loom's workflows (tunnel49/weave, decision 0012), each read by the one GitHub
 # environment that needs it. Tackler makes a secret empty. temporal-api-key's value comes from
-# Tackler too (stage 3-weave), claude-token's by hand, in Google Cloud's console under Secret Manager, New
+# Tackler too (stage 3-weave), the others' by hand, in Google Cloud's console under Secret Manager, New
 # version; the admin group's two roles read no value.
 secrets:
   # The key Loom's builds sign in to Temporal Cloud with.
@@ -82,6 +82,18 @@ secrets:
     iam:
       roles/secretmanager.secretAccessor:
         - $github_environment:github/tunnel49/loom:act
+      roles/secretmanager.viewer:
+        - group:gcp-organization-admins@tunnel49.net
+      roles/secretmanager.secretVersionAdder:
+        - group:gcp-organization-admins@tunnel49.net
+  # The key Loom's builds send data to Grafana Cloud with: a token of an access policy there that may only
+  # write metrics, logs and traces.
+  grafana-write-key:
+    global_replica_locations:
+      europe-north1:
+    iam:
+      roles/secretmanager.secretAccessor:
+        - $github_environment:github/tunnel49/loom:build
       roles/secretmanager.viewer:
         - group:gcp-organization-admins@tunnel49.net
       roles/secretmanager.secretVersionAdder:
