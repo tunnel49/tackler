@@ -7,8 +7,8 @@ Manager and makes a new one each year. Access policies are made with Grafana's p
 - Don't make a token with the Grafana provider: it would be in the state.
 - Give each user of Grafana Cloud an access policy of its own, for our one stack, with only the scopes it needs.
 - Tackler's own key is in the secret `grafana-admin-key`. Only Apply reads it, so Plan can't see what is live at Grafana.
-- It has no expiry date. Whoever stole it would use it at once and could make keys that outlive it, while a missed renewal would
-  stop Tackler. After a leak, delete it at Grafana.
+- It has no expiry date as long as a person rotates it. Whoever stole it would use it at once and could make keys that outlive it,
+  while a missed renewal would stop Tackler. Once Tackler rotates it itself, it gets one. After a leak, delete it at Grafana.
 - Treat that key as if it could do anything at Grafana Cloud: whether it can give out more rights than it has isn't documented.
 
 **Turned down**
