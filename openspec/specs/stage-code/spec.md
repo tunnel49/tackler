@@ -271,11 +271,11 @@ bucket that holds a stage's state or what a stage hands on SHALL delete anything
 - **WHEN** stage 0 is planned with the test inputs
 - **THEN** none of `iac-org-state`, `iac-stage-state` and `iac-outputs` has a lifecycle rule
 
-### Requirement: Stage 0 makes the secret for Tackler's Temporal key, never a version
-Stage 0 SHALL make the Secret Manager secret `temporal-admin-key` in the seed project, kept in the
-stage's location, and no version of it: the key is added by hand.
+### Requirement: Stage 0 makes the secrets for Tackler's own keys, never a version
+Stage 0 SHALL make the Secret Manager secrets `temporal-admin-key` and `grafana-admin-key` in the seed project, kept in
+the stage's location, and no version of them: the keys are added by hand.
 
-#### Scenario: The Temporal key's secret is planned without a value
+#### Scenario: The secrets for Tackler's own keys are planned without a value
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** a secret `temporal-admin-key` is planned in the seed project the inputs name, replicated only in the location the inputs name
+- **THEN** the secrets `temporal-admin-key` and `grafana-admin-key` are planned in the seed project the inputs name, replicated only in the location the inputs name
 - **AND** no secret version is planned

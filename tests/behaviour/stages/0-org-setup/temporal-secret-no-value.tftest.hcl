@@ -1,4 +1,4 @@
-# Scenario: The Temporal key's secret is planned without a value
+# Scenario: The secrets for Tackler's own keys are planned without a value
 # (openspec/specs/stage-code/spec.md.)
 
 mock_provider "google" {}
@@ -115,5 +115,13 @@ run "the_temporal_keys_secret_is_planned_without_a_value" {
   assert {
     condition     = [for r in google_secret_manager_secret.temporal.replication[0].user_managed[0].replicas : r.location] == [var.location]
     error_message = "the secret temporal-admin-key is not replicated only in the location the inputs name"
+  }
+  assert {
+    condition     = google_secret_manager_secret.grafana.secret_id == "grafana-admin-key" && google_secret_manager_secret.grafana.project == "t49-seedaa"
+    error_message = "no secret grafana-admin-key is planned in the seed project t49-seedaa"
+  }
+  assert {
+    condition     = [for r in google_secret_manager_secret.grafana.replication[0].user_managed[0].replicas : r.location] == [var.location]
+    error_message = "the secret grafana-admin-key is not replicated only in the location the inputs name"
   }
 }

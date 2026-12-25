@@ -271,6 +271,20 @@ resource "google_secret_manager_secret" "temporal" {
   depends_on = [google_project_service.seed]
 }
 
+# Tackler's own key for Grafana Cloud, made at Grafana and added here by hand (config/keys/).
+resource "google_secret_manager_secret" "grafana" {
+  project   = var.seed_project
+  secret_id = "grafana-admin-key"
+  replication {
+    user_managed {
+      replicas {
+        location = var.location
+      }
+    }
+  }
+  depends_on = [google_project_service.seed]
+}
+
 resource "google_service_account" "iac" {
   for_each     = local.iac_accounts
   project      = var.seed_project

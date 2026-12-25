@@ -35,8 +35,8 @@ run "every_repository_takes_issues_from_collaborators_only" {
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave", "recordings"])
-    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple, weave and recordings"
+    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave", "starling"])
+    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple, weave and starling"
   }
   assert {
     condition     = alltrue([for s in module.repos.settings : s.issue_creation_policy == "collaborators_only"])

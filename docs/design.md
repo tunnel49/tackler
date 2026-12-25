@@ -51,7 +51,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring;
   that role may still be granted (tackler#94).
 - **Plan and approved Apply runs** hold `roles/secretmanager.viewer` on
-  `temporal-admin-key`: they see which versions it has, never a value (see "Keys made by hand").
+  `temporal-admin-key` and `grafana-admin-key`: they see which versions each has, never a value (see "Keys made by hand").
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -60,7 +60,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   the `plan` environment on any branch (tackler#307; never a tag or a pull request's merge ref).
   So whoever can push a branch can run code that reads every stage's state, before any review.
   Approved `apply` runs may act as the read-write identities (FAST's `iac-*-rw`), list the key ring, sign with
-  the four App keys and read `gandi-read`, `gandi-write` and `temporal-admin-key`. Approved `app-import` runs may list
+  the four App keys and read `gandi-read`, `gandi-write`, `temporal-admin-key` and `grafana-admin-key`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
   App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
   (`roles/secretmanager.secretVersionAdder`, which reads none); never a state key, another
@@ -104,8 +104,8 @@ the accounts (tackler#280, tackler#303), those of the `plan` environment are tac
 identity pool `github` and its provider `tackler`, the key ring with the five state keys and
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
-and secret; never a version in stage code, so no value is in a plan or state), the secret
-`temporal-admin-key` (Tackler's key for Temporal Cloud, likewise), the two custom roles app-import uses, the custom role
+and secret; never a version in stage code, so no value is in a plan or state), the secrets
+`temporal-admin-key` and `grafana-admin-key` (Tackler's own keys for Temporal Cloud and Grafana Cloud, likewise), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization with a folder for
 each unit inside it, and the object it hands on in `iac-outputs`; and the organization baseline (spec
@@ -323,7 +323,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
   `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom,
-  temple, weave and recordings, all with the first on, so GitHub deletes a PR's branch once it merges
+  temple, weave and starling, all with the first on, so GitHub deletes a PR's branch once it merges
   (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
@@ -334,9 +334,9 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   repository taken out is only forgotten: its settings stay on GitHub.
 - **New repositories:** a repository listed there with `create` (visibility, optional template) is
   also a `github_repository`, made before its settings and rulesets in the same apply
-  (tackler#335); today weave (tackler#344) and recordings (tackler#401) are, public with a README
-  only. A new one's labels and project link go in a later pull request: their
-  modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
+  (tackler#335); today weave (tackler#344) and starling (tackler#401) are, public with a README
+  only. A rename takes `moved` blocks for the repository and its settings (tackler#405). A new one's
+  labels and project link go in a later pull request: their modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
   `<repository>/<name>`) with its branches, required checks, merge queue and rules (`deletion`,
