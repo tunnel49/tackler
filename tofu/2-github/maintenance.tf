@@ -76,3 +76,15 @@ import {
   to = module.repos.github_repository_ruleset.this["temple/backup"]
   id = "temple/29215025"
 }
+
+# 2026-12-25: the repository recordings is renamed to starling (tackler#405), in place
+moved {
+  from = module.repos.github_repository.this["recordings"]
+  to   = module.repos.github_repository.this["starling"]
+}
+
+# 2026-12-25: its settings go with it (tackler#405); they are sent again under the new name
+moved {
+  from = module.repos.github_repository_settings.this["recordings"]
+  to   = module.repos.github_repository_settings.this["starling"]
+}
