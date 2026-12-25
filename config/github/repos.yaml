@@ -17,7 +17,7 @@
 # allow_auto_merge: on only where the default branch has a merge queue and no merge needs an Apply
 # after it: a pull request with auto-merge on goes in at its approval (tackler#399).
 # topics: all of the repository's topics, in lower case; one added by hand is taken off again. The
-# topic loom marks a repository Loom's automation works on, so tackler and weave have none.
+# topic loom marks a repository Loom's automation works on, so tackler, weave and recordings have none.
 # Left out, the same (tackler#313).
 tackler:
   delete_branch_on_merge: true
@@ -62,6 +62,21 @@ temple:
   allow_auto_merge: false
   topics: [loom]
 weave:
+  create: {visibility: public}
+  delete_branch_on_merge: true
+  pull_request_creation_policy: collaborators_only
+  issue_creation_policy: collaborators_only
+  squash_merge_commit_title: PR_TITLE
+  squash_merge_commit_message: PR_BODY
+  merge_commit_title: PR_TITLE
+  merge_commit_message: PR_BODY
+  has_wiki: false
+  allow_squash_merge: true
+  allow_merge_commit: true
+  allow_rebase_merge: true
+  allow_auto_merge: false
+  topics: []
+recordings:
   create: {visibility: public}
   delete_branch_on_merge: true
   pull_request_creation_policy: collaborators_only
