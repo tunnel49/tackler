@@ -69,14 +69,6 @@ commits that take the pull request's title and description.
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
 - **THEN** the settings planned for `tackler`, `loom`, `temple` and `weave` each have both titles `PR_TITLE` and both messages `PR_BODY`
 
-### Requirement: Repositories have no wiki, every merge method and no auto-merge
-On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan the wiki off,
-squash, merge and rebase merges allowed, and auto-merge off.
-
-#### Scenario: Every repository has no wiki, every merge method and no auto-merge
-- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple` and `weave` each have `has_wiki` and `allow_auto_merge` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
-
 ### Requirement: Only collaborators open issues
 On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan that only
 collaborators may open issues.
@@ -112,3 +104,13 @@ repository: one listed without `create` has to exist already.
 #### Scenario: The repository weave is created public, with a README only
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
 - **THEN** exactly one repository is planned to be created: `weave`, public, with no template
+
+### Requirement: Repositories have no wiki and every merge method, and only loom has auto-merge
+On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan the wiki off, and
+squash, merge and rebase merges allowed. It SHALL plan auto-merge on for loom, whose `main` has a
+merge queue, and off for the others.
+
+#### Scenario: Every repository has no wiki and every merge method, and only loom has auto-merge
+- **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
+- **THEN** the settings planned for `tackler`, `loom`, `temple` and `weave` each have `has_wiki` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
+- **AND** `allow_auto_merge` is true for `loom` and false for `tackler`, `temple` and `weave`
