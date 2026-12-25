@@ -1,4 +1,5 @@
 # Scenario: The Weave project's Status options and views are configured
+# Scenario: The Weave project's field PR kind is configured
 # (openspec/specs/github-projects/spec.md.)
 # Runs with the repository's config/github/projects.yaml.
 
@@ -41,13 +42,19 @@ run "the_weave_projects_status_options_and_views_are_configured" {
     error_message = "project 2's Status options are not planned as the issue statuses, in order"
   }
   assert {
+    condition = jsonencode([
+      for f in module.planning.fields : [f.project, f.name, [for option in f.options : option.name]]
+    ]) == jsonencode([[2, "PR kind", ["Decision", "Design", "Code", "Other"]]])
+    error_message = "stage 2 does not plan exactly the field PR kind of project 2, as configured"
+  }
+  assert {
     condition = toset([
       for v in module.planning.views : jsonencode([v.project, v.name, v.layout, v.filter, v.group_by, v.vertical_group_by])
       ]) == toset([
       jsonencode([2, "Board", "board", "is:issue -status:\"In review\",\"Not planned\",Duplicate", null, "Status"]),
       jsonencode([2, "By type", "table", "is:open", "Type", null]),
-      jsonencode([2, "Pull requests", "board", "is:pr is:open status:\"In progress\",\"In review\" OR is:pr status:Done updated:>=@today-1d", null, "Status"]),
-      jsonencode([2, "Needs approval", "table", "is:pr is:open status:\"In review\" -reviews:approved", null, null]),
+      jsonencode([2, "Pull requests", "board", "is:pr is:open status:\"In progress\",\"In review\" OR is:pr status:Done updated:>=@today-1d", "PR kind", "Status"]),
+      jsonencode([2, "Needs approval", "table", "is:pr is:open status:\"In review\" -reviews:approved", "PR kind", null]),
     ])
     error_message = "stage 2 does not plan exactly the views Board, By type, Pull requests and Needs approval of project 2, as configured"
   }

@@ -1,6 +1,6 @@
 # planning: the organization's existing GitHub Projects, with the planning module's own
 # credential. Keyed by Tackler's own name for the project, so a new title is an update. It never
-# creates or deletes a project. Status options and views are managed where the project lists them.
+# creates or deletes a project. Status options, fields and views are managed where the project lists them.
 
 terraform {
   required_providers {
@@ -11,7 +11,7 @@ terraform {
 }
 
 variable "projects" {
-  description = "Tackler's name for a project to its number, title, short description, Status options and views."
+  description = "Tackler's name for a project to its number, title, short description, Status options, fields and views."
   type = map(object({
     number            = number
     title             = string
@@ -22,6 +22,14 @@ variable "projects" {
       color       = string
       description = optional(string, "")
     })))
+    fields = optional(map(object({
+      name = string
+      options = list(object({
+        name        = string
+        color       = string
+        description = optional(string, "")
+      }))
+    })), {})
     views = optional(map(object({
       name              = string
       layout            = string
@@ -33,6 +41,13 @@ variable "projects" {
 }
 
 locals {
+  # Each field, keyed by Tackler's names: "<project>/<field>".
+  fields = merge([
+    for key, project in var.projects : {
+      for name, field in project.fields : "${key}/${name}" => merge(field, { project = project.number })
+    }
+  ]...)
+
   # Each view, keyed by Tackler's names: "<project>/<view>".
   views = merge([
     for key, project in var.projects : {
@@ -56,8 +71,19 @@ resource "github_project_status_options" "this" {
   options = each.value.status_options
 }
 
+resource "github_project_field" "this" {
+  for_each = local.fields
+
+  project = each.value.project
+  name    = each.value.name
+  options = each.value.options
+}
+
 resource "github_project_view" "this" {
   for_each = local.views
+
+  # A view can be grouped by a field only once the project has it.
+  depends_on = [github_project_field.this]
 
   project           = each.value.project
   name              = each.value.name
@@ -75,6 +101,11 @@ output "projects" {
 output "status_options" {
   description = "The managed Status options, by Tackler's name for their project."
   value       = github_project_status_options.this
+}
+
+output "fields" {
+  description = "The managed fields, by \"<project>/<field>\", both Tackler's names."
+  value       = github_project_field.this
 }
 
 output "views" {
