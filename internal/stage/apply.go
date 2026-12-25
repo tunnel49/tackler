@@ -141,8 +141,11 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			return stop(stderr, err.Error())
 		}
 	}
-	if declared[temporalInput] {
-		key, err := temporalKey(seed, gcloud, stdout)
+	for _, k := range ownKeys {
+		if !declared[k.input] {
+			continue
+		}
+		key, err := ownKey(k, seed, gcloud, stdout)
 		if err != nil {
 			msg := "nothing was applied to stage " + stage + ": " + err.Error()
 			if err := j.showStageKeys(stage, seed, cfg.summary, stderr); err != nil {
@@ -150,7 +153,10 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 			}
 			return stop(stderr, msg)
 		}
-		readCreds = map[string]string{"TF_VAR_" + temporalInput: key}
+		if readCreds == nil {
+			readCreds = map[string]string{}
+		}
+		readCreds["TF_VAR_"+k.input] = key
 	}
 	// The sealed move: the state is copied, unchanged, then the stage's backend is the new place
 	// (design.md Decision 3 of stage-state-move).
@@ -316,20 +322,23 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// temporalInput is the input a stage declares to get Tackler's key for Temporal Cloud, and
-// temporalSecret the secret in the seed project that holds it (openspec/specs/stage-apply, "Apply
-// gives Tackler's Temporal key to the stage that asks for it").
-const (
-	temporalInput  = "token_temporal"
-	temporalSecret = "temporal-admin-key"
+// ownedKey is one of Tackler's own keys for another service: the input a stage declares to get it, the
+// secret in the seed project that holds it, and the service's name (openspec/specs/stage-apply, "Apply
+// gives Tackler's Temporal key to the stage that asks for it" and the same for Grafana).
+type ownedKey struct{ input, secret, service string }
+
+var (
+	temporalKey = ownedKey{"token_temporal", "temporal-admin-key", "Temporal Cloud"}
+	grafanaKey  = ownedKey{"token_grafana", "grafana-admin-key", "Grafana Cloud"}
+	ownKeys     = []ownedKey{temporalKey, grafanaKey}
 )
 
-// temporalKey reads Tackler's key for Temporal Cloud with the job's own sign-in, and masks it.
-func temporalKey(seed string, gcloud func(...string) (run.Result, error), stdout io.Writer) (string, error) {
-	res, err := gcloud("secrets", "versions", "access", "latest", "--secret="+temporalSecret, "--project="+seed)
+// ownKey reads Tackler's key for a service with the job's own sign-in, and masks it.
+func ownKey(k ownedKey, seed string, gcloud func(...string) (run.Result, error), stdout io.Writer) (string, error) {
+	res, err := gcloud("secrets", "versions", "access", "latest", "--secret="+k.secret, "--project="+seed)
 	key := strings.TrimSpace(res.Stdout)
 	if f := res.Failed(err); f != nil || key == "" {
-		return "", fmt.Errorf("can't read Tackler's key for Temporal Cloud from the secret %s in project %s: %w", temporalSecret, seed, orEmpty(f, "its newest version is empty"))
+		return "", fmt.Errorf("can't read Tackler's key for %s from the secret %s in project %s: %w", k.service, k.secret, seed, orEmpty(f, "its newest version is empty"))
 	}
 	fmt.Fprintln(stdout, "::add-mask::"+key)
 	return key, nil
