@@ -20,4 +20,5 @@ The lines above are all that the factory's own agents get. What follows is for e
 
 - Behaviour: `openspec/specs/`. It changes only through an OpenSpec change (`openspec/changes/`).
 - How it fits together, command by command: `docs/design.md`.
+- Settings made by hand, with their values: `docs/settings-by-hand.md`. Change the row when a setting changes.
 - Pull requests: https://github.com/tunnel49/loom/blob/main/docs/conventions.md

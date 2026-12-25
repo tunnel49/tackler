@@ -1,0 +1,77 @@
+# Settings made by hand
+
+These settings are made by a person in a web page, since no code sets them yet or can. Nothing notices when one
+changes, so this list holds what it takes to set each one again.
+
+- **Whoever changes a setting by hand changes its row here** in a pull request the same day: the value, the
+  reason and the date. A new one gets a new row.
+- A row goes away when code takes the setting over.
+- Never write a key or another secret here, only where it is kept.
+
+How sure a value is, as of 2026-12-25:
+**Read back** = read from GitHub's API that day. **Written down** = the value we wanted, from our docs or issues;
+Claude's sessions can't read the live one. **Unknown** = nobody has written the value down.
+
+## Organization rulesets
+On the [rulesets page](https://github.com/organizations/tunnel49/settings/rules). All active. By hand because no App may administer the organization ([ADR 0005](decisions/0005-no-app-with-organization-admin/adr.md)). Reasons: [weave ADR 0016](https://github.com/tunnel49/weave/blob/main/docs/decisions/0016-merge-rules-for-the-organization/adr.md) and [weave#38](https://github.com/tunnel49/weave/issues/38). To be taken over by [tackler#118](https://github.com/tunnel49/tackler/issues/118), which needs [tackler#260](https://github.com/tunnel49/tackler/issues/260).
+
+| Ruleset | Value, read back | Set |
+|---|---|---|
+| [`approval`](https://github.com/organizations/tunnel49/settings/rules/30332837) | Branches: default, `environment`, `environment/*`. Pull request with 1 approval, dismissed on push, squash only, extra approval for unattributed changes on. Code owners, approval of the last push and resolved conversations off. **Keep it alone in its ruleset:** the merging App is to skip this one only | 2026-12-23 |
+| [`protected-branches`](https://github.com/organizations/tunnel49/settings/rules/30116132) (was `default-branch`) | Same branches. No deletion, no force push, linear history. Pull request with 0 approvals, conversations resolved, squash only, dismissal on push on, extra approval for unattributed changes on. **0 is right only while `approval` is active** | 2026-12-21, changed 2026-12-23 |
+| [`release-tags`](https://github.com/organizations/tunnel49/settings/rules/30156213) | All tags: no deletion, no update, no force push | 2026-12-21 |
+
+Written down, since the API doesn't show it to us: they target all repositories, and `protected-branches` and `release-tags` have an empty bypass list. `tunnel49-loom-merge` is to go on the list of `approval`, for pull requests only, and on no other ([loom#615](https://github.com/tunnel49/loom/issues/615)).
+
+## Other organization settings
+Written down in loom's [setup guide](https://github.com/tunnel49/loom/blob/main/docs/setup.md#org-settings-by-hand), with the reasons. Date not recorded.
+
+| Setting | Value | Taken over by |
+|---|---|---|
+| [Actions](https://github.com/organizations/tunnel49/settings/actions) | All repositories. Allowed: GitHub's own actions and `anthropics/*, tunnel49/*, oven-sh/setup-bun@*`. Fork pull requests: approval for all external contributors. `GITHUB_TOKEN` reads only, and Actions may not create or approve pull requests | [tackler#80](https://github.com/tunnel49/tackler/issues/80), [tackler#265](https://github.com/tunnel49/tackler/issues/265) |
+| [Member privileges](https://github.com/organizations/tunnel49/settings/member_privileges) | Members create no repositories. **Base permission: our texts disagree.** The guide says Read, [tackler#80](https://github.com/tunnel49/tackler/issues/80) says Write for now, for the sessions' account | [tackler#80](https://github.com/tunnel49/tackler/issues/80) |
+| [Two-factor sign-in](https://github.com/organizations/tunnel49/settings/security) | Required | nothing yet |
+| [Teams](https://github.com/orgs/tunnel49/teams) | `maintainers` (people only) and `agents` (bot accounts only) | [tackler#131](https://github.com/tunnel49/tackler/issues/131) |
+| [Actions secrets](https://github.com/organizations/tunnel49/settings/secrets/actions) | `CLAUDE_CODE_OAUTH_TOKEN` and `PACKAGES_READ_TOKEN`. The guide says how to make each again | [loom#210](https://github.com/tunnel49/loom/issues/210), [tackler#227](https://github.com/tunnel49/tackler/issues/227) |
+| Issue field Capture kind | Pinned to the type Capture | GitHub has no API for it |
+
+## GitHub Apps
+On the [installed Apps page](https://github.com/organizations/tunnel49/settings/installations). Permissions are in the manifests: [Tackler's](../config/github/apps), [loom's](https://github.com/tunnel49/loom/tree/main/apps). GitHub has no API to change an App's permissions, so a person sets and accepts them. [tackler#156](https://github.com/tunnel49/tackler/issues/156) is to report differences.
+
+| App | Set by hand | State |
+|---|---|---|
+| `tunnel49-loom-finalize` | Installed on **all repositories** ([ADR 0009](decisions/0009-apps-on-all-repositories/adr.md), [tackler#383](https://github.com/tunnel49/tackler/issues/383)). Trust policy `finalize`: `tunnel49/loom`, `.github/workflows/sandbox.yaml`, `main`, only `workflow_dispatch`, claim `job_workflow_ref` = `tunnel49/loom/.github/workflows/finalize.yaml@refs/heads/main` | Set on 2026-12-25, and seen working on tackler ([PR 419](https://github.com/tunnel49/tackler/pull/419)). Not seen yet on temple, weave and starling |
+| `tunnel49-loom-merge` | Installed on **`loom-e2e` and `loom` only**, never tackler: it is to skip the approval wherever it is installed. Policy `merge`: `tunnel49/loom`, `.github/workflows/factory-merge.yaml`, `main`, only `workflow_dispatch` | Installed by 2026-12-24. The policy's event isn't confirmed. The list moves to [tackler#385](https://github.com/tunnel49/tackler/issues/385) |
+| `t49-tackler-repos` | All repositories. Gets **Contents: read**, to create repositories from a template ([tackler#249](https://github.com/tunnel49/tackler/issues/249)) | Asked for, not confirmed. Needed before [PR 252](https://github.com/tunnel49/tackler/pull/252) is applied |
+| `tunnel49-loom-intake` | Issues: read today. Gets **Issues: write** before the build of [loom#721](https://github.com/tunnel49/loom/issues/721) is merged, or GitHub undoes the Status it sets | Not yet, as of 2026-12-25 |
+| `tunnel49-loom-app-setup` | Device flow on. Installed on `loom` and `temple` | Written down |
+| `tunnel49-loom-audit-dispatch` | Installed on `temple` only | Written down |
+| Claude, `tunnel49-temple-audit`, Tackler's other Apps, loom's setup, planning, readonly and intake Apps | All repositories | Written down |
+
+## Repositories
+| Setting | Value | Why | Taken over by |
+|---|---|---|---|
+| Pages source: [loom](https://github.com/tunnel49/loom/settings/pages), [weave](https://github.com/tunnel49/weave/settings/pages) | GitHub Actions. Read back: both have a site; the source isn't shown | Their workflows publish it | [tackler#359](https://github.com/tunnel49/tackler/issues/359) |
+| Pages source: [starling](https://github.com/tunnel49/starling/settings/pages), called `recordings` until 2026-12-25 18:34 UTC | GitHub Actions, set on 2026-12-25. Its workflow still [published](https://github.com/tunnel49/starling/actions/runs/51830163908) after the rename; the source itself isn't shown | [loom#652](https://github.com/tunnel49/loom/issues/652) | [tackler#359](https://github.com/tunnel49/tackler/issues/359) |
+| Environment [`plan` in tackler](https://github.com/tunnel49/tackler/settings/environments) | Branches: **No restriction**, since 2026-12-23 | Plan runs on every branch ([tackler#309](https://github.com/tunnel49/tackler/issues/309)). Google decides who may sign in | [tackler#324](https://github.com/tunnel49/tackler/issues/324) |
+| Environments `apply` and `app-import` in tackler | **Unknown:** branches and reviewers | | [tackler#324](https://github.com/tunnel49/tackler/issues/324) |
+| Environments [in loom](https://github.com/tunnel49/loom/settings/environments) | `repo-setup`, `planning`: `main` only, with a reviewer. `readonly`, `intake`, `audit-dispatch` (and `audit` in temple): `main` only, no reviewer. The script [app-setup](https://github.com/tunnel49/loom/blob/main/scripts/app-setup.sh) sets these. `prepare`, `act`, `finalize`: `main` only. **Unknown:** `build`, `github-pages` | They guard keys and sign-ins | [tackler#324](https://github.com/tunnel49/tackler/issues/324) |
+| loom-e2e's settings and its ruleset `backup` | Not in Tackler's configuration, unlike the other repos. Read back: collaborators only for pull requests, branches deleted after a merge, all merge methods, no auto-merge, no wiki. `backup` on `backup/*`: no update, no deletion | Set by loom's old setup workflow | nothing yet |
+
+## The Weave project
+- [Built-in workflows](https://github.com/orgs/tunnel49/projects/2/workflows): the wanted state is in [design.md](design.md#the-weave-projects-built-in-workflows-set-by-hand), and nothing checks it. Its filter for Auto-archive, `is:closed,merged updated:<@today-14d`, was still to be set on 2026-12-24 ([loom#82](https://github.com/tunnel49/loom/issues/82)). GitHub's API can't switch these workflows.
+- Sort order and visible fields of the views: **unknown**. They are lost whenever a view is made again, and [tackler#397](https://github.com/tunnel49/tackler/issues/397) does that to `Pull requests`. GitHub's API can set the visible fields, and the sort order only when a view is made. Tackler's provider does neither yet.
+- Which Status columns a board shows needs nothing by hand: it follows from the view's filter, in [projects.yaml](../config/github/projects.yaml) ([tackler#412](https://github.com/tunnel49/tackler/issues/412)).
+
+## Google Cloud, Temporal and Grafana
+| Setting | Value | Why by hand |
+|---|---|---|
+| [Admin groups](https://admin.google.com/ac/groups) | `gcp-organization-admins` and `gcp-billing-admins`; only admin accounts as members. Their roles are in code | Tackler doesn't manage groups |
+| [Billing export](https://console.cloud.google.com/billing) | Standard and detailed usage cost, to the project `t49-prod-audit-logs-0`, dataset `billing_export` | No API ([bootstrap.md](bootstrap.md)) |
+| Seed project | Made by hand; its place in the folder `foundation` and its billing account aren't changed by code | It has to exist before Tackler |
+| [Temporal](https://cloud.temporal.io) | Project `weave`, its ID in [temporal.yaml](../config/weave/temporal.yaml). Service account `tackler-weave`: Read-Only on the account, Project Admin on `weave` | Making them takes a higher role than Tackler has ([ADR 0002](decisions/0002-temporal-provider/adr.md)) |
+| Tackler's Temporal key | Google secret `temporal-admin-key`, renewed yearly. [Its file](../config/keys/temporal-admin-key.md) has the steps, and Plan warns 30 days ahead | Only a person can make it |
+| The factory's Claude key | Google secret `claude-token` in loom's project, read only by loom's environment `act`. Added in Google Cloud's console under [Secret Manager](https://console.cloud.google.com/security/secret-manager), New version ([loom.yaml](../config/gcp/project-factory/folders/weave/loom.yaml)). When it was made and when it ends: **unknown** | Only a person can make it |
+| [Grafana Cloud](https://tunnel49.grafana.net) | Stack `tunnel49`, region EU Germany, made on 2026-12-25 for [weave#52](https://github.com/tunnel49/weave/issues/52). Free plan intended, once the 14-day trial ends. It replaced a first one in Sweden | A person signs up for the account |
+| Grafana's keys | Google secret `grafana-write-key`, for what loom's builds send. Its place exists since 2026-12-25 ([tackler#408](https://github.com/tunnel49/tackler/issues/408)); no key is confirmed in it. Intended: an access policy that may only write traces | Until [tackler#417](https://github.com/tunnel49/tackler/issues/417), when Tackler makes it with its own key |
+| Tackler's Grafana key | Token `tackler-weave-2026-12`, **without an expiry date**, on the access policy `tackler-weave`, which covers the stack `tunnel49` only. Kept in the Google secret `grafana-admin-key`, added on 2026-12-25. [Its file](../config/keys/grafana-admin-key.md) has the scopes and how to rotate it; the file still asks for a year's expiry, and [tackler#417](https://github.com/tunnel49/tackler/issues/417) corrects that | Only a person can make the first one. It gets no expiry as long as a person rotates it ([ADR 0010](decisions/0010-tackler-makes-grafana-keys/adr.md)) |
