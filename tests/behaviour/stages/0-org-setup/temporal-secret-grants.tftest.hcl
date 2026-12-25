@@ -1,4 +1,4 @@
-# Scenario: Who reaches the Temporal key's secret
+# Scenario: Who reaches the secrets of Tackler's own keys
 # (openspec/specs/stage-access/spec.md.) With the repository's config/gcp/org-setup/. The Go test
 # reads the grants from the plan, whatever their address.
 
