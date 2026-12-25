@@ -15,17 +15,17 @@ import (
 
 // listedSettings are the addresses of the repository settings config/github/repos.yaml lists.
 var listedSettings = map[string]bool{
-	`module.repos.github_repository_settings.this["tackler"]`:    true,
-	`module.repos.github_repository_settings.this["loom"]`:       true,
-	`module.repos.github_repository_settings.this["temple"]`:     true,
-	`module.repos.github_repository_settings.this["weave"]`:      true,
-	`module.repos.github_repository_settings.this["recordings"]`: true,
+	`module.repos.github_repository_settings.this["tackler"]`:  true,
+	`module.repos.github_repository_settings.this["loom"]`:     true,
+	`module.repos.github_repository_settings.this["temple"]`:   true,
+	`module.repos.github_repository_settings.this["weave"]`:    true,
+	`module.repos.github_repository_settings.this["starling"]`: true,
 }
 
 // createdRepositories are the addresses of the repositories config/github/repos.yaml lists with create.
 var createdRepositories = map[string]bool{
-	`module.repos.github_repository.this["weave"]`:      true,
-	`module.repos.github_repository.this["recordings"]`: true,
+	`module.repos.github_repository.this["weave"]`:    true,
+	`module.repos.github_repository.this["starling"]`: true,
 }
 
 // Requirement: Stage 2 plans the configured repository settings
@@ -173,7 +173,7 @@ func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 			created[c.Change.After["repository"].(string)] = c.Change.After["delete_branch_on_merge"]
 		}
 	}
-	if want := map[string]any{"tackler": true, "loom": true, "temple": true, "weave": true, "recordings": true}; !reflect.DeepEqual(created, want) {
+	if want := map[string]any{"tackler": true, "loom": true, "temple": true, "weave": true, "starling": true}; !reflect.DeepEqual(created, want) {
 		t.Errorf("the plan creates repository settings %v, want %v", created, want)
 	}
 	if reqs := api.Requests(); len(reqs) != 0 {
