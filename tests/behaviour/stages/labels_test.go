@@ -231,6 +231,7 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 		`module.labels.github_label.this["tackler/tackler:smoke"]`:  {"tackler", "tackler:smoke"},
 		`module.labels.github_label.this["tackler/tackler:manual"]`: {"tackler", "tackler:manual"},
 		`module.labels.github_label.this["weave/idea"]`:             {"weave", "idea"},
+		`module.labels.github_label.this["loom/loom:active"]`:       {"loom", "loom:active"},
 		`module.labels.github_label.this["weave/outdated"]`:         {"weave", "outdated"},
 	}
 	created := map[string]bool{}

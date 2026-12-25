@@ -111,6 +111,37 @@ resource "google_secret_manager_secret_iam_member" "see_temporal" {
   member    = local.environment[each.key]
 }
 
+# Tackler's key for Grafana Cloud: approved Apply runs read it, and the members the configuration
+# names (projects/core/iac-0.yaml, secrets:) may see the secret and add a version.
+resource "google_secret_manager_secret_iam_member" "grafana" {
+  project   = google_secret_manager_secret.grafana.project
+  secret_id = google_secret_manager_secret.grafana.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = local.environment.apply
+}
+
+resource "google_secret_manager_secret_iam_member" "grafana_config" {
+  for_each = merge([
+    for role, members in try(local.setup_data.seed_project.secrets["grafana-admin-key"].iam, {}) : {
+      for m in members : "${role} ${m}" => { role = role, member = m }
+    }
+  ]...)
+  project   = google_secret_manager_secret.grafana.project
+  secret_id = google_secret_manager_secret.grafana.secret_id
+  role      = each.value.role
+  member    = each.value.member
+}
+
+# Plan and approved Apply runs look whether Tackler's own Grafana key is there and how old it is
+# (config/keys/): they see the secret's versions. The role reads no value.
+resource "google_secret_manager_secret_iam_member" "see_grafana" {
+  for_each  = toset(["plan", "apply"])
+  project   = google_secret_manager_secret.grafana.project
+  secret_id = google_secret_manager_secret.grafana.secret_id
+  role      = "roles/secretmanager.viewer"
+  member    = local.environment[each.key]
+}
+
 # The sign-in service's account reads the sign-in App's secret, and lists the ring's keys and
 # their versions' states to tell whether each App's key is imported (change app-key-readiness),
 # and holds nothing else.

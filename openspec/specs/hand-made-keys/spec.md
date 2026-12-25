@@ -76,4 +76,4 @@ Plan SHALL stop before it calls any program when a file in `config/keys/` has no
 
 #### Scenario: The repository's own descriptions
 - **WHEN** the files in the repository's `config/keys/` are read
-- **THEN** there is one for `temporal-admin-key`, needed by `3-weave`, and it can be used
+- **THEN** there is one for `temporal-admin-key` and one for `grafana-admin-key`, each needed by `3-weave`, and both can be used

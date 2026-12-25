@@ -113,13 +113,13 @@ func TestThePlanShowsTheKey(t *testing.T) {
 	})
 }
 
-// Requirement: Stage 0 makes the secret for Tackler's Temporal key, never a version
+// Requirement: Stage 0 makes the secrets for Tackler's own keys, never a version
 
-// Scenario: The Temporal key's secret is planned without a value
-func TestTheTemporalKeysSecretIsPlannedWithoutAValue(t *testing.T) {
+// Scenario: The secrets for Tackler's own keys are planned without a value
+func TestTheSecretsForTacklersOwnKeysArePlannedWithoutAValue(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:    "The Temporal key's secret is planned without a value",
+		name:    "The secrets for Tackler's own keys are planned without a value",
 		stage:   "0-org-setup",
 		file:    "temporal-secret-no-value.tftest.hcl",
 		planRun: "the_temporal_keys_secret_is_planned_without_a_value",
@@ -133,24 +133,17 @@ func TestTheTemporalKeysSecretIsPlannedWithoutAValue(t *testing.T) {
 	})
 }
 
-// Requirement: Only approved Apply runs read Tackler's Temporal key
+// Requirement: Only approved Apply runs read Tackler's own keys
 
-// Scenario: Who reaches the Temporal key's secret
-func TestWhoReachesTheTemporalKeysSecret(t *testing.T) {
+// Scenario: Who reaches the secrets of Tackler's own keys
+func TestWhoReachesTheSecretsOfTacklersOwnKeys(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:    "Who reaches the Temporal key's secret",
+		name:    "Who reaches the secrets of Tackler's own keys",
 		stage:   "0-org-setup",
 		file:    "temporal-secret-grants.tftest.hcl",
 		planRun: "who_reaches_the_temporal_keys_secret",
 		check: func(t *testing.T, plan string) {
-			var got []string
-			for _, g := range plannedGrants(plan) {
-				if strings.HasSuffix(g.attrs["secret_id"], "temporal-admin-key") {
-					got = append(got, g.attrs["role"]+" "+g.attrs["member"])
-				}
-			}
-			slices.Sort(got)
 			want := []string{
 				"roles/secretmanager.secretAccessor principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
 				"roles/secretmanager.secretVersionAdder group:gcp-organization-admins@tunnel49.net",
@@ -158,8 +151,17 @@ func TestWhoReachesTheTemporalKeysSecret(t *testing.T) {
 				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
 				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
 			}
-			if !slices.Equal(got, want) {
-				t.Errorf("the grants on temporal-admin-key are\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			for _, secret := range []string{"temporal-admin-key", "grafana-admin-key"} {
+				var got []string
+				for _, g := range plannedGrants(plan) {
+					if strings.HasSuffix(g.attrs["secret_id"], secret) {
+						got = append(got, g.attrs["role"]+" "+g.attrs["member"])
+					}
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, want) {
+					t.Errorf("the grants on %s are\n%s\nwant\n%s", secret, strings.Join(got, "\n"), strings.Join(want, "\n"))
+				}
 			}
 		},
 	})
