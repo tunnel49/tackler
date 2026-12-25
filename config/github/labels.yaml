@@ -1,7 +1,7 @@
 # Labels per repo: name → color (hex, no #) and description.
 # Start with one harmless label on this repo itself: it proves the whole path (tokens, plan,
 # approval, apply, state write) without touching anything loom's repo-setup manages.
-# Loom's own labels are not adopted yet: that waits for the adopt mode (tackler#48).
+# Loom's older labels are not adopted yet: that waits for the adopt mode (tackler#48).
 # To rename a label, add a moved block in the same PR (tofu/2-github/maintenance.tf), or the
 # label is deleted and created again and comes off every issue.
 tackler:
@@ -20,3 +20,7 @@ weave:
   "outdated":
     color: "bfbfbf"
     description: "No longer matches what was decided; kept as history"
+loom:
+  "loom:active":
+    color: "0e8a16"
+    description: "The factory works on this issue; says nothing about where it stands"
