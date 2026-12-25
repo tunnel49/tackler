@@ -187,7 +187,8 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   (created from their manifests on the sign-in page's `/setup`; their keys go into Cloud KMS, and
   the sign-in App's client ID and secret into `github-app-signin`, through Setup · Import an
   App key, `cmd/app-import`; see "App import"), and on a new organization the three policies Google
-  sets itself and `foundation` holding the seed project (`docs/owner-review.md`).
+  sets itself and `foundation` holding the seed project (`docs/owner-review.md`). Every setting
+  made by hand, here and at GitHub, is listed with its value in `docs/settings-by-hand.md`.
 
 - **Inputs, no lookup:** the stage has no data source; what it needs about existing objects
   comes from its inputs (`variables.tf`): `seed_project`, `seed_project_number` (the pool is
