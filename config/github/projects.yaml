@@ -38,10 +38,12 @@ weave:
     - name: Duplicate
       color: gray
       description: Closed as a duplicate
+  # A board has no setting for its columns: it hides those of a Status its filter leaves out.
   views:
     board:
       name: Board
       layout: board
+      filter: is:issue -status:"In review","Not planned",Duplicate
       vertical_group_by: Status
     by-type:
       name: By type
@@ -49,8 +51,14 @@ weave:
       filter: is:open
       group_by: Type
     # loom's intake keeps their Status: In progress for a draft, In review for one that is ready.
+    # Done holds those merged or closed that changed today or yesterday, to show the most recent work.
     pull-requests:
       name: Pull requests
       layout: board
-      filter: is:pr is:open
+      filter: is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d
       vertical_group_by: Status
+    # In review is every pull request that isn't a draft. GitHub itself keeps the review state.
+    needs-approval:
+      name: Needs approval
+      layout: table
+      filter: is:pr is:open status:"In review" -reviews:approved
