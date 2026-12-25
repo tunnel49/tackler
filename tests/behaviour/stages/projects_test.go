@@ -216,10 +216,11 @@ const (
 	weaveBoard   = `module.planning.github_project_view.this["weave/board"]`
 	weaveByType  = `module.planning.github_project_view.this["weave/by-type"]`
 	weavePulls   = `module.planning.github_project_view.this["weave/pull-requests"]`
+	weaveNeeds   = `module.planning.github_project_view.this["weave/needs-approval"]`
 )
 
 // listedProjects are the addresses of what the repository's config/github/projects.yaml lists.
-var listedProjects = map[string]bool{weaveProject: true, weaveOptions: true, weaveBoard: true, weaveByType: true, weavePulls: true}
+var listedProjects = map[string]bool{weaveProject: true, weaveOptions: true, weaveBoard: true, weaveByType: true, weavePulls: true, weaveNeeds: true}
 
 // describedWeave are the repository's descriptions of the Weave project's objects, by address.
 func describedWeave(t *testing.T) map[string]importdesc.Description {
@@ -291,7 +292,7 @@ func TestTheDescribedWeaveProjectPlansOnlyChangesToViews(t *testing.T) {
 	t.Parallel()
 	_, changes := seededPlan(t, "module.planning", describedWeave(t))
 	want := map[string][]string{
-		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveBoard: {"no-op"}, weaveByType: {"delete", "create"}, weavePulls: {"create"},
+		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveBoard: {"update"}, weaveByType: {"delete", "create"}, weavePulls: {"create"}, weaveNeeds: {"create"},
 	}
 	for address, c := range changes {
 		if !slices.Equal(c.Change.Actions, want[address]) {
@@ -359,14 +360,16 @@ func liveWeave(t *testing.T, descs map[string]importdesc.Description) *githubapi
 	return api
 }
 
-// onlyTheseViewWrites says whether writes delete one view and make By type and Pull requests, in any order
-// but with By type made after the delete.
+// onlyTheseViewWrites says whether writes change one view, delete one and make By type, Pull requests and Needs approval, in any
+// order but with By type made after the delete.
 func onlyTheseViewWrites(writes []string) bool {
 	at := func(text string) int {
 		return slices.IndexFunc(writes, func(w string) bool { return strings.Contains(w, text) })
 	}
-	deleted, byType, pulls := at("deleteProjectV2View"), at(`"name":"By type"`), at(`"name":"Pull requests"`)
-	return len(writes) == 3 && deleted >= 0 && deleted < byType && pulls >= 0
+	deleted, byType := at("deleteProjectV2View"), at(`"name":"By type"`)
+	pulls, needs := at(`"name":"Pull requests"`), at(`"name":"Needs approval"`)
+	updated := at("updateProjectV2View")
+	return len(writes) == 5 && updated >= 0 && deleted >= 0 && deleted < byType && pulls >= 0 && needs >= 0
 }
 
 // Scenario: The Weave project is imported without a write
@@ -398,12 +401,15 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 	fresh := []byte(s.must("show", "-json", "plan"))
 
 	for address, c := range moduleChanges(s, "module.planning", "plan") {
-		if address == weavePulls {
+		if address == weavePulls || address == weaveNeeds {
 			continue // made, not imported
 		}
 		want := []string{"no-op"}
-		if address == weaveByType {
+		switch address {
+		case weaveByType:
 			want = []string{"delete", "create"}
+		case weaveBoard:
+			want = []string{"update"}
 		}
 		if len(c.Change.Importing) == 0 || !slices.Equal(c.Change.Actions, want) {
 			t.Errorf("the plan proposes %v for %s, importing %s, want an import with %v", c.Change.Actions, address, c.Change.Importing, want)
@@ -423,10 +429,10 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 	// The saved plan holds every input but the ephemeral tokens.
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
 	if got := projectWrites(api.Requests()); !onlyTheseViewWrites(got) {
-		t.Errorf("the writes %v, want only By type deleted and made, and Pull requests made", got)
+		t.Errorf("the writes %v, want only Board changed, By type deleted and made, and Pull requests and Needs approval made", got)
 	}
-	if got := viewNames(api, 2); !slices.Equal(got, []string{"Board", "By type", "Pull requests"}) {
-		t.Errorf("project 2 has the views %v, want Board, By type and Pull requests once each", got)
+	if got := viewNames(api, 2); !slices.Equal(got, []string{"Board", "By type", "Needs approval", "Pull requests"}) {
+		t.Errorf("project 2 has the views %v, want Board, By type, Needs approval and Pull requests once each", got)
 	}
 	for _, v := range api.ProjectViews("tunnel49", 2) {
 		if v.Name == "By type" && v.GroupBy != "Type" {
