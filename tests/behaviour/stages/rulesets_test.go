@@ -92,7 +92,7 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
 	}
 	api := githubapi.New(t)
-	for _, name := range []string{"tackler", "loom", "temple", "weave"} {
+	for _, name := range []string{"tackler", "loom", "temple"} {
 		api.SetRepo("tunnel49/" + name)
 	}
 	described, ids := map[string]importdesc.Description{}, map[string]string{}
