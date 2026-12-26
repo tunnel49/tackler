@@ -46,12 +46,11 @@ the key at Grafana. Either way it SHALL fail with the service's own message.
 
 ### Requirement: Loom's builds may only write traces to our stack
 The repository's configuration SHALL give Grafana Cloud exactly one access policy, `loom-builds`, for our stack `tunnel49` alone (its ID is
-`1978734`), in the stack's region `prod-eu-west-4`, with the scope `traces:write` alone.
+`1978734`), with the scope `traces:write` alone.
 
 #### Scenario: The access policy of Loom's builds
 - **WHEN** the stage `3-weave` is applied with the repository's configuration and a stand-in provider
-- **THEN** exactly one access policy is made, `loom-builds`, in the region `prod-eu-west-4`, for the stack `1978734` alone, with the scope
-  `traces:write` alone
+- **THEN** exactly one access policy is made, `loom-builds`, for the stack `1978734` alone, with the scope `traces:write` alone
 
 ### Requirement: Tackler makes and renews the builds' Grafana key
 For each access policy the configuration lists, an Apply of `3-weave` SHALL make a key at Grafana that lasts 548 days and add it to the secret
