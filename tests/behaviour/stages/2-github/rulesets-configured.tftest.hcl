@@ -37,8 +37,9 @@ run "the_repositories_rulesets_are_configured" {
   assert {
     condition = toset(keys(module.repos.rulesets)) == toset([
       "tackler/main", "loom-e2e/loom-main", "loom/loom-main", "loom/backup", "temple/loom-main", "temple/backup",
+      "weave/main",
     ])
-    error_message = "stage 2 does not plan exactly the rulesets of tackler, loom-e2e, loom and temple"
+    error_message = "stage 2 does not plan exactly the rulesets of tackler, loom-e2e, loom, temple and weave"
   }
   assert {
     condition = alltrue([
@@ -54,6 +55,7 @@ run "the_repositories_rulesets_are_configured" {
       "loom-e2e/loom-main" = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
       "loom/loom-main"     = tomap({ "ci" = 15368, "pr-title" = 15368 })
       "temple/loom-main"   = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
+      "weave/main"         = tomap({ "pr-title / pr-title" = 15368 })
     }
     error_message = "a default branch's ruleset does not require exactly its checks, each from its App"
   }
