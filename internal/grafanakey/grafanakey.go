@@ -42,14 +42,14 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		return stop("grafana-key needs -policy, -region, -name, -days and -secret projects/<project>/secrets/<name>")
 	}
 	get := func(name string) string { return keymaker.Getenv(env, name) }
-	tackler, google := get("TF_VAR_token_grafana"), get("GOOGLE_OAUTH_ACCESS_TOKEN")
-	if tackler == "" || tackler == "none" {
-		return stop("no key was made for " + *name + ": Tackler's key for Grafana Cloud is missing (TF_VAR_token_grafana), as at Plan; Apply gives it")
+	google := get("GOOGLE_OAUTH_ACCESS_TOKEN")
+	grafana, err := keymaker.GrafanaCloud(env, "no key was made for "+*name, "https://www.grafana.com/api/v1")
+	if err != nil {
+		return stop(err.Error())
 	}
 	if google == "" {
 		return stop("no key was made for " + *name + ": GOOGLE_OAUTH_ACCESS_TOKEN must be set, as Apply does")
 	}
-	grafana := keymaker.API{Name: "Grafana", URL: keymaker.OrDefault(get("GRAFANA_CLOUD_API_URL"), "https://www.grafana.com/api/v1") + "/", Token: tackler}
 	secrets := keymaker.API{Name: "Google", URL: keymaker.OrDefault(get("SECRETMANAGER_API_URL"), "https://secretmanager.googleapis.com") + "/v1/", Token: google}
 
 	// The key is shown once, so whether it can be stored is checked before it is made.

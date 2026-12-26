@@ -42,6 +42,25 @@ type API struct {
 	Header           map[string]string
 }
 
+// RefusedError is a service's refusal, with its HTTP status.
+type RefusedError struct {
+	Code int
+	Msg  string
+}
+
+func (e *RefusedError) Error() string { return e.Msg }
+
+// GrafanaCloud is Tackler's access to Grafana Cloud's API: its key from TF_VAR_token_grafana and its
+// address from GRAFANA_CLOUD_API_URL, or def. what is not done when the key is missing
+// (none at Plan); the error says so.
+func GrafanaCloud(env []string, what, def string) (API, error) {
+	key := Getenv(env, "TF_VAR_token_grafana")
+	if key == "" || key == "none" {
+		return API{}, fmt.Errorf("%s: Tackler's key for Grafana Cloud is missing (TF_VAR_token_grafana), as at Plan; Apply gives it", what)
+	}
+	return API{Name: "Grafana", URL: OrDefault(Getenv(env, "GRAFANA_CLOUD_API_URL"), def) + "/", Token: key}, nil
+}
+
 // Call sends in (nil for none) and decodes the answer into out (nil to drop it). A refusal is an
 // error with the service's own answer; what names what was asked.
 func (a API) Call(method, path, what string, in, out any) error {
@@ -69,7 +88,7 @@ func (a API) Call(method, path, what string, in, out any) error {
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		answer, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
-		return fmt.Errorf("%s refused to %s: %s: %s", a.Name, what, res.Status, strings.Join(strings.Fields(string(answer)), " "))
+		return &RefusedError{Code: res.StatusCode, Msg: fmt.Sprintf("%s refused to %s: %s: %s", a.Name, what, res.Status, strings.Join(strings.Fields(string(answer)), " "))}
 	}
 	if out == nil {
 		return nil
