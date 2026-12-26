@@ -324,8 +324,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
   `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom,
-  temple, weave and starling, all with the first on, so GitHub deletes a PR's branch once it merges
-  (tackler#125), and
+  temple, weave, starling and dialekt, all with the first on, so GitHub deletes a PR's branch once
+  it merges (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki and every merge method allowed (tackler#301; the organization's ruleset
@@ -335,8 +335,9 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   repository taken out is only forgotten: its settings stay on GitHub.
 - **New repositories:** a repository listed there with `create` (visibility, optional template) is
   also a `github_repository`, made before its settings and rulesets in the same apply
-  (tackler#335); today weave (tackler#344) and starling (tackler#401) are, public with a README
-  only. A rename takes `moved` blocks for the repository and its settings (tackler#405). A new one's
+  (tackler#335); today weave (tackler#344), starling (tackler#401) and dialekt (tackler#432) are,
+  public with a README only. A rename takes `moved` blocks for the repository and its settings
+  (tackler#405). A new one's
   labels and project link go in a later pull request: their modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
