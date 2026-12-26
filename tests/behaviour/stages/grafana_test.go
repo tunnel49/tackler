@@ -58,3 +58,32 @@ func TestThePlanShowsTheGrafanaKey(t *testing.T) {
 		},
 	})
 }
+
+// Requirement: Our Grafana reads the dashboards in weave
+
+// Scenario: The plan shows the repository Grafana reads
+func TestThePlanShowsTheRepositoryGrafanaReads(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:    "The plan shows the repository Grafana reads",
+		stage:   "3-weave",
+		file:    "grafana-repository-planned.tftest.hcl",
+		planRun: "the_plan_shows_the_repository_grafana_reads",
+		check: func(t *testing.T, plan string) {
+			for _, want := range []string{
+				`module.grafana_repository["weave"].terraform_data.this will be created`,
+				`stack  = "1978734"`,
+				`url    = "https://github.com/tunnel49/weave"`,
+				`branch = "main"`,
+				`path   = "grafana/"`,
+			} {
+				if !strings.Contains(plan, want) {
+					t.Errorf("the plan doesn't hold %q:\n%s", want, plan)
+				}
+			}
+			if got := strings.Count(plan, "module.grafana_repository["); got != 1 {
+				t.Errorf("the plan sets up %d repositories, want 1:\n%s", got, plan)
+			}
+		},
+	})
+}
