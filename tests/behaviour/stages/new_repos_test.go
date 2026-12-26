@@ -25,11 +25,11 @@ func TestOnlyTheRepositoriesWithCreateArePlannedToBeCreated(t *testing.T) {
 	})
 }
 
-// Scenario: The repositories weave and starling are created public, with a README only
-func TestTheRepositoriesWeaveAndStarlingAreCreatedPublicWithAReadmeOnly(t *testing.T) {
+// Scenario: The repositories weave, starling and dialekt are created public, with a README only
+func TestTheRepositoriesWeaveStarlingAndDialektAreCreatedPublicWithAReadmeOnly(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The repositories weave and starling are created public, with a README only",
+		name:  "The repositories weave, starling and dialekt are created public, with a README only",
 		stage: "2-github",
 		file:  "listed-repos-are-created.tftest.hcl",
 	})
