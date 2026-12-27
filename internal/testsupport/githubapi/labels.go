@@ -40,6 +40,11 @@ type repository struct {
 	// Branches and pull requests (branches.go).
 	branches []Branch
 	pulls    []Pull
+	// Files by branch and path, the rules that hold for a branch, and the files' failures by
+	// branch (codeowners.go).
+	files       map[string]map[string]string
+	branchRules map[string][]int64
+	fileFails   map[string]failure
 }
 
 // HideMergeSettings makes repo ("<owner>/<name>"), which it makes exist, answer without its
@@ -420,6 +425,7 @@ func repoJSON(owner, name string, r *repository) map[string]any {
 		"visibility":                   vis,
 		"private":                      vis == "private",
 		"is_template":                  r.repository.IsTemplate,
+		"default_branch":               cmp.Or(r.repository.DefaultBranch, "main"),
 		"delete_branch_on_merge":       r.settings.DeleteBranchOnMerge,
 		"pull_request_creation_policy": policy,
 		"squash_merge_commit_title":    cmp.Or(r.settings.SquashMergeCommitTitle, "COMMIT_OR_PR_TITLE"),
