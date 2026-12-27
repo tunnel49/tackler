@@ -13,7 +13,8 @@
 // follow a rename and a deletion), and the web flow and GET /user of webflow.go (for the
 // sign-in given to SetSignIn; the web flow on its own address, WebURL), the issue types of
 // issuetypes.go (GET and POST /orgs/{org}/issue-types, and POST /graphql for the mutation
-// updateIssueType only), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
+// updateIssueType only), the issue fields of issuefields.go (GET and POST /orgs/{org}/issue-fields,
+// PATCH one, and the values issues have in them), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
 // its /fields; updateProjectV2 and updateProjectV2Field on /graphql; its linked repositories,
 // projectrepositories.go, on /graphql), who may open issues on a repository (issuepolicy.go, on
 // /graphql), a repository's topics (topics.go: shown in the repository, PUT as a whole), and the branch and pull request paths of branches.go (lists a page at a
@@ -122,6 +123,9 @@ type Server struct {
 	issueTypes  map[string]*[]*issueType
 	typesMade   int
 	issueTypeOf map[string]string
+
+	// Organizations' issue fields and the values issues have in them (issuefields.go).
+	issueFields issueFieldState
 
 	// Organizations' projects (projects.go): lower-cased org -> number -> project;
 	// projectsMade counts the projects given, for their node IDs.
@@ -356,6 +360,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveIssueTypes(w, r, sent) {
+		return
+	}
+	if s.serveIssueFields(w, r, sent) {
 		return
 	}
 	if s.serveProjects(w, r, sent) {

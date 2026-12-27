@@ -1,0 +1,2 @@
+# GitHub reads this file from the branch a pull request goes to, so `main` and `environment` each have a copy. Keep them the same.
+* @noclearreaction

@@ -104,7 +104,7 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 		described[live.address], ids[live.address] = descs[i], descs[i].ID
 		api.SetRuleset(live.repo, live.ruleset)
 	}
-	sealed, _ := seededPlan(t, "module.repos", described)
+	sealed, _ := seededPlan(t, "module.repos", []string{"-target=module.repos"}, described)
 
 	s := newLiveStage(t, "2-github", api, "")
 	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-github", "maintenance.tf"))

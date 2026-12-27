@@ -324,8 +324,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
   `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom,
-  temple, weave and starling, all with the first on, so GitHub deletes a PR's branch once it merges
-  (tackler#125), and
+  temple, weave, starling and dialekt, all with the first on, so GitHub deletes a PR's branch once
+  it merges (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki and every merge method allowed (tackler#301; the organization's ruleset
@@ -335,8 +335,9 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   repository taken out is only forgotten: its settings stay on GitHub.
 - **New repositories:** a repository listed there with `create` (visibility, optional template) is
   also a `github_repository`, made before its settings and rulesets in the same apply
-  (tackler#335); today weave (tackler#344) and starling (tackler#401) are, public with a README
-  only. A rename takes `moved` blocks for the repository and its settings (tackler#405). A new one's
+  (tackler#335); today weave (tackler#344), starling (tackler#401) and dialekt (tackler#432) are,
+  public with a README only. A rename takes `moved` blocks for the repository and its settings
+  (tackler#405). A new one's
   labels and project link go in a later pull request: their modules don't wait for it, since `-exclude` of `module.repos` would then leave them out too.
 - **Rulesets** (spec `github-rulesets`): for each ruleset `config/github/rulesets.yaml` lists, by
   repository and name, one `github_repository_ruleset` (`modules/repos`, keyed
@@ -360,8 +361,14 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Its linked repositories, and the issue types, are still
+  API has no other setting for them. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
+- **Issue types and issue fields** (spec `github-issues`): for each type and field that
+  `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
+  (`modules/planning/issues.tf`, with the planning module's credential). One taken out stays on
+  GitHub; a type is retired by turning it off. The seven types that existed are imported
+  (`maintenance.tf`, `imports/`; tackler#436), while a field is taken over by its name, so Plan shows
+  the existing Capture kind as one to create.
 - **One credential per module:** no default `github` provider configuration; the
   labels module gets `github.labels`, whose token is `var.token_labels`, the repos module
   `github.repos`, whose token is `var.token_repos`, and the planning module `github.planning`,
@@ -1241,6 +1248,27 @@ Apply is in "Stage 2".
   fields (colours in capitals, GraphQL's `IssueTypeColor`); GraphQL's errors in a 200 answer
   fail it with GitHub's message, a `FORBIDDEN` one said to be a refused permission. Delete
   writes nothing: issues may have the type. Import by the type's name (compared without case).
+- **`github_issue_field`** (change `github-issue-field`): one single-select issue field of the
+  `owner` organization: `name`, `description` (empty by default), `options` (as those of
+  `github_project_field`, colours in lower case), `visibility` (read-only, always planned as `all`,
+  so a field only members see shows in a plan and is set back), `id` GitHub's number of the field.
+  Every request is REST, since GraphQL's `updateIssueField` takes options without an ID and issues
+  would lose their values; go-github has no calls for issue fields, so the requests go through
+  `NewRequest` and `Do`, as `github_project_view`'s. Three requests: `GET /orgs/{owner}/issue-fields`
+  (Read, and the lookup Create and Update make; options are ordered by `priority`, their place from 1,
+  not by the answer's order), `POST` of the same path (a missing field, in one write with `visibility:
+  all`), and `PATCH /orgs/{owner}/issue-fields/{id}`, which holds only what differs from the live field
+  and is not sent when nothing does. A single-select field of the name is taken over; one of another
+  data type fails, naming it. `options` in a `PATCH` replaces the list, so each option that stays is
+  sent with its `id`: the live one of the same name (ignoring case), or the one the state holds at the
+  place of a renamed one; a live option neither the configuration nor the state holds fails the apply
+  before any write. ModifyPlan, from the state alone, fails a change that both lacks and adds option
+  names unless each new name stands at the place of a missing one and the reverse. Delete writes
+  nothing: the field stays with its options and the issues' values, and only the state forgets it.
+  No import and no other data type. The fake GitHub API serves the three requests (`issuefields.go`),
+  checks colours, rejects a name taken and a changed data type with 422, keeps issues' values by
+  option, so a rename keeps them and an option left out clears them, and makes a field members-only
+  unless `visibility: all` is sent.
 - **`github_project`** (change `github-project`): the `title` and `short_description` (empty
   by default) of an existing GitHub Project of the `owner` organization, named by `number` (a
   new number replaces the resource), `id` its node ID. Read `GET`s
@@ -1316,9 +1344,10 @@ Apply is in "Stage 2".
   issue types and projects (with a GraphQL endpoint for the queries of a project's views and
   linked repositories and the mutations `updateIssueType`, `updateProjectV2`,
   `createProjectV2Field`, `updateProjectV2Field`, `updateProjectV2View`, `deleteProjectV2View`,
-  `linkProjectV2ToRepository` and `unlinkProjectV2FromRepository` only). After every test,
+  `linkProjectV2ToRepository` and `unlinkProjectV2FromRepository` only) and issue fields. After every test,
   the fake must have got no `PUT` but of one ruleset or one repository's topics, and no write
-  naming more than one label.
+  naming more than one label or holding a list, but the `options` of the `POST` and `PATCH` of an
+  issue field.
 
 ## Object writes (spec: `object-writes`)
 
@@ -1326,7 +1355,8 @@ Tackler changes live objects one grant or item at a time; it never replaces a wh
 policy or a whole object, since that drops whatever someone or something else added since it
 was read. A real need for a whole-object write is a change of its own that amends the spec. Allowed
 are an organization policy, one rule per object, which has no call for a part of it, and the
-options of a GitHub Project's Status field, which have no call for one option (each that stays is
+options of a GitHub Project's single-select field, its Status field among them, and of an organization's
+single-select issue field, which have no call for one option (each that stays is
 named by its ID). To the GitHub API only two `PUT`s are allowed, for which GitHub has no call for a
 part: one ruleset by its ID, and one repository's topics, whose whole list the configuration holds.
 Four checks hold the rule:
@@ -1695,6 +1725,33 @@ since the merge, no pull request). A refusal to list stops it before any delete;
 delete is named with GitHub's message, the other deletes go on, and it exits 1 at the end.
 Branches of pull requests closed without merging, and branches with no pull request, are only
 listed (tackler#124).
+
+## Code owners check (`check-code-owners`)
+
+Spec `code-owners-check`, change `check-code-owners` ([#449](https://github.com/tunnel49/tackler/issues/449)).
+GitHub reads `CODEOWNERS` from the branch a pull request goes to, so a repository with a settings
+branch has several copies. `check-code-owners` (logic in `internal/codeownerscheck`) reads the
+repositories' names from the keys without indentation of `config/github/repos.yaml` (any other line
+without indentation that isn't blank or a comment stops the run: the standard library reads no YAML),
+and for each asks GitHub which protected branches the organization's ruleset `protected-branches`
+(number `30116132`, held by the command; see `docs/settings-by-hand.md`) holds for, through
+`GET /repos/{repo}/rules/branches/{branch}`. It matches no pattern itself. The file of a branch is the
+first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`; copies are the same when their
+`sha` is. A missing or different copy, and what couldn't be read (as "not checked", with GitHub's
+message), go on one issue of tackler, `Code owners: copies to check`, kept as `manual-issue` keeps
+its own, without a label: opened, replaced with each run, closed when all is in order, and nothing
+is written when there is nothing to say and no issue. A ruleset that can't be read, or that covers
+no branch, fails the run and leaves the issue. Only a run on `main` touches the issue.
+
+`.github/workflows/check-code-owners.yaml` runs it nightly and by hand, with `contents: read` and
+`issues: write` and a concurrency group of its own that cancels nothing. The workflow was written by
+hand, since the factory's agent can't change workflow files.
+
+Its behaviour tests (`tests/behaviour/check-code-owners/`) use what the fake GitHub API now answers:
+a repository's `default_branch` (`Repository.DefaultBranch`, `main` when empty), its branches with
+`?protected=true` (only those with `Protected`), the files `SetFile` gives, read at a branch's commit
+or name with a `sha` made from the content (`FailFiles` refuses them for a branch), and the rules
+`SetBranchRules` says hold for a branch, each with its `ruleset_id`.
 
 ## Pull request titles and descriptions (`pr-title`)
 

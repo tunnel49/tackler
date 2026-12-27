@@ -23,6 +23,13 @@ import (
 // weaveProject is the Weave project's address in stage 2.
 const weaveProject = `module.planning.github_project.this["weave"]`
 
+// projectTargets limit a run to the module planning's GitHub Projects: its issue types and issue
+// fields have tests of their own (issues_test.go).
+var projectTargets = []string{
+	"-target=module.planning.github_project.this", "-target=module.planning.github_project_status_options.this",
+	"-target=module.planning.github_project_field.this", "-target=module.planning.github_project_view.this",
+}
+
 // Requirement: Stage 2 plans the configured projects
 
 // Scenario: Each configured project is planned
@@ -105,7 +112,7 @@ func TestAProjectTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api.SetProject("tunnel49", githubapi.Project{Number: 7, Title: "Old"})
 	api.SetProject("tunnel49", githubapi.Project{Number: 8, Title: "Old"})
 	s := newLiveStage(t, "2-github", api, "")
-	apply := append([]string{"apply", "-input=false", "-auto-approve", "-target=module.planning"}, stage2Inputs...)
+	apply := slices.Concat([]string{"apply", "-input=false", "-auto-approve"}, projectTargets, stage2Inputs)
 
 	s.plant("2-github", "board-and-plain.projects.yaml", "config/github/projects.yaml")
 	s.must(apply...)
@@ -138,7 +145,7 @@ func TestStatusOptionsTakenOutStayAndAViewTakenOutIsDeleted(t *testing.T) {
 	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Status"})
 	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Type", DataType: "issue_type"})
 	s := newLiveStage(t, "2-github", api, "")
-	apply := append([]string{"apply", "-input=false", "-auto-approve", "-target=module.planning"}, stage2Inputs...)
+	apply := slices.Concat([]string{"apply", "-input=false", "-auto-approve"}, projectTargets, stage2Inputs)
 
 	s.plant("2-github", "board-with-views.projects.yaml", "config/github/projects.yaml")
 	s.must(apply...)
@@ -243,7 +250,7 @@ func describedWeave(t *testing.T) map[string]importdesc.Description {
 	}
 	weave := map[string]importdesc.Description{}
 	for _, d := range descs {
-		if strings.HasPrefix(d.To, "module.planning.") {
+		if strings.HasPrefix(d.To, "module.planning.github_project") {
 			weave[d.To] = d
 		}
 	}
@@ -268,8 +275,8 @@ func attributes(t *testing.T, d importdesc.Description, v any) {
 }
 
 // seededPlan is `tofu show -json` of stage 2 planned with refresh off against a state that holds
-// descs, seeded as Plan seeds it (stage.Seed), and module's changes by address.
-func seededPlan(t *testing.T, module string, descs map[string]importdesc.Description) ([]byte, map[string]planChange) {
+// descs, seeded as Plan seeds it (stage.Seed), with the arguments targets, and module's changes by address.
+func seededPlan(t *testing.T, module string, targets []string, descs map[string]importdesc.Description) ([]byte, map[string]planChange) {
 	t.Helper()
 	s := newLiveStage(t, "2-github", githubapi.New(t), "")
 	empty := `{"version":4,"terraform_version":"1.13.0","serial":1,"lineage":"weave-project-test","outputs":{},"resources":[]}`
@@ -282,7 +289,7 @@ func seededPlan(t *testing.T, module string, descs map[string]importdesc.Descrip
 		t.Fatal(err)
 	}
 	s.must("state", "push", f)
-	s.must(append([]string{"plan", "-refresh=false", "-input=false", "-target=" + module, "-out=plan"}, stage2Inputs...)...)
+	s.must(slices.Concat([]string{"plan", "-refresh=false", "-input=false", "-out=plan"}, targets, stage2Inputs)...)
 	return []byte(s.must("show", "-json", "plan")), moduleChanges(s, module, "plan")
 }
 
@@ -302,7 +309,7 @@ func moduleChanges(s *liveStage, module, plan string) map[string]planChange {
 // Scenario: The By type view is planned to be replaced
 func TestTheDescribedWeaveProjectPlansOnlyChangesToViews(t *testing.T) {
 	t.Parallel()
-	_, changes := seededPlan(t, "module.planning", describedWeave(t))
+	_, changes := seededPlan(t, "module.planning", projectTargets, describedWeave(t))
 	want := map[string][]string{
 		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveKind: {"create"}, weaveBoard: {"update"}, weaveByType: {"delete", "create"}, weavePulls: {"create"}, weaveNeeds: {"create"},
 	}
@@ -400,7 +407,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 		t.Fatal(err)
 	}
 	descs[weaveProject].Attributes["id"] = id
-	sealed, _ := seededPlan(t, "module.planning", descs)
+	sealed, _ := seededPlan(t, "module.planning", projectTargets, descs)
 
 	s := newLiveStage(t, "2-github", api, "")
 	maintenance, err := os.ReadFile(filepath.Join(root, "tofu", "2-github", "maintenance.tf"))
@@ -410,7 +417,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.dir, "maintenance.tf"), maintenance, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s.must(append([]string{"plan", "-input=false", "-target=module.planning", "-out=plan"}, stage2Inputs...)...)
+	s.must(slices.Concat([]string{"plan", "-input=false", "-out=plan"}, projectTargets, stage2Inputs)...)
 	fresh := []byte(s.must("show", "-json", "plan"))
 
 	for address, c := range moduleChanges(s, "module.planning", "plan") {
@@ -466,7 +473,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 			t.Errorf("the state doesn't record the described provider %s", provider)
 		}
 	}
-	s.must(append([]string{"plan", "-input=false", "-target=module.planning", "-out=again"}, stage2Inputs...)...)
+	s.must(slices.Concat([]string{"plan", "-input=false", "-out=again"}, projectTargets, stage2Inputs)...)
 	for address, c := range moduleChanges(s, "module.planning", "again") {
 		if !slices.Equal(c.Change.Actions, []string{"no-op"}) {
 			t.Errorf("planned again, %s has %v, want no change", address, c.Change.Actions)
