@@ -1,8 +1,8 @@
 ## Why
 
 Work that changes no Behaviour is a Chore today, however large it is. But a Chore is meant to be trivial, so that its
-review can be short. A refactoring changes code while its Behaviour tests stay as they are, and a text needs a whole
-review of its own. Both need a kind that says so.
+review can be short. A refactoring changes code or tests while every Behaviour stays as it is, and a text needs a
+whole review of its own. Both need a kind that says so.
 
 ## What Changes
 

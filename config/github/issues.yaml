@@ -85,7 +85,7 @@ fields:
         description: Only texts change, such as the conventions or a decision record
       - name: Refactoring
         color: purple
-        description: The code is changed, and every Behaviour stays as it is
+        description: Code or tests are changed, and every Behaviour stays as it is
   size:
     name: Size
     description: "For a Task: how many turns the factory's agent is expected to need for the change"
