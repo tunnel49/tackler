@@ -1713,9 +1713,9 @@ its own, without a label: opened, replaced with each run, closed when all is in 
 is written when there is nothing to say and no issue. A ruleset that can't be read, or that covers
 no branch, fails the run and leaves the issue. Only a run on `main` touches the issue.
 
-The workflow that runs it nightly (like `sweep-branches.yaml`, `contents: read` and
-`issues: write`, a concurrency group of its own that cancels nothing) is added by a person: the
-factory's agent can't change workflow files.
+`.github/workflows/check-code-owners.yaml` runs it nightly and by hand, with `contents: read` and
+`issues: write` and a concurrency group of its own that cancels nothing. The workflow was written by
+hand, since the factory's agent can't change workflow files.
 
 Its behaviour tests (`tests/behaviour/check-code-owners/`) use what the fake GitHub API now answers:
 a repository's `default_branch` (`Repository.DefaultBranch`, `main` when empty), its branches with

@@ -1,0 +1,43 @@
+# Code owners check: compares the code owners file of every branch that the organization's ruleset
+# protected-branches covers with the default branch's, in each repository of config/github/repos.yaml,
+# and keeps one issue here with what is missing or differs (openspec/specs/code-owners-check). It runs
+# once a night, which GitHub often starts late, and by hand. No operator check: it writes nothing but
+# that issue. Every decision is in the command; the job's own token is its only credential.
+name: "Check · Code owners on every branch"
+
+on:
+  schedule:
+    - cron: "43 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One check at a time, so that two don't both open the issue; a second one waits.
+    concurrency:
+      group: check-code-owners
+      cancel-in-progress: false
+    env:
+      # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+    permissions:
+      contents: read
+      issues: write # keeps the issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go and OpenTofu (pinned versions, hashes checked)
+        uses: ./.github/actions/install-toolchain
+
+      - name: Compare the code owners files
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/check-code-owners
