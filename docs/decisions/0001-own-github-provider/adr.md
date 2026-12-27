@@ -5,7 +5,7 @@ Date: 2026-12-23 · Status: accepted (first chosen 2026-12-10)
 **Decided:** every GitHub object Tackler manages goes through `internal/githubprovider`, also after the
 rewrite.
 
-**For your change**
+**For your Change**
 - A GitHub setting the provider lacks: add it there. Don't bring in a second provider.
 - Send only what changed. Rulesets and topics can only be sent whole.
 - A plan has to work with a read-only token. It fails if it can't see a repository.

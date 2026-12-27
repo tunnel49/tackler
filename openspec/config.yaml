@@ -11,17 +11,17 @@ context: |
 
 rules:
   proposal:
-    - Name the spec requirements the change adds, modifies or removes
+    - Name the spec requirements the Change adds, modifies or removes
     - Before choosing anything, read the list in docs/decisions/README.md and open the records whose
-      line fits the change. Write what follows from them into the proposal, specs and design in full,
-      so that the agent building the change needs no record
-    - A choice that goes against a record, or that a later change would have to make again, gets a new
+      line fits the Change. Write what follows from them into the proposal, specs and design in full,
+      so that the agent building the Change needs no record
+    - A choice that goes against a record, or that a later Change would have to make again, gets a new
       record together with the proposal, never a task in tasks.md
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - Describe behaviour seen from outside (commands, workflows, files, API calls), not code structure
   design:
-    - The change's behaviour is fixed in advance by its spec scenarios; only the implementation
+    - The Change's behaviour is fixed in advance by its spec scenarios; only the implementation
       design is left open. Write design.md only for a real choice the specs leave open (an approach picked over another,
       a risk, a migration); otherwise skip it. Never fix file names, functions, flags or call
       shapes in advance.
@@ -29,21 +29,21 @@ rules:
     - tasks.md lists what the tests have to show, taken from the spec scenarios and their cases - one line per
       behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests; items are added and removed as the work shows what is needed
-    - End with a task to correct the documentation the change makes wrong (README.md, docs/).
+    - End with a task to correct the documentation the Change makes wrong (README.md, docs/).
       CLAUDE.md changes only when an agent would get something wrong without the new text
 
 operations:
   apply:
     guidance:
       - >-
-        The behaviour is known in advance: the change's spec scenarios. Only the implementation
+        The behaviour is known in advance: the Change's spec scenarios. Only the implementation
         design is left open. Each item in tasks.md gets a concrete, runnable test. Tests and code
         can be written in any order.
       - >-
         Write the least code that makes every test pass. Never delete an assertion, and never
         paste a computed value in as the expected one.
       - >-
-        Refactor while every test passes, only as far as this change needs; duplication is
+        Refactor while every test passes, only as far as this Change needs; duplication is
         a hint, not a command. Commit and push when an item is done, then tick it.
       - >-
         Add cases you discover to the list in tasks.md, and remove items the design

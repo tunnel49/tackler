@@ -3,7 +3,7 @@
 **Decided:** no App gets GitHub's organization permission Administration with write access. The owner makes
 changes that need it by hand for now, and each one is noted on an issue. This is a known exception to managing settings as code.
 
-**For your change**
+**For your Change**
 - A change to the organization's rulesets is noted on
   [tackler#118](https://github.com/tunnel49/tackler/issues/118), so that it can be adopted later.
 - Read access is fine: the sign-in App has it.

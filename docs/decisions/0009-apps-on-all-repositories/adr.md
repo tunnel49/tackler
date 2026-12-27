@@ -4,7 +4,7 @@
 is allowed something where it is installed, such as skipping the approval, is on selected repositories, and
 Tackler keeps that list in `config/github/`.
 
-**For your change**
+**For your Change**
 - Ask what the App could do in a repository it isn't meant for. If a rule or its own sign-in already stops it,
   install it on all.
 - `tunnel49-loom-merge` is on selected repositories, never loom or tackler
