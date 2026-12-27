@@ -360,8 +360,14 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Its linked repositories, and the issue types, are still
+  API has no other setting for them. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
+- **Issue types and issue fields** (spec `github-issues`): for each type and field that
+  `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
+  (`modules/planning/issues.tf`, with the planning module's credential). One taken out stays on
+  GitHub; a type is retired by turning it off. The seven types that existed are imported
+  (`maintenance.tf`, `imports/`; tackler#436), while a field is taken over by its name, so Plan shows
+  the existing Capture kind as one to create.
 - **One credential per module:** no default `github` provider configuration; the
   labels module gets `github.labels`, whose token is `var.token_labels`, the repos module
   `github.repos`, whose token is `var.token_repos`, and the planning module `github.planning`,
