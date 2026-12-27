@@ -1,11 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: An issue field is made as configured
-Creating a `github_issue_field` SHALL make a single-select issue field of the `owner` organization
-with the configured name, description and options, in their order, visible to everyone who can see the
-issue (`visibility` `all`), in one write. A single-select field that already has that name SHALL be
-taken over instead: what differs from the configuration is written, in one write, and nothing when
-nothing differs. A field of that name and another data type SHALL fail the apply, naming it, with
+Creating a `github_issue_field` SHALL make a single-select issue field of the `owner` organization with
+the configured name, description and options, in their order, and the `visibility` `all`, in one write.
+A single-select field that already has that name SHALL be taken over: only what differs is written, in
+one write or none. A field of that name and another data type SHALL fail the apply, naming it, with
 nothing written. The state's `id` SHALL be GitHub's number of the field.
 
 #### Scenario: A missing issue field is made
@@ -30,11 +29,11 @@ nothing written. The state's `id` SHALL be GitHub's number of the field.
 - **AND** no write was made, and the state holds no `github_issue_field`
 
 ### Requirement: Issues keep their value when an issue field changes
-A new name, description or list of options SHALL change a `github_issue_field` in place, and issues
-SHALL keep their values: each write of the options names every option that stays as the option GitHub
-already has, which is the one of the same name, ignoring case, or the one the plan shows renamed at
-its place in the list. An option SHALL be removed only when the plan showed it removed. Any other
-option on GitHub that the write would leave out SHALL fail the apply, naming it, with nothing written.
+A new name, description or list of options SHALL change a `github_issue_field` in place. A write of the
+options SHALL name every option that stays as the one GitHub has: the one of the same name, ignoring case,
+or the one the plan shows renamed at its place, so issues keep their values. An option SHALL be removed
+only when the plan showed it removed. Any other option on GitHub that the configuration lacks SHALL fail
+the apply, naming it, with nothing written.
 
 #### Scenario: Options changed, moved and added keep the issues' values
 - **WHEN** an issue field configuration is applied, issue 1 gets the value `Signal`, and the options are changed to `Idea` (`blue`), `Question` (`pink`), `Signal` (`green`, `Seen in use`) and `Chore` (`gray`), in that order, and planned reading the live objects and applied
