@@ -44,14 +44,6 @@ the key at Grafana. Either way it SHALL fail with the service's own message.
 - **WHEN** the program is run, Google refuses to add the version, and Grafana refuses to delete the key
 - **THEN** it fails with both messages and the ID of the key to delete by hand, and the output doesn't hold the key
 
-### Requirement: Loom's builds may only write traces to our stack
-The repository's configuration SHALL give Grafana Cloud exactly one access policy, `loom-builds`, for our stack `tunnel49` alone (its ID is
-`1978734`), with the scope `traces:write` alone.
-
-#### Scenario: The access policy of Loom's builds
-- **WHEN** the stage `3-weave` is applied with the repository's configuration and a stand-in provider
-- **THEN** exactly one access policy is made, `loom-builds`, for the stack `1978734` alone, with the scope `traces:write` alone
-
 ### Requirement: Tackler makes and renews the builds' Grafana key
 For each access policy the configuration lists, an Apply of `3-weave` SHALL make a key at Grafana that lasts 548 days and add it to the secret
 `key_secret` names. A plan SHALL show the key as an object to create, with its secret and never its value, and SHALL replace it when the policy
@@ -129,3 +121,12 @@ on `main` of `https://github.com/tunnel49/weave`.
 #### Scenario: The plan shows the repository Grafana reads
 - **WHEN** the stage is planned with the repository's configuration
 - **THEN** the plan sets up exactly one repository, `weave`, for the stack `1978734`, and names its address, branch and folder
+
+### Requirement: Loom's builds may only write traces and metrics to our stack
+The repository's configuration SHALL give Grafana Cloud exactly one access policy, `loom-builds`, for our stack `tunnel49` alone (its ID is
+`1978734`), with the scopes `traces:write` and `metrics:write` alone.
+
+#### Scenario: The access policy of Loom's builds
+- **WHEN** the stage `3-weave` is applied with the repository's configuration and a stand-in provider
+- **THEN** exactly one access policy is made, `loom-builds`, for the stack `1978734` alone, with the scopes `traces:write` and
+  `metrics:write` alone
