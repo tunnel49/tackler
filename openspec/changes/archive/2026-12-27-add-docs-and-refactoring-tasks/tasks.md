@@ -1,0 +1,1 @@
+- [x] Scenario "The organization's issue types and fields are configured"

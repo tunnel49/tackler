@@ -33,7 +33,7 @@ types:
   task:
     name: Task
     color: gray
-    description: "A unit of work, individually deployable, one PR: a Change or a Chore, as its Task kind says; a sub-issue of the Story it serves, though a Chore may stand alone"
+    description: "A unit of work, individually deployable, one PR: of the kind that its Task kind says; a sub-issue of the Story it serves, though a Chore may stand alone"
   goal:
     name: Goal
     color: blue
@@ -72,14 +72,20 @@ fields:
         description: Something that works, made better, such as faster, safer or simpler
   task-kind:
     name: Task kind
-    description: "For a Task: whether it changes a Behaviour"
+    description: "For a Task: what kind of work it is; only a Change changes a Behaviour"
     options:
       - name: Change
         color: blue
         description: It changes a Behaviour
       - name: Chore
         color: gray
-        description: It changes no Behaviour, such as a version upgrade
+        description: Trivial work that changes no Behaviour, such as a version upgrade or a spelling error
+      - name: Docs
+        color: yellow
+        description: Only texts change, such as the conventions or a decision record
+      - name: Refactoring
+        color: purple
+        description: Code or tests are changed, and every Behaviour stays as it is
   size:
     name: Size
     description: "For a Task: how many turns the factory's agent is expected to need for the change"
