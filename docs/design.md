@@ -1696,6 +1696,33 @@ delete is named with GitHub's message, the other deletes go on, and it exits 1 a
 Branches of pull requests closed without merging, and branches with no pull request, are only
 listed (tackler#124).
 
+## Code owners check (`check-code-owners`)
+
+Spec `code-owners-check`, change `check-code-owners` ([#449](https://github.com/tunnel49/tackler/issues/449)).
+GitHub reads `CODEOWNERS` from the branch a pull request goes to, so a repository with a settings
+branch has several copies. `check-code-owners` (logic in `internal/codeownerscheck`) reads the
+repositories' names from the keys without indentation of `config/github/repos.yaml` (any other line
+without indentation that isn't blank or a comment stops the run: the standard library reads no YAML),
+and for each asks GitHub which protected branches the organization's ruleset `protected-branches`
+(number `30116132`, held by the command; see `docs/settings-by-hand.md`) holds for, through
+`GET /repos/{repo}/rules/branches/{branch}`. It matches no pattern itself. The file of a branch is the
+first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`; copies are the same when their
+`sha` is. A missing or different copy, and what couldn't be read (as "not checked", with GitHub's
+message), go on one issue of tackler, `Code owners: copies to check`, kept as `manual-issue` keeps
+its own, without a label: opened, replaced with each run, closed when all is in order, and nothing
+is written when there is nothing to say and no issue. A ruleset that can't be read, or that covers
+no branch, fails the run and leaves the issue. Only a run on `main` touches the issue.
+
+The workflow that runs it nightly (like `sweep-branches.yaml`, `contents: read` and
+`issues: write`, a concurrency group of its own that cancels nothing) is added by a person: the
+factory's agent can't change workflow files.
+
+Its behaviour tests (`tests/behaviour/check-code-owners/`) use what the fake GitHub API now answers:
+a repository's `default_branch` (`Repository.DefaultBranch`, `main` when empty), its branches with
+`?protected=true` (only those with `Protected`), the files `SetFile` gives, read at a branch's commit
+or name with a `sha` made from the content (`FailFiles` refuses them for a branch), and the rules
+`SetBranchRules` says hold for a branch, each with its `ruleset_id`.
+
 ## Pull request titles and descriptions (`pr-title`)
 
 Spec `pull-request-description`, change `check-pr-descriptions`. `.github/workflows/pr-title.yaml`
