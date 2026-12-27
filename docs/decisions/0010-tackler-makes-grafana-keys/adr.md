@@ -3,7 +3,7 @@
 **Decided:** a person makes one key at Grafana Cloud, Tackler's own. Every other key there is made by an Apply, which puts it in Secret
 Manager and makes a new one each year. Access policies are made with Grafana's provider, and keys with a program of ours.
 
-**For your change**
+**For your Change**
 - Don't make a token with the Grafana provider: it would be in the state.
 - Give each user of Grafana Cloud an access policy of its own, for our one stack, with only the scopes it needs.
 - Tackler's own key is in the secret `grafana-admin-key`. Only Apply reads it, so Plan can't see what is live at Grafana.

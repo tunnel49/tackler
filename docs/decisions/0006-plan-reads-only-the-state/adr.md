@@ -4,9 +4,9 @@
 and goes on only if both plans do the same. This holds for Tackler as it is. The rewrite
 ([tackler#321](https://github.com/tunnel49/tackler/issues/321)) has to decide it anew.
 
-**For your change**
+**For your Change**
 - Plan's accounts get no read access to live objects. A provider has to plan without calling its service.
-- An `import` needs a description of the object in the change, since Plan can't look it up.
+- An `import` needs a description of the object in the Change, since Plan can't look it up.
 - A difference that somebody made outside Tackler shows up at Apply, not in Plan.
 
 **Turned down**

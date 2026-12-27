@@ -6,7 +6,7 @@ in the stage of the application that uses them ([0003](../0003-stage-per-applica
 application has a project at Temporal. Tackler's service account for it, `tackler-weave` for weave, is
 Read-Only on the account and Project Admin of that project.
 
-**For your change**
+**For your Change**
 - Don't make an API key with it: the key would be in the state. Give the account a `key_secret` in
   `config/weave/temporal.yaml`, and `tofu/3-weave/modules/key` makes the key and puts it there.
 - Tackler's own key is in the secret `temporal-admin-key`. Only Apply reads it, so Plan can't see what
