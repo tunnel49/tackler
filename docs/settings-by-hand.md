@@ -48,7 +48,8 @@ On the [installed Apps page](https://github.com/organizations/tunnel49/settings/
 | `tunnel49-loom-intake` | Issues: read today. Gets **Issues: write** before the build of [loom#721](https://github.com/tunnel49/loom/issues/721) is merged, or GitHub undoes the Status it sets. Trust policy: `tunnel49/loom`, `.github/workflows/intake.yaml`, `main`, only `issues`, `workflow_run`, `schedule` and `workflow_dispatch` | Issues: not yet, as of 2026-12-25. Policy set on 2026-12-27, and seen working from `workflow_run` ([run](https://github.com/tunnel49/loom/actions/runs/52172157816)) |
 | `tunnel49-loom-app-setup` | Device flow on. Installed on `loom` and `temple` | Written down |
 | `tunnel49-loom-audit-dispatch` | Installed on `temple` only. Trust policy: `tunnel49/loom`, `.github/workflows/audit-dispatch.yaml`, `main`, only `workflow_run`, `schedule` and `workflow_dispatch` | Installation written down. Policy set on 2026-12-27, and seen working from `workflow_run` ([run](https://github.com/tunnel49/loom/actions/runs/52172135578)) |
-| Claude, `tunnel49-temple-audit`, Tackler's other Apps, loom's setup, planning, readonly and intake Apps | All repositories | Written down |
+| `tunnel49-temple-audit` | Installed on all repositories. Trust policy `temple/audit`: `tunnel49/temple`, `.github/workflows/audit.yaml`, `main`, only `workflow_dispatch` | Installation written down. Policy set on 2026-12-27, and seen working ([run](https://github.com/tunnel49/temple/actions/runs/52180855560)) |
+| Claude, Tackler's other Apps, loom's setup, planning, readonly and intake Apps | All repositories | Written down |
 
 ## Repositories
 | Setting | Value | Why | Taken over by |
