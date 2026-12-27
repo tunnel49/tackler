@@ -1,6 +1,7 @@
 # planning: the organization's existing GitHub Projects, with the planning module's own
 # credential. Keyed by Tackler's own name for the project, so a new title is an update. It never
 # creates or deletes a project. Status options, fields and views are managed where the project lists them.
+# The organization's issue types and issue fields are in issues.tf.
 
 terraform {
   required_providers {

@@ -1,0 +1,13 @@
+{
+  "to": "module.planning.github_issue_type.this[\"proposal\"]",
+  "id": "Proposal",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "color": "yellow",
+    "description": "A design discussion (RFC); produces stories and an ADR when accepted",
+    "enabled": true,
+    "id": "IT_kwDOAEB5AM45gtPX",
+    "name": "Proposal"
+  }
+}

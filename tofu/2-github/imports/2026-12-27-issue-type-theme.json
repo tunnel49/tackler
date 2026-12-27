@@ -1,0 +1,13 @@
+{
+  "to": "module.planning.github_issue_type.this[\"theme\"]",
+  "id": "Theme",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "color": "purple",
+    "description": "A grouping of issues by reference: a current focus or a long-lived area",
+    "enabled": true,
+    "id": "IT_kwDOAEB5AM45gtPT",
+    "name": "Theme"
+  }
+}
