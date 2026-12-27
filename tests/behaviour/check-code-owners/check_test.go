@@ -1,5 +1,5 @@
 // Behaviour tests for `check-code-owners`, one per scenario of
-// openspec/changes/check-code-owners/specs/code-owners-check/spec.md. They call the command's API
+// openspec/specs/code-owners-check/spec.md. They call the command's API
 // in-process, codeownerscheck.Main with its working directory, arguments, environment and standard
 // streams, against the fake GitHub API (internal/testsupport/githubapi) named by GITHUB_API_URL.
 package checkcodeowners_test
