@@ -28,11 +28,12 @@ types:
   bug:
     name: Bug
     color: red
-    description: Something is wrong; same role as a story
+    description: "Retired: a Story of the kind Bug has taken its role (loom#912)"
+    enabled: false
   task:
     name: Task
     color: gray
-    description: "A unit of work: one change (one OpenSpec change where the repo uses OpenSpec), one PR; only ever a sub-issue of the issue it serves; routine maintenance may stand alone"
+    description: "A unit of work, individually deployable, one PR: a Change or a Chore, as its Task kind says; a sub-issue of the Story it serves, though a Chore may stand alone"
   goal:
     name: Goal
     color: blue
@@ -129,7 +130,7 @@ fields:
         description: Is what it runs on safe, and managed as code?
   behind-it:
     name: Behind it
-    description: "For a Story, Bug or Proposal: what it names as its reason"
+    description: "For a Story or Proposal: what it names as its reason"
     options:
       - name: Something happened
         color: green

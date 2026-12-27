@@ -1,0 +1,2 @@
+- [x] Scenario "The organization's issue types and fields are configured"
+- [x] Scenario "The live issue types and Capture kind are taken over"
