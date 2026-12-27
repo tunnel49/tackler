@@ -3,7 +3,7 @@
 **Decided:** write access to the live setup isn't stored anywhere. Google gives it to one run at a time, and only
 if the approver started that run by hand on `main`. There is one approval per Apply.
 
-**For your change**
+**For your Change**
 - The approver gives the ID of the plan they have read. Apply does what that plan shows, or stops.
 - Don't let anything else start Apply: no push, schedule, other workflow or re-run counts as an approval.
 - Don't ask for an approval per stage, module or App within one Apply.

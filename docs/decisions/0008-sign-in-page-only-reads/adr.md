@@ -3,7 +3,7 @@
 **Decided:** the page where the owner signs in has read access to GitHub at most. It has an address of its own,
 and the token stays on the server. Whatever changes something is a click on github.com, which the page links to.
 
-**For your change**
+**For your Change**
 - Don't give the sign-in App a write permission, nor the right to start workflows.
 - A button that changes something links to the place on github.com where it is done.
 - No token, code or secret reaches the browser, and no page holds a script.
