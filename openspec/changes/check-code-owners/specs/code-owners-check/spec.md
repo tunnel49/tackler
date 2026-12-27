@@ -8,11 +8,11 @@ Conventions used in the scenarios below. "A valid run" is `check-code-owners`, r
 `GITHUB_TOKEN=ghs_example`, `GITHUB_SERVER_URL=https://github.com`, `GITHUB_RUN_ID=555` and `GITHUB_STEP_SUMMARY` naming a
 writable file, in a working directory whose `config/github/repos.yaml` lists `tackler` and `loom`.
 
-The GitHub API is a fake that records every request. Its ruleset `30116132` includes `~DEFAULT_BRANCH`,
-`refs/heads/environment` and `refs/heads/environment/*`, and excludes nothing. `tunnel49/tackler` has the branches `main`
-and `environment/prod`; `tunnel49/loom` has `main`, `environment` and `feature/x`. `main` is the default branch of both.
-Every branch but `feature/x` has the file `.github/CODEOWNERS` with the same content, and `feature/x` has none. This is "in
-order"; each scenario says what differs from it.
+The GitHub API is a fake that records every request. `tunnel49/tackler` has the branches `main` and `environment/prod`;
+`tunnel49/loom` has `main`, `environment`, `backup/x` and `feature/x`. `main` is the default branch of both. GitHub says that
+the organization's ruleset `30116132` holds for all of them but `backup/x`, for which only another ruleset holds, and
+`feature/x`, for which none does. The branches it holds for are "covered". Each of them has the file `.github/CODEOWNERS`
+with the same content, and the other two have none. This is "in order"; each scenario says what differs from it.
 
 "The title" is `Code owners: copies to check`; "the issue" is an open issue of `tunnel49/tackler` with the title, opened by
 `github-actions[bot]`. There is none unless the scenario says so. "Reports" means that after the run the
@@ -24,26 +24,28 @@ stderr that starts with `::error::` and names the cause. The token never appears
 
 ### Requirement: Every listed repository is checked on the branches the ruleset covers
 The command SHALL check each repository that `config/github/repos.yaml` lists, of the owner in `GITHUB_REPOSITORY`, on
-every existing branch that the organization's ruleset `30116132` covers, however many branches there are. It SHALL read
-the ruleset in every run and hold no list of branches of its own. An entry of the ruleset for which a repository has no
-branch SHALL be passed over, and not reported. The run SHALL stop before any request when `repos.yaml` is missing, lists no
-repository, or has a line without indentation that is neither a repository's key, a comment nor blank.
+every existing branch for which GitHub says that the organization's ruleset `30116132` holds, however many there are. It
+SHALL ask GitHub in every run, and hold no list of branches or patterns of its own.
 
 #### Scenario: Only covered branches are checked
 - **WHEN** a valid run is made and neither loom's `environment` nor tackler's `environment/prod` has a code owners file
 - **THEN** the command exits 0 and reports `environment` of loom and `environment/prod` of tackler, and nothing else
 
 #### Scenario: A branch added to the ruleset is checked from the next run
-- **WHEN** a valid run is made while loom also has a branch `release` without a code owners file, and another after `refs/heads/release` was added to the ruleset's `include`
+- **WHEN** a valid run is made while loom also has a branch `release` without a code owners file that isn't covered, and another after GitHub says that the ruleset holds for it
 - **THEN** the first run opens no issue, and the second reports `release` of loom
 
-#### Scenario: A branch a repository doesn't have is passed over
-- **WHEN** a valid run is made after `refs/heads/staging` was added to the ruleset's `include`, and loom's `environment` has no code owners file
-- **THEN** it reports `environment` of loom, and nothing else
+#### Scenario: A branch a repository doesn't have is not reported
+- **WHEN** a valid run is made and loom has no branch `environment`
+- **THEN** the command exits 0 and opens no issue
 
 #### Scenario: More than a hundred branches
-- **WHEN** a valid run is made and loom also has the branches `a-1` to `a-150`, and its `environment` has no code owners file
+- **WHEN** a valid run is made and loom also has the branches `a-1` to `a-150`, for which another ruleset holds, and its `environment` has no code owners file
 - **THEN** it reports `environment` of loom, and nothing else
+
+### Requirement: A list of repositories that can't be read stops the run
+The run SHALL stop before any request when `config/github/repos.yaml` is missing, lists no repository, or has a line
+without indentation that is neither a repository's key, a comment nor blank, so that no repository is left out unnoticed.
 
 #### Scenario: The repositories are read from the list
 - **WHEN** a valid run is made with a `repos.yaml` that holds comments, blank lines, `tackler:` with indented settings, one of them `create: {visibility: public}`, and `loom:` with indented settings; and again with the repository's own `config/github/repos.yaml`, with every repository in it in order
@@ -53,42 +55,10 @@ repository, or has a line without indentation that is neither a repository's key
 - **WHEN** a valid run is made with a `repos.yaml` that also has the line `- temple`, without indentation, and again with one that holds only comments, and without one
 - **THEN** each is stopped, naming `repos.yaml`, the first also `- temple`, and no request was made
 
-### Requirement: The ruleset's entries mean what they mean at GitHub
-A branch SHALL count as covered when an entry of the ruleset's `include` matches it and none of its `exclude` does.
-`~DEFAULT_BRANCH` matches the repository's default branch, `~ALL` every branch, and `refs/heads/<pattern>` the branches
-whose whole name fits the pattern. In a pattern, `*` stands for any characters but `/`, `?` for one character but `/`, and
-a part between slashes that is `**`, unless it is the last, for any number of parts, also none; elsewhere `**` is as `*`.
-Any other entry, and a pattern with `[` or `\`, SHALL stop the run with a message that names it, before anything is
-written.
-
-#### Scenario: Which branches an entry covers
-- **WHEN** a valid run is made with only the entry below in the ruleset's `include`, tackler is in order on every branch, and loom has only the branches `main`, with the code owners file, and `environment/prod`, `environment/eu/prod`, `release-1` and `release-10`, without one
-- **THEN** it reports exactly these branches:
-
-| Entry | Reported |
-|---|---|
-| `refs/heads/release-1` | `release-1` |
-| `refs/heads/environment/*` | `environment/prod` |
-| `refs/heads/environment/**` | `environment/prod` |
-| `refs/heads/environment/**/*` | `environment/prod`, `environment/eu/prod` |
-| `refs/heads/release-?` | `release-1` |
-| `~ALL` | all four |
-
-#### Scenario: An excluded branch isn't covered
-- **WHEN** a valid run is made with `refs/heads/environment/prod` in the ruleset's `exclude`, and neither loom's `environment` nor tackler's `environment/prod` has a code owners file
-- **THEN** it reports `environment` of loom, and nothing else
-
-#### Scenario: An entry the command doesn't know
-- **WHEN** a valid run is made with `refs/heads/release-[12]` added to the ruleset's `include`, and again with `~SOMETHING`, while the issue exists
-- **THEN** each is stopped with a message that names the entry, and the issue is unchanged
-
 ### Requirement: A copy that is missing or differs is reported
-A branch's code owners file SHALL be the one GitHub uses: the first that exists of `.github/CODEOWNERS`, `CODEOWNERS` and
-`docs/CODEOWNERS`. The command SHALL report the default branch when it has none, and each other covered branch that has
-none, as missing, with a link to the branch. It SHALL report a covered branch whose file's content is not exactly the
-default branch's as different, with a link to that file on the branch; a branch that has a file while the default branch
-has none SHALL not get a line of its own. Every line SHALL name the repository and the branch. A run that reports
-something SHALL exit 0.
+A covered branch without a code owners file, the default branch included, SHALL be reported as missing, with a link to the
+branch. One whose file's content is not exactly the default branch's SHALL be reported as different, with a link to that
+file on the branch. A branch that has a file while the default branch has none SHALL NOT get a line of its own.
 
 #### Scenario: A branch without the file
 - **WHEN** a valid run is made and loom's `environment` has no code owners file
@@ -103,6 +73,9 @@ something SHALL exit 0.
 - **THEN** each time it reports `loom`, `main`, `missing` and `https://github.com/tunnel49/loom/tree/main` on one line
 - **AND** the second time it also reports `loom`, `environment`, `missing` and `https://github.com/tunnel49/loom/tree/environment` on another line, and neither time anything else
 
+### Requirement: The file compared is the one GitHub uses
+A branch's code owners file SHALL be the first that exists of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`.
+
 #### Scenario: The same content in another place is in order
 - **WHEN** a valid run is made and loom's `environment` has the content of `main`'s file in `CODEOWNERS` instead, and tackler's `environment/prod` has it in `docs/CODEOWNERS`
 - **THEN** the command exits 0 and opens no issue
@@ -116,10 +89,10 @@ something SHALL exit 0.
 - **THEN** it reports `environment/a#b` with the link `https://github.com/tunnel49/tackler/tree/environment/a%23b`
 
 ### Requirement: What can't be read is reported as not checked
-When GitHub refuses to show a repository, its branches or a file, or can't be reached for it, the command SHALL report it as
-not checked, with GitHub's own message or the reason (spec `upstream-errors`) on the same line in a code span, and SHALL
-go on with the rest. When it is a file of a covered branch, the line SHALL name that branch and link to it; otherwise, also
-when it is the default branch's file, it SHALL be one line for the whole repository, with a link to the repository.
+When GitHub refuses to show something about a repository, or can't be reached for it, the command SHALL report it as not
+checked, with GitHub's own message or the reason in a code span on the same line, and go on with the rest. For a covered
+branch's file or a branch's rules, the line SHALL name that branch and link to it. For anything else, the default branch's
+file included, it SHALL be one line for the whole repository, with a link to it.
 
 #### Scenario: A repository that can't be read
 - **WHEN** a valid run is made, GitHub answers the request for `tunnel49/tackler` with 404 and the message `Not Found`, and loom's `environment` has no code owners file
@@ -134,6 +107,10 @@ when it is the default branch's file, it SHALL be one line for the whole reposit
 - **WHEN** a valid run is made and GitHub answers the requests for files on loom's `environment` with 403 and the message `example-refusal`
 - **THEN** it reports `loom`, `environment`, `not checked`, `example-refusal` and `https://github.com/tunnel49/loom/tree/environment` on one line, and nothing else
 
+#### Scenario: A branch's rules that can't be read
+- **WHEN** a valid run is made and GitHub answers the request for the rules of loom's `environment` with 502 and the message `Server Error`
+- **THEN** it reports `loom`, `environment`, `not checked`, `Server Error` and `https://github.com/tunnel49/loom/tree/environment` on one line, and nothing else
+
 #### Scenario: The default branch's file can't be read
 - **WHEN** a valid run is made and GitHub answers the requests for files on loom's `main` with 403 and the message `example-refusal`
 - **THEN** it reports `loom`, `not checked`, `example-refusal` and `https://github.com/tunnel49/loom` on one line, and nothing else
@@ -143,15 +120,16 @@ when it is the default branch's file, it SHALL be one line for the whole reposit
 - **THEN** the issue is still open
 
 ### Requirement: A ruleset that can't be read fails the run
-When GitHub refuses to show the ruleset or can't be reached for it, or the ruleset's `include` is empty, the command SHALL
-stop with a message that names the ruleset and holds GitHub's own message or the reason, and SHALL leave the issue as it is.
+When GitHub refuses to show the ruleset or can't be reached for it, the command SHALL stop with a message that names the
+ruleset and holds GitHub's own message or the reason. It SHALL also stop when every branch's rules could be read and the
+ruleset holds for none of them. The issue SHALL stay as it is.
 
 #### Scenario: GitHub refuses to show the ruleset
 - **WHEN** a valid run is made while the issue exists, and GitHub answers the request for the ruleset with 404 and the message `Not Found`
 - **THEN** it is stopped with a message that holds `30116132` and `Not Found`, and the issue is unchanged
 
-#### Scenario: A ruleset without branches
-- **WHEN** a valid run is made while the issue exists, and the ruleset's `include` is empty
+#### Scenario: A ruleset that covers nothing
+- **WHEN** a valid run is made while the issue exists, and GitHub says that the ruleset holds for no branch of either repository
 - **THEN** it is stopped with a message that holds `30116132`, and the issue is unchanged
 
 ### Requirement: Everything reported is on one issue

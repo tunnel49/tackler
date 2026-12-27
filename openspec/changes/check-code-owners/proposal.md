@@ -34,11 +34,15 @@ of it. Until a person adds it, in this pull request or after it, nothing runs th
 
 | Request | What the answer holds |
 |---|---|
-| `GET /repos/{owner}/{repo}/rulesets/30116132`, asked of tackler itself | The organization's ruleset. `conditions.ref_name` has the lists `include` and `exclude`; today `include` is `~DEFAULT_BRANCH`, `refs/heads/environment` and `refs/heads/environment/*` |
+| `GET /repos/{owner}/{repo}/rulesets/30116132`, asked of tackler itself | The organization's ruleset. The run needs only that it can be read |
 | `GET /repos/{owner}/{repo}` | `default_branch` |
-| `GET /repos/{owner}/{repo}/branches?per_page=100&page={n}` | A list with each branch's `name` and `commit.sha` |
+| `GET /repos/{owner}/{repo}/branches?protected=true&per_page=100&page={n}` | A list with the `name` and `commit.sha` of each branch that some protection or ruleset holds for |
+| `GET /repos/{owner}/{repo}/rules/branches/{branch}?per_page=100&page={n}` | A list of the rules that hold for the branch, each with its `ruleset_id`. The ruleset covers the branch when one of them has `30116132` |
 | `GET /repos/{owner}/{repo}/contents/{path}?ref={commit}` | The file, with its `sha`. That is made from the content alone, so two copies with the same `sha` are the same. 404 when the commit has no such file |
 
+- **GitHub says which branches are covered.** The command doesn't match the ruleset's patterns itself, so it can't read
+  them in another way than GitHub does. Tried on 2026-12-27: loom's `environment` and `main` have rules with `30116132`,
+  loom's `backup/main-2026-12-09` is protected by another ruleset only, and `task-kinds` isn't in the list.
 - **A 404 means a missing file only for the last request,** once the repository and its branches have been read. For the
   others it is something that can't be read.
 - **The ruleset is found by its number,** `30116132`, which the command holds. If the ruleset is ever made again, the runs
@@ -64,8 +68,9 @@ None.
 
 - New `cmd/check-code-owners` with its logic in `internal/`, and `tests/behaviour/check-code-owners/`.
 - `internal/testsupport/githubapi`: the fake serves neither a repository's `default_branch` nor its files yet. It already
-  has rulesets, branches and issues.
+  has rulesets, branches and issues, but not which rules hold for a branch.
 - `docs/design.md` and `docs/settings-by-hand.md`.
 - No stage or configuration changes, so there is nothing to apply.
-- The fake follows the table above, not a recorded answer. So the workflow's first run, started by hand, is the first
-  test against GitHub itself.
+- The fake follows the table above, not a recorded answer. The two requests for branches were tried by hand; the
+  workflow's first run, started by hand, is the first
+  test of the whole against GitHub itself.

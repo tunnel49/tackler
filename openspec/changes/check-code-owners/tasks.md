@@ -15,24 +15,22 @@ The workflow file is not part of these tasks: a person adds it (see the proposal
 
 - [ ] 2.1 Scenario "Only covered branches are checked"
 - [ ] 2.2 Scenario "A branch added to the ruleset is checked from the next run"
-- [ ] 2.3 Scenario "A branch a repository doesn't have is passed over"
+- [ ] 2.3 Scenario "A branch a repository doesn't have is not reported"
 - [ ] 2.4 Scenario "More than a hundred branches"
-- [ ] 2.5 Scenario "Which branches an entry covers", each row of its table
-- [ ] 2.6 Scenario "An excluded branch isn't covered"
-- [ ] 2.7 Scenario "An entry the command doesn't know"
-- [ ] 2.8 Scenario "The repositories are read from the list"
-- [ ] 2.9 Scenario "A line of the list that can't be read"
+- [ ] 2.5 Scenario "The repositories are read from the list"
+- [ ] 2.6 Scenario "A line of the list that can't be read"
 
 ## 3. What can't be read
 
 - [ ] 3.1 Scenario "GitHub refuses to show the ruleset"
 - [ ] 3.2 Case: GitHub can't be reached for the ruleset, and the message holds the reason
-- [ ] 3.3 Scenario "A ruleset without branches"
+- [ ] 3.3 Scenario "A ruleset that covers nothing"
 - [ ] 3.4 Scenario "A repository that can't be read"
 - [ ] 3.5 Scenario "Branches that can't be listed"
 - [ ] 3.6 Scenario "A branch's file that can't be read"
-- [ ] 3.7 Scenario "The default branch's file can't be read"
-- [ ] 3.8 Scenario "What isn't checked keeps the issue open"
+- [ ] 3.7 Scenario "A branch's rules that can't be read"
+- [ ] 3.8 Scenario "The default branch's file can't be read"
+- [ ] 3.9 Scenario "What isn't checked keeps the issue open"
 
 ## 4. The issue
 
@@ -54,4 +52,4 @@ The workflow file is not part of these tasks: a person adds it (see the proposal
 
 - [ ] 6.1 `docs/design.md` describes the command, the issue it keeps, what the fake GitHub API now answers, and that a
   workflow a person adds runs it; `docs/settings-by-hand.md` says at `protected-branches` that the command finds the
-  ruleset by its number and which patterns it can read
+  ruleset by its number
