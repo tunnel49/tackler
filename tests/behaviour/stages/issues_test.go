@@ -108,7 +108,7 @@ func TestTheOrganizationsIssueTypesAndFieldsAreConfigured(t *testing.T) {
 			fields[name] = optionNames(after)
 		}
 	}
-	if want := map[string]bool{"Theme": true, "Capture": true, "Proposal": true, "Story": true, "Bug": true, "Task": true, "Goal": false}; !maps.Equal(types, want) {
+	if want := map[string]bool{"Theme": true, "Capture": true, "Proposal": true, "Story": true, "Bug": false, "Task": true, "Goal": false}; !maps.Equal(types, want) {
 		t.Errorf("the issue types planned, and whether they are enabled: %v, want %v", types, want)
 	}
 	want := map[string][]string{
@@ -202,6 +202,21 @@ func TestTheLiveIssueTypesAndCaptureKindAreTakenOver(t *testing.T) {
 	s.must(slices.Concat([]string{"plan", "-input=false", "-out=plan"}, issueTargets, stage2Inputs)...)
 	fresh := []byte(s.must("show", "-json", "plan"))
 
+	// changed are the types configured otherwise than described; the others are only imported.
+	changed := map[string]bool{}
+	for address, configured := range plannedIssues(t, "") {
+		if d, described := descs[address]; described {
+			var live map[string]any
+			attributes(t, d, &live)
+			delete(live, "id")
+			delete(configured, "id")
+			changed[address] = !reflect.DeepEqual(configured, live)
+		}
+	}
+	if !changed[issueTypeAt("goal")] || !changed[issueTypeAt("bug")] {
+		t.Errorf("the types configured otherwise than described: %v, want Goal and Bug among them", changed)
+	}
+	updates := 0
 	changes := moduleChanges(s, "module.planning", "plan")
 	if len(changes) != len(listedIssues) {
 		t.Errorf("the plan holds %d issue types and fields, want %d", len(changes), len(listedIssues))
@@ -209,8 +224,9 @@ func TestTheLiveIssueTypesAndCaptureKindAreTakenOver(t *testing.T) {
 	for address, c := range changes {
 		want := []string{"no-op"}
 		switch {
-		case address == issueTypeAt("goal"):
+		case changed[address]:
 			want = []string{"update"}
+			updates++
 		case strings.Contains(address, "github_issue_field"):
 			want = []string{"create"}
 		}
@@ -237,11 +253,13 @@ func TestTheLiveIssueTypesAndCaptureKindAreTakenOver(t *testing.T) {
 			made[r.Method+" "+r.Path]++
 		}
 	}
-	if want := map[string]int{"POST /orgs/tunnel49/issue-fields": 6, "POST /graphql": 1}; !maps.Equal(made, want) {
-		t.Errorf("the writes %v, want %v: the six new fields made and Goal turned off", made, want)
+	if want := map[string]int{"POST /orgs/tunnel49/issue-fields": 6, "POST /graphql": updates}; !maps.Equal(made, want) {
+		t.Errorf("the writes %v, want %v: the six new fields made and the types configured otherwise updated", made, want)
 	}
-	if goal, _ := api.IssueTypeNamed("tunnel49", "Goal"); goal.Enabled {
-		t.Errorf("the type Goal is %+v, want it turned off", goal)
+	for _, name := range []string{"Goal", "Bug"} {
+		if off, _ := api.IssueTypeNamed("tunnel49", name); off.Enabled {
+			t.Errorf("the type %s is %+v, want it turned off", name, off)
+		}
 	}
 	if now, _ := api.IssueFieldNamed("tunnel49", "Capture kind"); !reflect.DeepEqual(now, kind) {
 		t.Errorf("Capture kind is %+v, want it as it was, %+v", now, kind)
