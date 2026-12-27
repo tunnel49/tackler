@@ -1,0 +1,13 @@
+{
+  "to": "module.planning.github_issue_type.this[\"goal\"]",
+  "id": "Goal",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "color": "blue",
+    "description": "What must be reached for a release: the Themes it needs, listed by reference",
+    "enabled": true,
+    "id": "IT_kwDOAEB5AM46EGZa",
+    "name": "Goal"
+  }
+}

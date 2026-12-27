@@ -1,0 +1,20 @@
+# The test issues (openspec/specs/github-issues/spec.md).
+types:
+  chore:
+    name: Chore
+    color: gray
+    description: Upkeep
+  old:
+    name: Old
+    color: red
+    enabled: false
+fields:
+  weight:
+    name: Weight
+    description: How heavy it is
+    options:
+      - name: Light
+        color: green
+        description: A day
+      - name: Heavy
+        color: red
