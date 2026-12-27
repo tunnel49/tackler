@@ -3,7 +3,7 @@
 **Decided:** our dashboards are files in weave's `grafana/`. Our Grafana reads that folder from `main` every minute (its Git Sync), without
 a key to GitHub. An Apply sets this up once, with a program of ours.
 
-**For your change**
+**For your Change**
 - A new or changed dashboard is a pull request in weave. It needs no Plan and no Apply.
 - Give Grafana no key to GitHub, and no right to write there: nobody edits a dashboard in Grafana and keeps it.
 - What Tackler does inside our Grafana, it does with a service account that is deleted before the program ends. No token of it is kept.

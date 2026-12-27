@@ -4,7 +4,7 @@
 `3-<application>`, from `config/<application>/`. The first is `3-weave`, with weave's namespace at
 Temporal Cloud.
 
-**For your change**
+**For your Change**
 - Add to an application's stage what only that application uses. A stage for the service itself, such as
   a `2-temporal`, is for what several applications share there. There is nothing like that yet.
 - A new application's stage needs its state key, state place and `iac-<application>-*` accounts from
