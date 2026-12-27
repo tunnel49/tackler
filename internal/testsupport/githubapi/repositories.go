@@ -11,6 +11,7 @@ import (
 type Repository struct {
 	Visibility    string // public or private; empty is public
 	IsTemplate    bool
+	DefaultBranch string // default_branch; empty is main
 	Readme        bool   // it was created with a README (auto_init)
 	GeneratedFrom string // "<owner>/<name>" of the template it was generated from, if any
 }

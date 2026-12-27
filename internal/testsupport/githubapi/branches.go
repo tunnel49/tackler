@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 )
@@ -86,11 +87,17 @@ func (s *Server) serveBranches(w http.ResponseWriter, r *http.Request) bool {
 		list := append([]Branch{}, s.repoLocked(m[1]).branches...)
 		s.mu.Unlock()
 		sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+		if r.URL.Query().Get("protected") == "true" {
+			list = slices.DeleteFunc(list, func(b Branch) bool { return !b.Protected })
+		}
 		var out []any
 		for _, b := range page(r.URL.Query(), list) {
 			out = append(out, map[string]any{"name": b.Name, "commit": map[string]any{"sha": b.SHA}, "protected": b.Protected})
 		}
 		writeJSON(w, http.StatusOK, nonNil(out))
+		return true
+	}
+	if s.serveCodeOwners(w, r) {
 		return true
 	}
 	if m := pullsPath.FindStringSubmatch(r.URL.Path); m != nil {
