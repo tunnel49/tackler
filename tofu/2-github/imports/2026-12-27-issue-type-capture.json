@@ -1,0 +1,13 @@
+{
+  "to": "module.planning.github_issue_type.this[\"capture\"]",
+  "id": "Capture",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "color": "orange",
+    "description": "Captured, not yet work: a Signal (observed, owed triage) or an Idea (wanted, owed nothing), as its Capture kind says; stays in Backlog until refined",
+    "enabled": true,
+    "id": "IT_kwDOAEB5AM458ZpO",
+    "name": "Capture"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "to": "module.planning.github_issue_type.this[\"task\"]",
+  "id": "Task",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].planning",
+  "schema_version": 0,
+  "attributes": {
+    "color": "gray",
+    "description": "A unit of work: one change (one OpenSpec change where the repo uses OpenSpec), one PR; only ever a sub-issue of the issue it serves; routine maintenance may stand alone",
+    "enabled": true,
+    "id": "IT_kwDOAEB5AM4ABXDu",
+    "name": "Task"
+  }
+}

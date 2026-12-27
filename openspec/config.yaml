@@ -19,6 +19,8 @@ rules:
       record together with the proposal, never a task in tasks.md
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
+    - A requirement's own text, without its scenarios, has at most 500 characters. OpenSpec refuses a longer
+      one, and the factory's agent can't run that check
     - Describe Behaviour seen from outside (commands, workflows, files, API calls), not code structure
   design:
     - The Change's Behaviour is fixed in advance by its spec scenarios; only the implementation

@@ -1,0 +1,142 @@
+# The organization's issue types and issue fields that stage 2 manages (module planning), each by
+# Tackler's own name for it, which stays when the name on GitHub changes. Those not listed are left
+# as they are: GitHub's own fields (Effort, Priority, Start date, Target date) and the types that
+# were turned off before (Signal, Idea, Change, Feature). What the types mean, and how they are
+# used: https://github.com/tunnel49/loom/blob/main/docs/conventions.md
+
+# types: name, color, description and enabled (true when left out). Taking one out of this file
+# leaves it on GitHub. To retire one, set enabled to false: it can't be chosen any more, and issues
+# that have it keep it. A type that exists on GitHub but not in the state needs an import block and a
+# description (spec stage-import).
+types:
+  theme:
+    name: Theme
+    color: purple
+    description: "A grouping of issues by reference: a current focus or a long-lived area"
+  capture:
+    name: Capture
+    color: orange
+    description: "Captured, not yet work: a Signal (observed, owed triage) or an Idea (wanted, owed nothing), as its Capture kind says; stays in Backlog until refined"
+  proposal:
+    name: Proposal
+    color: yellow
+    description: A design discussion (RFC); produces stories and an ADR when accepted
+  story:
+    name: Story
+    color: green
+    description: A need plus acceptance criteria; may span repos
+  bug:
+    name: Bug
+    color: red
+    description: Something is wrong; same role as a story
+  task:
+    name: Task
+    color: gray
+    description: "A unit of work: one change (one OpenSpec change where the repo uses OpenSpec), one PR; only ever a sub-issue of the issue it serves; routine maintenance may stand alone"
+  goal:
+    name: Goal
+    color: blue
+    description: "Retired: Themes have taken its role (loom#812)"
+    enabled: false
+
+# fields: single-select fields, visible to everyone who can see the issue. One that GitHub already
+# has under that name is taken over. A new name for a field, or for an option in its place, keeps the
+# values of issues; rename an option in a change of its own. Taking an option out clears it on every
+# issue that has it. Taking a field out leaves it on GitHub.
+# GitHub shows a field on an issue by itself only for the types it is pinned to, and only a person
+# can pin it (docs/settings-by-hand.md).
+fields:
+  capture-kind:
+    name: Capture kind
+    description: "What a Capture issue holds: something observed, owed triage, or something wanted, owed nothing"
+    options:
+      - name: Signal
+        color: orange
+        description: "Something observed, such as an incident or an odd result; owed triage: refine it or close it"
+      - name: Idea
+        color: pink
+        description: Something wanted; owed nothing, it may wait
+  story-kind:
+    name: Story kind
+    description: "What a Story brings: something new, something put right, or something made better"
+    options:
+      - name: Feature
+        color: green
+        description: Something that wasn't possible before
+      - name: Bug
+        color: red
+        description: Something that doesn't work as it was meant to, and has to be put right
+      - name: Improvement
+        color: blue
+        description: Something that works, made better, such as faster, safer or simpler
+  task-kind:
+    name: Task kind
+    description: "For a Task: whether it changes a Behaviour"
+    options:
+      - name: Change
+        color: blue
+        description: It changes a Behaviour
+      - name: Chore
+        color: gray
+        description: It changes no Behaviour, such as a version upgrade
+  size:
+    name: Size
+    description: "For a Task: how many turns the factory's agent is expected to need for the change"
+    options:
+      - name: Small
+        color: green
+        description: Up to 10 turns
+      - name: Medium
+        color: yellow
+        description: 11 to 15 turns
+      - name: Large
+        color: orange
+        description: 16 to 30 turns
+      - name: Extra large
+        color: red
+        description: More than 30 turns
+  certainty:
+    name: Certainty
+    description: "For a Task: how likely the factory is to get it right without anyone else fixing its pull request"
+    options:
+      - name: High
+        color: green
+        description: Probably needs no fix by anyone else
+      - name: Medium
+        color: yellow
+        description: Could go either way
+      - name: Low
+        color: red
+        description: "Probably needs a fix: look closer before it is built"
+  pillar:
+    name: Pillar
+    description: "For any issue: the part of the project it helps the most; empty when it is none of them"
+    options:
+      - name: Intake
+        color: blue
+        description: Do we build the right thing?
+      - name: Building
+        color: green
+        description: Does the code get written without us?
+      - name: Trust
+        color: purple
+        description: Do we know that it's right without reading it?
+      - name: Insight
+        color: yellow
+        description: Do we see how it's going, and improve from it?
+      - name: Platform
+        color: gray
+        description: Is what it runs on safe, and managed as code?
+  behind-it:
+    name: Behind it
+    description: "For a Story, Bug or Proposal: what it names as its reason"
+    options:
+      - name: Something happened
+        color: green
+        description: An event, a measurement or a fault that was found
+      - name: Someone asked
+        color: blue
+        description: A request or a decision by a person
+      - name: Nothing named
+        color: orange
+        description: "Neither: it would only be good to have"

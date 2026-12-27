@@ -88,3 +88,52 @@ moved {
   from = module.repos.github_repository_settings.this["recordings"]
   to   = module.repos.github_repository_settings.this["starling"]
 }
+
+# 2026-12-27: the live issue type Theme, set up by loom's planning, is taken into stage 2
+# (tackler#436), unchanged
+import {
+  to = module.planning.github_issue_type.this["theme"]
+  id = "Theme"
+}
+
+# 2026-12-27: the live issue type Capture, set up by loom's planning, is taken into stage 2
+# (tackler#436), unchanged
+import {
+  to = module.planning.github_issue_type.this["capture"]
+  id = "Capture"
+}
+
+# 2026-12-27: the live issue type Proposal, set up by loom's planning, is taken into stage 2
+# (tackler#436), unchanged
+import {
+  to = module.planning.github_issue_type.this["proposal"]
+  id = "Proposal"
+}
+
+# 2026-12-27: the live issue type Story, set up by loom's planning, is taken into stage 2
+# (tackler#436), unchanged
+import {
+  to = module.planning.github_issue_type.this["story"]
+  id = "Story"
+}
+
+# 2026-12-27: the live issue type Bug, set up by loom's planning, is taken into stage 2
+# (tackler#436), unchanged
+import {
+  to = module.planning.github_issue_type.this["bug"]
+  id = "Bug"
+}
+
+# 2026-12-27: the live issue type Task, set up by loom's planning, is taken into stage 2
+# (tackler#436), unchanged
+import {
+  to = module.planning.github_issue_type.this["task"]
+  id = "Task"
+}
+
+# 2026-12-27: the live issue type Goal, set up by loom's planning, is taken into stage 2
+# (tackler#436), and turned off
+import {
+  to = module.planning.github_issue_type.this["goal"]
+  id = "Goal"
+}
