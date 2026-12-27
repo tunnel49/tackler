@@ -215,6 +215,14 @@ var viewsPath = regexp.MustCompile(`^/orgs/[^/]+/projectsV2/[0-9]+/views$`)
 // rulesetsPath is where a POST makes one ruleset of a repository, its rules in a list.
 var rulesetsPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/rulesets$`)
 
+// issueFieldsPath is where a POST makes one issue field, and issueFieldPath where a PATCH changes
+// one: each may hold the field's options as a list, since GitHub has no call for one option (spec
+// object-writes).
+var (
+	issueFieldsPath = regexp.MustCompile(`^/orgs/[^/]+/issue-fields$`)
+	issueFieldPath  = regexp.MustCompile(`^/orgs/[^/]+/issue-fields/[0-9]+$`)
+)
+
 // wholeObjectWrites are the requests that replace a whole object: every PUT, and every write
 // that names more than one label, as one to an issue's whole set of labels or one whose JSON
 // body holds a list. A PUT of one ruleset by its ID or of one repository's topics is GitHub's
@@ -224,6 +232,9 @@ func wholeObjectWrites(requests []githubapi.Request) []githubapi.Request {
 	var out []githubapi.Request
 	for _, r := range writes(requests) {
 		if r.Method == http.MethodPut && (rulesetPath.MatchString(r.Path) || topicsPath.MatchString(r.Path)) || r.Method == http.MethodPost && (viewsPath.MatchString(r.Path) || rulesetsPath.MatchString(r.Path)) {
+			continue
+		}
+		if (r.Method == http.MethodPost && issueFieldsPath.MatchString(r.Path) || r.Method == http.MethodPatch && issueFieldPath.MatchString(r.Path)) && holdsOnlyOptionsList(r.Body) {
 			continue
 		}
 		if r.Method == http.MethodPut || issueLabelsPath.MatchString(r.Path) || holdsList(r.Body) {
@@ -250,6 +261,20 @@ func holdsList(body string) bool {
 		}
 	}
 	return false
+}
+
+// holdsOnlyOptionsList reports whether body is a JSON object whose only list is its `options`.
+func holdsOnlyOptionsList(body string) bool {
+	var v map[string]any
+	if json.Unmarshal([]byte(body), &v) != nil {
+		return false
+	}
+	for name, field := range v {
+		if _, ok := field.([]any); ok && name != "options" {
+			return false
+		}
+	}
+	return true
 }
 
 // must runs tofu and fails the test unless it exits 0.

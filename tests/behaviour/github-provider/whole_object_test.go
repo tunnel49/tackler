@@ -75,3 +75,29 @@ func TestOnlyARulesetsAndTopicsUpdatesAreAPutReportsAnyOther(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Only a ruleset's and a repository's topics' updates are a PUT to the GitHub API
+// (object-writes)
+//
+// The options of an issue field may be written as a list in the POST that makes the field and the
+// PATCH that changes it, and nothing else of them may be a list.
+func TestAnIssueFieldsOptionsMayBeWrittenAsAList(t *testing.T) {
+	for _, r := range []githubapi.Request{
+		{Method: http.MethodPost, Path: "/orgs/tunnel49/issue-fields", Body: `{"name":"Kind","options":[{"name":"A"},{"name":"B"}]}`},
+		{Method: http.MethodPatch, Path: "/orgs/tunnel49/issue-fields/51", Body: `{"options":[{"id":1,"name":"A"}]}`},
+	} {
+		if got := wholeObjectWrites([]githubapi.Request{r}); len(got) != 0 {
+			t.Errorf("the check reports %+v, want %s %s accepted", got, r.Method, r.Path)
+		}
+	}
+	for _, r := range []githubapi.Request{
+		{Method: http.MethodPost, Path: "/orgs/tunnel49/issue-fields", Body: `{"name":"Kind","labels":["a"]}`},
+		{Method: http.MethodPatch, Path: "/orgs/tunnel49/issue-fields/51", Body: `{"names":["a","b"]}`},
+		{Method: http.MethodPut, Path: "/orgs/tunnel49/issue-fields/51", Body: `{"options":[]}`},
+		{Method: http.MethodPatch, Path: "/orgs/tunnel49/issue-types/51", Body: `{"options":[]}`},
+	} {
+		if got := wholeObjectWrites([]githubapi.Request{r}); len(got) != 1 {
+			t.Errorf("the check reports %+v for %s %s, want it reported", got, r.Method, r.Path)
+		}
+	}
+}
