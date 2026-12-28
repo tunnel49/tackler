@@ -1,0 +1,13 @@
+{
+  "to": "module.labels.github_label.this[\"loom/⭐focus\"]",
+  "id": "loom/⭐focus",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].labels",
+  "schema_version": 0,
+  "attributes": {
+    "color": "fbca04",
+    "description": "Key to the current focus, so it comes first",
+    "id": "loom/⭐focus",
+    "name": "⭐focus",
+    "repository": "loom"
+  }
+}

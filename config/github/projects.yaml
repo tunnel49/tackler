@@ -85,3 +85,8 @@ weave:
       layout: table
       filter: is:pr is:open status:"In review" -reviews:approved
       group_by: PR kind
+    # Issues and pull requests together. GitHub can't group a view by labels, so they get a view of their own.
+    starred:
+      name: Starred
+      layout: table
+      filter: is:open label:⭐focus

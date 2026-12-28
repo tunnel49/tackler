@@ -42,6 +42,11 @@ loom:
   backup:
     include: ["refs/heads/backup/*"]
     rules: [deletion, update]
+weave:
+  main:
+    include: ["~DEFAULT_BRANCH"]
+    required_checks:
+      pr-title / pr-title: 15368
 temple:
   loom-main:
     include: ["~DEFAULT_BRANCH"]
