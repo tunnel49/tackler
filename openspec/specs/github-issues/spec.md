@@ -24,7 +24,7 @@ it is listed as turned off. The plan SHALL send no request to GitHub.
 #### Scenario: The organization's issue types and fields are configured
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/issues.yaml`
 - **THEN** the types `Theme`, `Capture`, `Proposal`, `Story` and `Task` are planned enabled, `Bug` and `Goal` not, and no other type
-- **AND** exactly these fields are planned, with their options in this order: `Capture kind` (`Signal`, `Idea`), `Story kind` (`Feature`, `Bug`, `Improvement`), `Task kind` (`Change`, `Chore`, `Docs`, `Refactoring`), `Size` (`Small`, `Medium`, `Large`, `Extra large`), `Certainty` (`High`, `Medium`, `Low`), `Pillar` (`Intake`, `Building`, `Trust`, `Insight`, `Platform`) and `Behind it` (`Something happened`, `Someone asked`, `Nothing named`)
+- **AND** exactly these fields are planned, with their options in this order: `Capture kind` (`Signal`, `Idea`), `Story kind` (`Feature`, `Bug`, `Improvement`), `Task kind` (`Change`, `Chore`, `Docs`, `Refactoring`), `Size` (`Small`, `Medium`, `Large`, `Extra large`), `Certainty` (`High`, `Medium`, `Low`), `Pillar` (`Expand span and batch by improving the machinery`, `Hand over goals, not tasks`, `The agent sees and acts wherever a human can`, `Fix the machinery, not the output`, `Define and enforce the qualities you care about`) and `Behind it` (`Something happened`, `Someone asked`, `Nothing named`)
 
 ### Requirement: The live issue types and Capture kind are adopted
 Stage 2 SHALL hold an `import` block and a description (spec `stage-import`) for each live issue type it lists, and take

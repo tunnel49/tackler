@@ -117,8 +117,14 @@ func TestTheOrganizationsIssueTypesAndFieldsAreConfigured(t *testing.T) {
 		"Task kind":    {"Change", "Chore", "Docs", "Refactoring"},
 		"Size":         {"Small", "Medium", "Large", "Extra large"},
 		"Certainty":    {"High", "Medium", "Low"},
-		"Pillar":       {"Intake", "Building", "Trust", "Insight", "Platform"},
-		"Behind it":    {"Something happened", "Someone asked", "Nothing named"},
+		"Pillar": {
+			"Expand span and batch by improving the machinery",
+			"Hand over goals, not tasks",
+			"The agent sees and acts wherever a human can",
+			"Fix the machinery, not the output",
+			"Define and enforce the qualities you care about",
+		},
+		"Behind it": {"Something happened", "Someone asked", "Nothing named"},
 	}
 	if !reflect.DeepEqual(fields, want) {
 		t.Errorf("the issue fields planned, with their options: %v, want %v", fields, want)
