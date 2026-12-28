@@ -21,10 +21,15 @@ variable "issues" {
     })), {})
   })
 
-  # GitHub refuses a longer one, and only at the Apply.
+  # GitHub refuses longer texts than these, and only at the Apply.
   validation {
     condition     = alltrue([for f in var.issues.fields : length(f.description) <= 100])
     error_message = "GitHub takes an issue field's description of at most 100 characters: ${join(", ", [for f in var.issues.fields : f.name if length(f.description) > 100])}"
+  }
+
+  validation {
+    condition     = alltrue(flatten([for f in var.issues.fields : [for o in f.options : length(o.name) <= 50]]))
+    error_message = "GitHub takes a name of an issue field's option of at most 50 characters: ${join(", ", flatten([for f in var.issues.fields : [for o in f.options : o.name if length(o.name) > 50]]))}"
   }
 }
 

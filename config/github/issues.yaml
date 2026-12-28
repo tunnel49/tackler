@@ -140,7 +140,7 @@ fields:
       - name: Value flows faster as span and batch grow
         color: green
         description: How much sooner does something worth having reach the one who uses it?
-      - name: Humans spend their time on problems, not on reviewing
+      - name: Humans spend their time on problems, not reviewing
         color: green
         description: Which review or routine step does a person no longer have to do?
       - name: No human reads or writes code
