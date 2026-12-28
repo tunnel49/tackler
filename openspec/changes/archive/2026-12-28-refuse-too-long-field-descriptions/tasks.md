@@ -1,0 +1,1 @@
+- [x] Scenario "A field description that GitHub would refuse fails the plan"

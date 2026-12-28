@@ -4,6 +4,7 @@ package stages_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"os"
@@ -128,6 +129,29 @@ func TestTheOrganizationsIssueTypesAndFieldsAreConfigured(t *testing.T) {
 	}
 	if !reflect.DeepEqual(fields, want) {
 		t.Errorf("the issue fields planned, with their options: %v, want %v", fields, want)
+	}
+}
+
+// Scenario: A field description that GitHub would refuse fails the plan
+func TestATooLongIssueFieldDescriptionFailsThePlan(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		length int
+		fails  bool
+	}{{100, false}, {101, true}} {
+		t.Run(fmt.Sprint(c.length), func(t *testing.T) {
+			t.Parallel()
+			s := newLiveStage(t, "2-github", githubapi.New(t), "")
+			s.plant("2-github", "test.issues.yaml", "config/github/issues.yaml")
+			replaceIn(t, filepath.Join(s.tree, "config", "github", "issues.yaml"), "How heavy it is", strings.Repeat("x", c.length))
+			out, code := tofu(t, s.dir, s.env, slices.Concat([]string{"plan", "-no-color", "-refresh=false", "-input=false"}, issueTargets, stage2Inputs)...)
+			if failed := code != 0; failed != c.fails {
+				t.Fatalf("a description of %d characters: the plan failed is %v, want %v\n%s", c.length, failed, c.fails, out)
+			}
+			if c.fails && !strings.Contains(strings.Join(strings.Fields(out), " "), "at most 100 characters: Weight") {
+				t.Errorf("the plan's error doesn't name the limit and the field:\n%s", out)
+			}
+		})
 	}
 }
 
