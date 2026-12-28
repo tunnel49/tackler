@@ -1,0 +1,1 @@
+- [x] Scenario "A text that GitHub would refuse fails the plan"

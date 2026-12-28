@@ -14,8 +14,8 @@ the options `Light` (`green`, `A day`) and `Heavy` (`red`).
 ### Requirement: Stage 2 plans the configured issue types and issue fields
 For each of the `types` and `fields` in `config/github/issues.yaml`, the `planning` module of stage 2 SHALL plan exactly
 one issue type or single-select issue field of the organization, as listed, and no other. A type SHALL be enabled unless
-it is listed as turned off. The plan SHALL send no request to GitHub. A field's description longer than the 100
-characters that GitHub takes SHALL fail the plan.
+it is listed as turned off. The plan SHALL send no request to GitHub. A field's description longer than 100
+characters or an option's name longer than 50, which GitHub refuses, SHALL fail the plan.
 
 #### Scenario: Listed issue types and fields are planned
 - **WHEN** stage 2 is planned with the test inputs and the test issues, with Tackler's provider, an empty state and refresh off
@@ -25,11 +25,11 @@ characters that GitHub takes SHALL fail the plan.
 #### Scenario: The organization's issue types and fields are configured
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/issues.yaml`
 - **THEN** the types `Theme`, `Capture`, `Proposal`, `Story` and `Task` are planned enabled, `Bug` and `Goal` not, and no other type
-- **AND** exactly these fields are planned, with their options in this order: `Capture kind` (`Signal`, `Idea`), `Story kind` (`Feature`, `Bug`, `Improvement`), `Task kind` (`Change`, `Chore`, `Docs`, `Refactoring`), `Size` (`Small`, `Medium`, `Large`, `Extra large`), `Certainty` (`High`, `Medium`, `Low`), `Pillar` (`Expand span and batch by improving the machinery`, `Hand over goals, not tasks`, `The agent sees and acts wherever a human can`, `Fix the machinery, not the output`, `Define and enforce the qualities you care about`, `The agent isn't done until the checks pass`, `Value flows faster as span and batch grow`, `Humans spend their time on problems, not on reviewing`, `No human reads or writes code`) and `Behind it` (`Something happened`, `Someone asked`, `Nothing named`)
+- **AND** exactly these fields are planned, with their options in this order: `Capture kind` (`Signal`, `Idea`), `Story kind` (`Feature`, `Bug`, `Improvement`), `Task kind` (`Change`, `Chore`, `Docs`, `Refactoring`), `Size` (`Small`, `Medium`, `Large`, `Extra large`), `Certainty` (`High`, `Medium`, `Low`), `Pillar` (`Expand span and batch by improving the machinery`, `Hand over goals, not tasks`, `The agent sees and acts wherever a human can`, `Fix the machinery, not the output`, `Define and enforce the qualities you care about`, `The agent isn't done until the checks pass`, `Value flows faster as span and batch grow`, `Humans spend their time on problems, not reviewing`, `No human reads or writes code`) and `Behind it` (`Something happened`, `Someone asked`, `Nothing named`)
 
-#### Scenario: A field description that GitHub would refuse fails the plan
-- **WHEN** stage 2 is planned with the test issues, once with a description of 100 characters for `Weight` and once with one of 101
-- **THEN** the first plan is made, and the second fails, naming the limit and the field `Weight`
+#### Scenario: A text that GitHub would refuse fails the plan
+- **WHEN** stage 2 is planned with the test issues, with a description of `Weight` or a name instead of `Heavy` that is as long as GitHub takes, 100 and 50 characters, or one character longer
+- **THEN** the plan is made with the longest texts, and fails with a longer one, naming the limit and the field or the option
 
 ### Requirement: The live issue types and Capture kind are adopted
 Stage 2 SHALL hold an `import` block and a description (spec `stage-import`) for each live issue type it lists, and take

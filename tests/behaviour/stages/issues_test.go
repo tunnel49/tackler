@@ -4,7 +4,6 @@ package stages_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"net/http"
 	"os"
@@ -126,7 +125,7 @@ func TestTheOrganizationsIssueTypesAndFieldsAreConfigured(t *testing.T) {
 			"Define and enforce the qualities you care about",
 			"The agent isn't done until the checks pass",
 			"Value flows faster as span and batch grow",
-			"Humans spend their time on problems, not on reviewing",
+			"Humans spend their time on problems, not reviewing",
 			"No human reads or writes code",
 		},
 		"Behind it": {"Something happened", "Someone asked", "Nothing named"},
@@ -136,24 +135,31 @@ func TestTheOrganizationsIssueTypesAndFieldsAreConfigured(t *testing.T) {
 	}
 }
 
-// Scenario: A field description that GitHub would refuse fails the plan
-func TestATooLongIssueFieldDescriptionFailsThePlan(t *testing.T) {
+// Scenario: A text that GitHub would refuse fails the plan
+func TestATooLongIssueFieldTextFailsThePlan(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		length int
-		fails  bool
-	}{{100, false}, {101, true}} {
-		t.Run(fmt.Sprint(c.length), func(t *testing.T) {
+		name, replaced string
+		length         int
+		wantErr        string // "" when the plan is made
+	}{
+		{"longest description", "How heavy it is", 100, ""},
+		{"too long a description", "How heavy it is", 101, "at most 100 characters: Weight"},
+		{"longest option name", "Heavy", 50, ""},
+		{"too long an option name", "Heavy", 51, "at most 50 characters: " + strings.Repeat("x", 51)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			s := newLiveStage(t, "2-github", githubapi.New(t), "")
 			s.plant("2-github", "test.issues.yaml", "config/github/issues.yaml")
-			replaceIn(t, filepath.Join(s.tree, "config", "github", "issues.yaml"), "How heavy it is", strings.Repeat("x", c.length))
+			replaceIn(t, filepath.Join(s.tree, "config", "github", "issues.yaml"), c.replaced, strings.Repeat("x", c.length))
 			out, code := tofu(t, s.dir, s.env, slices.Concat([]string{"plan", "-no-color", "-refresh=false", "-input=false"}, issueTargets, stage2Inputs)...)
-			if failed := code != 0; failed != c.fails {
-				t.Fatalf("a description of %d characters: the plan failed is %v, want %v\n%s", c.length, failed, c.fails, out)
+			if failed := code != 0; failed != (c.wantErr != "") {
+				t.Fatalf("the plan failed is %v, want %v\n%s", failed, c.wantErr != "", out)
 			}
-			if c.fails && !strings.Contains(strings.Join(strings.Fields(out), " "), "at most 100 characters: Weight") {
-				t.Errorf("the plan's error doesn't name the limit and the field:\n%s", out)
+			// OpenTofu wraps its messages, and marks each line of an error with a bar.
+			if said := strings.Join(strings.Fields(strings.ReplaceAll(out, "│", " ")), " "); !strings.Contains(said, c.wantErr) {
+				t.Errorf("the plan's error doesn't say %q:\n%s", c.wantErr, out)
 			}
 		})
 	}
