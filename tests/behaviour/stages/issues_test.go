@@ -123,6 +123,10 @@ func TestTheOrganizationsIssueTypesAndFieldsAreConfigured(t *testing.T) {
 			"The agent sees and acts wherever a human can",
 			"Fix the machinery, not the output",
 			"Define and enforce the qualities you care about",
+			"The agent isn't done until the checks pass",
+			"Value flows faster as span and batch grow",
+			"Humans spend their time on problems, not on reviewing",
+			"No human reads or writes code",
 		},
 		"Behind it": {"Something happened", "Someone asked", "Nothing named"},
 	}

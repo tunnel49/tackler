@@ -134,6 +134,18 @@ fields:
       - name: Define and enforce the qualities you care about
         color: purple
         description: Where is each quality written down, and what fails when one breaks?
+      - name: The agent isn't done until the checks pass
+        color: purple
+        description: What tells the agent that it isn't done yet, before a person does?
+      - name: Value flows faster as span and batch grow
+        color: green
+        description: How much sooner does something worth having reach the one who uses it?
+      - name: Humans spend their time on problems, not on reviewing
+        color: green
+        description: Which review or routine step does a person no longer have to do?
+      - name: No human reads or writes code
+        color: green
+        description: What code did a person still have to read or write?
   behind-it:
     name: Behind it
     description: "For a Story or Proposal: what it names as its reason"
