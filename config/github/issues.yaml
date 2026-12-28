@@ -117,23 +117,23 @@ fields:
         description: "Probably needs a fix: look closer before it is built"
   pillar:
     name: Pillar
-    description: "For any issue: the part of the project it helps the most; empty when it is none of them"
+    description: "For any issue: the principle of hyperagentic.org it helps the most (weave#85); empty when it is none of them"
     options:
-      - name: Intake
+      - name: Expand span and batch by improving the machinery
         color: blue
-        description: Do we build the right thing?
-      - name: Building
-        color: green
-        description: Does the code get written without us?
-      - name: Trust
+        description: What did the machinery gain that lets us hand over more?
+      - name: Hand over goals, not tasks
+        color: blue
+        description: Could the result be shown to a stakeholder, or be left building overnight?
+      - name: The agent sees and acts wherever a human can
+        color: blue
+        description: Which of the things that people look at and touch can the agent reach?
+      - name: Fix the machinery, not the output
         color: purple
-        description: Do we know that it's right without reading it?
-      - name: Insight
-        color: yellow
-        description: Do we see how it's going, and improve from it?
-      - name: Platform
-        color: gray
-        description: Is what it runs on safe, and managed as code?
+        description: When an output was corrected, what changed so that it won't happen again?
+      - name: Define and enforce the qualities you care about
+        color: purple
+        description: Where is each quality written down, and what fails when one breaks?
   behind-it:
     name: Behind it
     description: "For a Story or Proposal: what it names as its reason"
