@@ -78,9 +78,12 @@ func trackStep(t *testing.T, ss []step) int {
 	return stepRunning(t, ss, "./cmd/ci-track")
 }
 
-// heavySteps are what ci's heavy steps run: the OpenSpec validation, the unit tests, the
+// openSpecAction is what the step that validates the OpenSpec specs and changes uses.
+const openSpecAction = "tunnel49/loom/.github/actions/openspec@main"
+
+// heavySteps are what ci's heavy steps run or use: the OpenSpec validation, the unit tests, the
 // behaviour tests and actionlint.
-var heavySteps = []string{"validate --all --strict", "go vet ./...", "go test ./tests/...", "actionlint@"}
+var heavySteps = []string{openSpecAction, "go vet ./...", "go test ./tests/...", "actionlint@"}
 
 // Scenario: The heavy steps run only on the normal track
 func TestTheHeavyStepsRunOnlyOnTheNormalTrack(t *testing.T) {
@@ -95,7 +98,11 @@ func TestTheHeavyStepsRunOnlyOnTheNormalTrack(t *testing.T) {
 	}
 	want := "steps." + id(t, ss[decide]) + ".outputs.track != 'maintenance'"
 	for _, heavy := range heavySteps {
-		i := stepRunning(t, ss, heavy)
+		find := stepRunning
+		if heavy == openSpecAction {
+			find = stepUsing
+		}
+		i := find(t, ss, heavy)
 		if i < 0 {
 			continue
 		}
