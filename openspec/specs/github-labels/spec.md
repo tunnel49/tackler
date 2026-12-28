@@ -34,11 +34,11 @@ Tackler.
 
 #### Scenario: Main's smoke label stays
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/labels.yaml`
-- **THEN** two labels are planned in `tackler`: `tackler:smoke` with colour `c5def5` and description `Created by tackler's first apply; safe to delete`, and `tackler:manual` with colour `d93f0b` and description `Steps only the owner can take, kept by Setup · Plan`, and no other in `tackler`
+- **THEN** three labels are planned in `tackler`: `tackler:smoke` with colour `c5def5` and description `Created by tackler's first apply; safe to delete`, `tackler:manual` with colour `d93f0b` and description `Steps only the owner can take, kept by Setup · Plan`, and `⭐focus` with colour `fbca04` and description `Key to the current focus, so it comes first`, and no other in `tackler`
 
-#### Scenario: Weave has loom's labels for ideas and outdated issues
+#### Scenario: Weave has loom's labels for ideas, outdated issues and the focus
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/labels.yaml`
-- **THEN** exactly two labels are planned in `weave`: `idea` with colour `d876e3` and description `Capture kind Idea, as a label so REST search finds it`, and `outdated` with colour `bfbfbf` and description `No longer matches what was decided; kept as history`
+- **THEN** exactly three labels are planned in `weave`: `idea` with colour `d876e3` and description `Capture kind Idea, as a label so REST search finds it`, `outdated` with colour `bfbfbf` and description `No longer matches what was decided; kept as history`, and `⭐focus` with colour `fbca04` and description `Key to the current focus, so it comes first`
 
 ### Requirement: A changed label is corrected in place
 When a configured label's colour or description changes, stage 2 SHALL plan to update that
@@ -78,3 +78,11 @@ provider, with the placeholder token `none`, sending no request to GitHub.
 - **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs and `none` as the `repos` module's token, the repository's `config/github/labels.yaml`, `config/github/repos.yaml` and `config/gcp/project-factory/`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
 - **THEN** the plan succeeds and proposes creating the labels that `config/github/labels.yaml` lists, the repositories to create and the repository settings that `config/github/repos.yaml` lists, the projects that `config/github/projects.yaml` lists with their Status options, fields and views, the issue types and issue fields that `config/github/issues.yaml` lists, and nothing else
 - **AND** the fake GitHub API received no request
+
+### Requirement: loom's label for the focus is adopted
+Stage 2 SHALL hold an `import` block and a description (spec `stage-import`) for loom's live label
+`⭐focus`, so that the issues and pull requests that carry it keep it.
+
+#### Scenario: loom's label for the focus is taken over as it is
+- **WHEN** stage 2 is planned with the test inputs, the repository's configuration and refresh off, against a state that holds loom's label `⭐focus` as its description gives it
+- **THEN** the plan proposes no change to that label

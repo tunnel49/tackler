@@ -137,3 +137,10 @@ import {
   to = module.planning.github_issue_type.this["goal"]
   id = "Goal"
 }
+
+# 2026-12-28: loom's label "⭐focus", made by hand so that it could be used at once, is taken into
+# stage 2 (tackler#458), unchanged
+import {
+  to = module.labels.github_label.this["loom/⭐focus"]
+  id = "loom/⭐focus"
+}
