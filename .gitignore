@@ -30,6 +30,3 @@ go.work.sum
 .vscode/
 *.swp
 .DS_Store
-
-# Node (OpenSpec CLI via npx)
-node_modules/

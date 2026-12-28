@@ -14,7 +14,7 @@ The lines above are all that the factory's own agents get. What follows is for e
   what the real service answers.
 - New code is Go; for script-like pipeline work, Deno (TypeScript) is preferred.
 - Check before a pull request, beside the Go tests:
-  `npx -y @fission-ai/openspec@2.3.0 validate --all --strict`.
+  loom's `scripts/openspec.sh validate --all --strict`, run from here.
 
 ## Where things are decided
 

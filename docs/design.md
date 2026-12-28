@@ -1589,7 +1589,7 @@ committed code: OpenTofu's `import`, `moved` and `removed` blocks, in `maintenan
   formatting); and writes the added blocks (file and line, kind, address(es), dated comment)
   and descriptions (path, `to` and `id`, never an attribute) to the run page. Any problem, or git or OpenTofu failing, is an `::error::` line with the
   program's own standard error, and no track is handed on: the job fails. The OpenSpec
-  validation, Node's set-up, the unit tests, the behaviour tests and actionlint have
+  validation, the unit tests, the behaviour tests and actionlint have
   `if: steps.track.outputs.track != 'maintenance'`.
 - **Not yet:** a pull request that only removes applied blocks fails the maintenance track
   (cleanup deferred); blocks and descriptions are removed in a normal pull request.

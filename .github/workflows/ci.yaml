@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      OPENSPEC_VERSION: "2.3.0"
       # actions/checkout runs git init; naming the initial branch keeps git's hint out of the log.
       GIT_CONFIG_COUNT: "1"
       GIT_CONFIG_KEY_0: init.defaultBranch
@@ -58,14 +57,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: go run ./cmd/ci-track
 
-      - if: steps.track.outputs.track != 'maintenance'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-
       - name: OpenSpec specs and changes are valid
         if: steps.track.outputs.track != 'maintenance'
-        run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
+        uses: tunnel49/loom/.github/actions/openspec@main
 
       - name: YAML files end in .yaml
         run: |
