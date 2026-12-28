@@ -345,9 +345,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   `update`); the
   other rules for default branches are the organization's `protected-branches` ruleset's, set by hand
   (tackler#118). Today: `main` of
-  tackler, which requires `ci`, `plan` and `pr-title` on a branch that holds the latest `main`; `loom-main` of loom-e2e, loom and temple, and
-  loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), those five
-  imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
+  tackler, which requires `ci`, `plan` and `pr-title` on a branch that holds the latest `main`; `main` of weave, which
+  requires `pr-title`; `loom-main` of loom-e2e, loom and temple, and
+  loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), all but
+  tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
   GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
@@ -360,7 +361,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Its linked repositories are still
+  API has no other setting for them. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
