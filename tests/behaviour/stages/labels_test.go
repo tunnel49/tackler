@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/tackler/internal/importdesc"
 	"github.com/tunnel49/tackler/internal/testsupport/githubapi"
 )
 
@@ -36,11 +37,11 @@ func TestMainsSmokeLabelStays(t *testing.T) {
 	})
 }
 
-// Scenario: Weave has loom's labels for ideas and outdated issues
+// Scenario: Weave has loom's labels for ideas, outdated issues and the focus
 func TestWeaveHasLoomsLabels(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Weave has loom's labels for ideas and outdated issues",
+		name:  "Weave has loom's labels for ideas, outdated issues and the focus",
 		stage: "2-github",
 		file:  "weave-labels.tftest.hcl",
 	})
@@ -213,6 +214,31 @@ func TestTheConfigurationSaysHowToRename(t *testing.T) {
 	}
 }
 
+// Requirement: loom's label for the focus is adopted
+
+// Scenario: loom's label for the focus is taken over as it is
+func TestLoomsLabelForTheFocusIsTakenOverAsItIs(t *testing.T) {
+	t.Parallel()
+	const focus = `module.labels.github_label.this["loom/⭐focus"]`
+	described, problems, err := importdesc.Read(root, "tofu/2-github")
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
+	}
+	descs := map[string]importdesc.Description{}
+	for _, d := range described {
+		if d.To == focus {
+			descs[focus] = d
+		}
+	}
+	if len(descs) != 1 {
+		t.Fatalf("tofu/2-github/imports/ holds no description of %s", focus)
+	}
+	_, changes := seededPlan(t, "module.labels", []string{"-target=module.labels"}, descs)
+	if got := changes[focus].Change.Actions; !slices.Equal(got, []string{"no-op"}) {
+		t.Errorf("the plan proposes %v for %s, want no change", got, focus)
+	}
+}
+
 // Requirement: Stage 2 is planned without GitHub
 
 // Scenario: Stage 2 is planned with Tackler's provider and no network
@@ -233,6 +259,9 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 		`module.labels.github_label.this["weave/idea"]`:             {"weave", "idea"},
 		`module.labels.github_label.this["loom/loom:active"]`:       {"loom", "loom:active"},
 		`module.labels.github_label.this["weave/outdated"]`:         {"weave", "outdated"},
+		`module.labels.github_label.this["weave/⭐focus"]`:           {"weave", "⭐focus"},
+		`module.labels.github_label.this["tackler/⭐focus"]`:         {"tackler", "⭐focus"},
+		`module.labels.github_label.this["loom/⭐focus"]`:            {"loom", "⭐focus"},
 	}
 	created := map[string]bool{}
 	for _, c := range s.changes("plan") {

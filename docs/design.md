@@ -361,7 +361,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Its linked repositories are still
+  API has no other setting for them. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
