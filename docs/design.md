@@ -361,7 +361,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. Its linked repositories are still
+  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
@@ -1316,6 +1316,18 @@ Apply is in "Stage 2".
   by it shows no grouping: when GitHub shows none and GraphQL doesn't name the recorded field
   among the project's either, the recorded one stays. Import by `<project number>/<view number>`;
   a view grouped by `Type` is replaced once after it.
+  `visible_fields` (change `views-choose-their-columns`, optional) lists by name the fields the
+  view shows, in their order: not empty, no name twice, not for a `roadmap` (the plan fails,
+  before any request). Create sends the fields' number IDs as `visible_fields` of the same
+  `POST`; Update sends `updateProjectV2View` with `configuration: { visibleFieldIds }`, the
+  fields' node IDs, from the same `GET` of the project's fields, and nothing else when only the
+  list changed, so the view stays in place. A name the project lacks fails before the write and
+  names the project's fields. Read asks for `configuration { visibleFields }` and, as for the
+  grouping, a recorded field that GraphQL doesn't name among the project's (the issue `Type`)
+  keeps its place as long as the named ones are as recorded; otherwise the state takes what
+  GitHub names. Without `visible_fields` nothing is set or compared: the attribute is computed
+  too, so a list taken out of the configuration stays in the state and the view keeps its
+  fields, and a view never given a list has none in the state.
 - **`github_project_repository`** (change `project-repositories`): one of the `owner`'s
   repositories, `repository`, linked to its existing project `project`, so the project shows in
   the repository's Projects tab; it puts no issue on the project. `id` is the repository's node

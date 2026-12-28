@@ -12,8 +12,9 @@
 # it on GitHub.
 # views (optional): each by Tackler's own name for it, which stays when the view's name changes.
 # group_by and vertical_group_by (a board's columns) name a field of the project; a new layout or
-# grouping makes the view again. Taking a view out deletes it. Its sort order and visible columns
-# are set by hand.
+# grouping makes the view again. Taking a view out deletes it.
+# visible_fields (optional) names all the fields that the view shows, in their order, and changes in place.
+# Without it the view keeps those it shows. The sort order is set by hand.
 weave:
   number: 2
   title: Weave
@@ -63,11 +64,13 @@ weave:
   views:
     board:
       name: Board
+      visible_fields: [Title, Labels, Linked pull requests, Sub-issues progress]
       layout: board
       filter: is:issue -status:"In review","Not planned",Duplicate
       vertical_group_by: Status
     by-type:
       name: By type
+      visible_fields: [Title, Labels, Status, Repository, Linked pull requests]
       layout: table
       filter: is:open
       group_by: Type
@@ -75,6 +78,7 @@ weave:
     # Done holds those merged or closed that changed today or yesterday, to show the most recent work.
     pull-requests:
       name: Pull requests
+      visible_fields: [Title, Labels, Reviewers]
       layout: board
       filter: is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d
       group_by: PR kind
@@ -82,11 +86,13 @@ weave:
     # In review is every pull request that isn't a draft. GitHub itself keeps the review state.
     needs-approval:
       name: Needs approval
+      visible_fields: [Title, Labels, Repository, Reviewers]
       layout: table
       filter: is:pr is:open status:"In review" -reviews:approved
       group_by: PR kind
     # Issues and pull requests together. GitHub can't group a view by labels, so they get a view of their own.
     starred:
       name: Starred
+      visible_fields: [Title, Labels, Status, Repository, Reviewers]
       layout: table
       filter: is:open label:⭐focus

@@ -20,6 +20,28 @@ type ProjectView struct {
 	// board's columns come from; empty is none.
 	GroupBy         string
 	VerticalGroupBy string
+	// VisibleFields are the names of the fields the view shows, in their order, separated by a
+	// comma ("Title,Labels"). Empty is what GitHub gives a new view: Title and the project's
+	// fields, in their order. GraphQL leaves an issue_type field out of what it tells.
+	VisibleFields string
+}
+
+// titleNodeID and titleFieldID are those of the field Title that every project has.
+const (
+	titleNodeID  = "PVTF_faketitle"
+	titleFieldID = 7000
+)
+
+// shownLocked is the names of the fields v shows, in their order; s.mu must be held.
+func shownLocked(data *projectData, v *ProjectView) []string {
+	if v.VisibleFields != "" {
+		return strings.Split(v.VisibleFields, ",")
+	}
+	shown := []string{"Title"}
+	for _, f := range data.fields {
+		shown = append(shown, f.Name)
+	}
+	return shown
 }
 
 // projectOf is what org's project number holds; s.mu must be held.
@@ -84,6 +106,7 @@ func (s *Server) createProjectView(w http.ResponseWriter, org string, number int
 		Filter          string `json:"filter"`
 		GroupBy         []int  `json:"group_by"`
 		VerticalGroupBy []int  `json:"vertical_group_by"`
+		VisibleFields   []int  `json:"visible_fields"`
 	}
 	if json.Unmarshal(sent, &body) != nil || body.Name == "" || !slices.Contains([]string{"table", "board", "roadmap"}, body.Layout) {
 		unprocessable(w, "Invalid request: name and layout are required")
@@ -111,11 +134,35 @@ func (s *Server) createProjectView(w http.ResponseWriter, org string, number int
 		}
 		*by.name = data.fields[i].Name
 	}
+	if body.VisibleFields != nil {
+		if body.Layout == "roadmap" || len(body.VisibleFields) == 0 {
+			unprocessable(w, "Validation Failed: visible_fields can't be empty, nor be set for the layout roadmap")
+			return
+		}
+		var names []string
+		for _, id := range body.VisibleFields {
+			i := id - firstFieldID
+			if id != titleFieldID && (i < 0 || i >= len(data.fields)) || slices.Contains(names, nameOfFieldID(data, id)) {
+				unprocessable(w, "Validation Failed: visible_fields names a field the project doesn't have, or one twice")
+				return
+			}
+			names = append(names, nameOfFieldID(data, id))
+		}
+		v.VisibleFields = strings.Join(names, ",")
+	}
 	made := s.addViewLocked(data, v)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id": 9000 + made.Number, "number": made.Number, "node_id": made.NodeID, "name": made.Name,
 		"layout": made.Layout, "filter": made.Filter, "group_by": body.GroupBy, "vertical_group_by": body.VerticalGroupBy,
 	})
+}
+
+// nameOfFieldID is the name of the field with the REST ID id; the caller has checked that it exists.
+func nameOfFieldID(data *projectData, id int) string {
+	if id == titleFieldID {
+		return "Title"
+	}
+	return data.fields[id-firstFieldID].Name
 }
 
 // readProjectViewsLocked answers the query of the views and fields of org's project number. As
@@ -129,9 +176,14 @@ func (s *Server) readProjectViewsLocked(w http.ResponseWriter, org string, numbe
 	data := s.projectOf(org, number)
 	named := func(names ...string) map[string]any {
 		nodes := []any{}
-		for _, f := range data.fields {
-			if f.DataType != "issue_type" && slices.Contains(names, f.Name) {
-				nodes = append(nodes, map[string]any{"name": f.Name})
+		for _, name := range names {
+			if name == "Title" {
+				nodes = append(nodes, map[string]any{"name": name})
+			}
+			for _, f := range data.fields {
+				if f.DataType != "issue_type" && f.Name == name {
+					nodes = append(nodes, map[string]any{"name": f.Name})
+				}
 			}
 		}
 		return map[string]any{"nodes": nodes}
@@ -145,8 +197,10 @@ func (s *Server) readProjectViewsLocked(w http.ResponseWriter, org string, numbe
 		views = append(views, map[string]any{
 			"id": v.NodeID, "number": v.Number, "name": v.Name, "layout": strings.ToUpper(v.Layout) + "_LAYOUT", "filter": filter,
 			"groupByFields": named(v.GroupBy), "verticalGroupByFields": named(v.VerticalGroupBy),
+			"configuration": map[string]any{"visibleFields": named(shownLocked(data, v)...)},
 		})
 	}
+	fields = append(fields, "Title")
 	for _, f := range data.fields {
 		fields = append(fields, f.Name)
 	}
@@ -170,12 +224,37 @@ func (s *Server) viewLocked(w http.ResponseWriter, input map[string]any) (*proje
 	return nil, nil
 }
 
-// updateProjectViewLocked carries out updateProjectV2View with input, changing only the name and
-// filter it holds; s.mu must be held.
+// updateProjectViewLocked carries out updateProjectV2View with input, changing only the name,
+// filter and visible fields it holds; s.mu must be held.
 func (s *Server) updateProjectViewLocked(w http.ResponseWriter, input map[string]any) {
-	_, v := s.viewLocked(w, input)
+	data, v := s.viewLocked(w, input)
 	if v == nil {
 		return
+	}
+	if configuration, ok := input["configuration"].(map[string]any); ok {
+		ids, _ := configuration["visibleFieldIds"].([]any)
+		var names []string
+		if len(ids) == 0 {
+			graphQLError(w, "UNPROCESSABLE", "visibleFieldIds can't be empty")
+			return
+		}
+		for _, id := range ids {
+			name := ""
+			if id == titleNodeID {
+				name = "Title"
+			}
+			for _, f := range data.fields {
+				if f.NodeID == id {
+					name = f.Name
+				}
+			}
+			if name == "" || slices.Contains(names, name) || v.Layout == "roadmap" {
+				graphQLError(w, "UNPROCESSABLE", fmt.Sprintf("The visible fields %v can't be set", ids))
+				return
+			}
+			names = append(names, name)
+		}
+		v.VisibleFields = strings.Join(names, ",")
 	}
 	if name, ok := input["name"].(string); ok {
 		v.Name = name

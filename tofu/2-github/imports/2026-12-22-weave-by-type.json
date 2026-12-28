@@ -10,6 +10,7 @@
     "layout": "table",
     "filter": "is:open",
     "group_by": null,
-    "vertical_group_by": null
+    "vertical_group_by": null,
+    "visible_fields": null
   }
 }

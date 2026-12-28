@@ -49,13 +49,13 @@ run "the_weave_projects_status_options_and_views_are_configured" {
   }
   assert {
     condition = toset([
-      for v in module.planning.views : jsonencode([v.project, v.name, v.layout, v.filter, v.group_by, v.vertical_group_by])
+      for v in module.planning.views : jsonencode([v.project, v.name, v.layout, v.filter, v.group_by, v.vertical_group_by, v.visible_fields])
       ]) == toset([
-      jsonencode([2, "Board", "board", "is:issue -status:\"In review\",\"Not planned\",Duplicate", null, "Status"]),
-      jsonencode([2, "By type", "table", "is:open", "Type", null]),
-      jsonencode([2, "Pull requests", "board", "is:pr is:open status:\"In progress\",\"In review\" OR is:pr status:Done updated:>=@today-1d", "PR kind", "Status"]),
-      jsonencode([2, "Needs approval", "table", "is:pr is:open status:\"In review\" -reviews:approved", "PR kind", null]),
-      jsonencode([2, "Starred", "table", "is:open label:⭐focus", null, null]),
+      jsonencode([2, "Board", "board", "is:issue -status:\"In review\",\"Not planned\",Duplicate", null, "Status", ["Title", "Labels", "Linked pull requests", "Sub-issues progress"]]),
+      jsonencode([2, "By type", "table", "is:open", "Type", null, ["Title", "Labels", "Status", "Repository", "Linked pull requests"]]),
+      jsonencode([2, "Pull requests", "board", "is:pr is:open status:\"In progress\",\"In review\" OR is:pr status:Done updated:>=@today-1d", "PR kind", "Status", ["Title", "Labels", "Reviewers"]]),
+      jsonencode([2, "Needs approval", "table", "is:pr is:open status:\"In review\" -reviews:approved", "PR kind", null, ["Title", "Labels", "Repository", "Reviewers"]]),
+      jsonencode([2, "Starred", "table", "is:open label:⭐focus", null, null, ["Title", "Labels", "Status", "Repository", "Reviewers"]]),
     ])
     error_message = "stage 2 does not plan exactly the views Board, By type, Pull requests, Needs approval and Starred of project 2, as configured"
   }
