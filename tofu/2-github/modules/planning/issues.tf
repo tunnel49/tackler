@@ -20,6 +20,12 @@ variable "issues" {
       }))
     })), {})
   })
+
+  # GitHub refuses a longer one, and only at the Apply.
+  validation {
+    condition     = alltrue([for f in var.issues.fields : length(f.description) <= 100])
+    error_message = "GitHub takes an issue field's description of at most 100 characters: ${join(", ", [for f in var.issues.fields : f.name if length(f.description) > 100])}"
+  }
 }
 
 resource "github_issue_type" "this" {

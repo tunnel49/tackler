@@ -117,7 +117,7 @@ fields:
         description: "Probably needs a fix: look closer before it is built"
   pillar:
     name: Pillar
-    description: "For any issue: the principle of hyperagentic.org it helps the most (weave#85); empty when it is none of them"
+    description: "For any issue: the principle of hyperagentic.org it helps the most (weave#85); empty when none"
     options:
       - name: Expand span and batch by improving the machinery
         color: blue
