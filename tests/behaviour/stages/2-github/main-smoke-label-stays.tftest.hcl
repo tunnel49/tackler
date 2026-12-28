@@ -35,8 +35,8 @@ run "mains_smoke_label_stays" {
   command = plan
 
   assert {
-    condition     = length([for l in module.labels.labels : l if l.repository == "tackler"]) == 2
-    error_message = "stage 2 does not plan exactly two labels in tackler with the repository's config/github/labels.yaml"
+    condition     = length([for l in module.labels.labels : l if l.repository == "tackler"]) == 3
+    error_message = "stage 2 does not plan exactly three labels in tackler with the repository's config/github/labels.yaml"
   }
   assert {
     condition = anytrue([
@@ -51,5 +51,12 @@ run "mains_smoke_label_stays" {
       l.repository == "tackler" && l.name == "tackler:manual" && l.color == "d93f0b" && l.description == "Steps only the owner can take, kept by Setup · Plan"
     ])
     error_message = "tackler:manual is not planned in tackler with colour d93f0b and its description"
+  }
+  assert {
+    condition = anytrue([
+      for l in module.labels.labels :
+      l.repository == "tackler" && l.name == "⭐focus" && l.color == "fbca04" && l.description == "Key to the current focus, so it comes first"
+    ])
+    error_message = "⭐focus is not planned in tackler with colour fbca04 and its description"
   }
 }

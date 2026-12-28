@@ -81,7 +81,7 @@ project that lists none.
 #### Scenario: The Weave project's Status options and views are configured
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/projects.yaml`
 - **THEN** project 2's Status options are planned as `Backlog`, `Todo`, `In progress`, `In review`, `Done`, `Not planned` and `Duplicate`, in that order
-- **AND** exactly four views are planned, all for project 2: `Board`, a board with the filter `is:issue -status:"In review","Not planned",Duplicate` and the columns `Status`, `By type`, a table with the filter `is:open`, grouped by `Type`, `Pull requests`, a board with the filter `is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d`, the columns `Status` and grouped by `PR kind`, and `Needs approval`, a table with the filter `is:pr is:open status:"In review" -reviews:approved`, grouped by `PR kind`
+- **AND** exactly five views are planned, all for project 2: `Board`, a board with the filter `is:issue -status:"In review","Not planned",Duplicate` and the columns `Status`, `By type`, a table with the filter `is:open`, grouped by `Type`, `Pull requests`, a board with the filter `is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d`, the columns `Status` and grouped by `PR kind`, `Needs approval`, a table with the filter `is:pr is:open status:"In review" -reviews:approved`, grouped by `PR kind`, and `Starred`, a table with the filter `is:open label:⭐focus`
 
 ### Requirement: Taking Status options or a view out of the configuration
 Taking a project's Status options out of the configuration SHALL leave them on GitHub as they are.
@@ -100,7 +100,7 @@ and replace it with the configured one, so that no second view of that name is m
 
 #### Scenario: The By type view is planned to be replaced
 - **WHEN** stage 2 is planned with the test inputs, the repository's configuration and refresh off, against a state that holds the Weave project's objects as their descriptions give them
-- **THEN** the plan proposes to replace the view `By type`, to change the filter of the view `Board` and to create the field `PR kind` and the views `Pull requests` and `Needs approval`, and no other change to a GitHub Project
+- **THEN** the plan proposes to replace the view `By type`, to change the filter of the view `Board` and to create the field `PR kind` and the views `Pull requests`, `Needs approval` and `Starred`, and no other change to a GitHub Project
 
 #### Scenario: The By type view is imported and replaced
 - **WHEN** stage 2's `planning` module is planned and applied with Tackler's provider and the repository's `import` blocks against the fake GitHub API, in which `tunnel49` has project 2 as described, its view `By type` grouped by `Type`
