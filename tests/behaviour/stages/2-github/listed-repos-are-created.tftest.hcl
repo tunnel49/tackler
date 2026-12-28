@@ -1,4 +1,4 @@
-# Scenario: The repositories weave, starling and dialekt are created public, with a README only
+# Scenario: The repositories weave, starling, dialekt and samples are created public, with a README only
 # (openspec/specs/github-repo-settings/spec.md.)
 # Runs with the repository's config/github/repos.yaml.
 
@@ -35,11 +35,11 @@ run "new_repositories_are_created_public_without_a_template" {
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.created)) == toset(["weave", "starling", "dialekt"])
-    error_message = "stage 2 does not plan to create exactly weave, starling and dialekt"
+    condition     = toset(keys(module.repos.created)) == toset(["weave", "starling", "dialekt", "samples"])
+    error_message = "stage 2 does not plan to create exactly weave, starling, dialekt and samples"
   }
   assert {
-    condition     = alltrue([for r in ["weave", "starling", "dialekt"] : try(module.repos.created[r].visibility == "public" && module.repos.created[r].template == null, false)])
-    error_message = "weave, starling or dialekt is not planned public and without a template"
+    condition     = alltrue([for r in ["weave", "starling", "dialekt", "samples"] : try(module.repos.created[r].visibility == "public" && module.repos.created[r].template == null, false)])
+    error_message = "weave, starling, dialekt or samples is not planned public and without a template"
   }
 }

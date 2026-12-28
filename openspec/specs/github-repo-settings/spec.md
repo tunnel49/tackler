@@ -25,11 +25,11 @@ plan exactly one `github_repository_settings` with the listed settings, and no o
 
 #### Scenario: Every repository deletes merged branches
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** exactly six repository settings are planned, for `tackler`, `loom`, `temple`, `weave`, `starling` and `dialekt`, each with `delete_branch_on_merge` true
+- **THEN** exactly seven repository settings are planned, for `tackler`, `loom`, `temple`, `weave`, `starling`, `dialekt` and `samples`, each with `delete_branch_on_merge` true
 
 #### Scenario: Every repository takes pull requests from collaborators only
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling` and `dialekt` each have `pull_request_creation_policy` `collaborators_only`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling`, `dialekt` and `samples` each have `pull_request_creation_policy` `collaborators_only`
 
 ### Requirement: A changed setting is corrected in place
 When a configured repository's setting changes, stage 2 SHALL plan to update that repository's
@@ -58,7 +58,7 @@ Tackler's own provider, with the placeholder token `none`, sending no request to
 
 #### Scenario: Repository settings are planned with no request to GitHub
 - **WHEN** stage 2 is initialised with Tackler's provider built from this repository and a stand-in Google provider handing on the unit `weave`, and planned with the test inputs, the repository's `config/github/repos.yaml`, `config/github/labels.yaml` and `config/gcp/project-factory/`, an empty state and refresh off, with every network proxy pointing at a closed port and `GITHUB_API_URL` naming the fake GitHub API
-- **THEN** the plan succeeds and proposes creating the settings of `tackler`, `loom`, `temple`, `weave`, `starling` and `dialekt`, each with `delete_branch_on_merge` true
+- **THEN** the plan succeeds and proposes creating the settings of `tackler`, `loom`, `temple`, `weave`, `starling`, `dialekt` and `samples`, each with `delete_branch_on_merge` true
 - **AND** the fake GitHub API received no request
 
 ### Requirement: Merge commits take the pull request's title and description
@@ -67,7 +67,7 @@ commits that take the pull request's title and description.
 
 #### Scenario: Every repository's merge commits take the pull request's title and description
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling` and `dialekt` each have both titles `PR_TITLE` and both messages `PR_BODY`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling`, `dialekt` and `samples` each have both titles `PR_TITLE` and both messages `PR_BODY`
 
 ### Requirement: Only collaborators open issues
 On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan that only
@@ -75,15 +75,15 @@ collaborators may open issues.
 
 #### Scenario: Every repository takes issues from collaborators only
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling` and `dialekt` each have `issue_creation_policy` `collaborators_only`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling`, `dialekt` and `samples` each have `issue_creation_policy` `collaborators_only`
 
 ### Requirement: Loom's repositories have the topic loom
 Stage 2 SHALL plan the topic `loom`, and no other, on loom and temple, and no topic on tackler,
-weave, starling or dialekt, which loom's own setup must not take for its repositories.
+weave, starling, dialekt or samples, which loom's own setup must not take for its repositories.
 
 #### Scenario: Only Loom's repositories have the topic loom
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `loom` and `temple` each have `topics` holding `loom` only, and those for `tackler`, `weave`, `starling` and `dialekt` have `topics` empty
+- **THEN** the settings planned for `loom` and `temple` each have `topics` holding `loom` only, and those for `tackler`, `weave`, `starling`, `dialekt` and `samples` have `topics` empty
 
 ### Requirement: Stage 2 creates the repositories configured to be created
 For each repository that `config/github/repos.yaml` lists with `create`, the `repos` module of
@@ -107,9 +107,9 @@ with a `moved` block in the same change, SHALL be renamed in place.
 - **THEN** the plan updates the repository in place, and creates and deletes none
 - **AND** `tunnel49/bobbin` exists, private and with its configured settings, and `tunnel49/shuttle` doesn't
 
-#### Scenario: The repositories weave, starling and dialekt are created public, with a README only
+#### Scenario: The repositories weave, starling, dialekt and samples are created public, with a README only
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** exactly three repositories are planned to be created: `weave`, `starling` and `dialekt`, all public, with no template
+- **THEN** exactly four repositories are planned to be created: `weave`, `starling`, `dialekt` and `samples`, all public, with no template
 
 ### Requirement: Repositories have no wiki and every merge method, and only loom has auto-merge
 On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan the wiki off, and
@@ -118,5 +118,5 @@ merge queue, and off for the others.
 
 #### Scenario: Every repository has no wiki and every merge method, and only loom has auto-merge
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling` and `dialekt` each have `has_wiki` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
-- **AND** `allow_auto_merge` is true for `loom` and false for `tackler`, `temple`, `weave`, `starling` and `dialekt`
+- **THEN** the settings planned for `tackler`, `loom`, `temple`, `weave`, `starling`, `dialekt` and `samples` each have `has_wiki` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
+- **AND** `allow_auto_merge` is true for `loom` and false for `tackler`, `temple`, `weave`, `starling`, `dialekt` and `samples`
