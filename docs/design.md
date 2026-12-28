@@ -1316,6 +1316,18 @@ Apply is in "Stage 2".
   by it shows no grouping: when GitHub shows none and GraphQL doesn't name the recorded field
   among the project's either, the recorded one stays. Import by `<project number>/<view number>`;
   a view grouped by `Type` is replaced once after it.
+  `visible_fields` (change `views-choose-their-columns`, optional) lists by name the fields the
+  view shows, in their order: not empty, no name twice, not for a `roadmap` (the plan fails,
+  before any request). Create sends the fields' number IDs as `visible_fields` of the same
+  `POST`; Update sends `updateProjectV2View` with `configuration: { visibleFieldIds }`, the
+  fields' node IDs, from the same `GET` of the project's fields, and nothing else when only the
+  list changed, so the view stays in place. A name the project lacks fails before the write and
+  names the project's fields. Read asks for `configuration { visibleFields }` and, as for the
+  grouping, a recorded field that GraphQL doesn't name among the project's (the issue `Type`)
+  keeps its place as long as the named ones are as recorded; otherwise the state takes what
+  GitHub names. Without `visible_fields` nothing is set or compared: the attribute is computed
+  too, so a list taken out of the configuration stays in the state and the view keeps its
+  fields, and a view never given a list has none in the state.
 - **`github_project_repository`** (change `project-repositories`): one of the `owner`'s
   repositories, `repository`, linked to its existing project `project`, so the project shows in
   the repository's Projects tab; it puts no issue on the project. `id` is the repository's node
