@@ -53,7 +53,7 @@ func TestTheProviderOffersOnlyTheResourcesListed(t *testing.T) {
 		"github_project_field":          {"id", "name", "options", "project"},
 		"github_project_repository":     {"id", "project", "repository"},
 		"github_repository_ruleset":     {"enforcement", "exclude", "id", "include", "merge_queue", "name", "repository", "require_up_to_date", "required_checks", "rules"},
-		"github_project_view":           {"filter", "group_by", "id", "layout", "name", "project", "vertical_group_by"},
+		"github_project_view":           {"filter", "group_by", "id", "layout", "name", "project", "vertical_group_by", "visible_fields"},
 	} {
 		if r, ok := schema.ResourceSchemas[resource]; ok {
 			if got := slices.Sorted(maps.Keys(r.Block.Attributes)); !slices.Equal(got, want) {

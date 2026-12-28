@@ -37,6 +37,8 @@ variable "projects" {
       filter            = optional(string, "")
       group_by          = optional(string)
       vertical_group_by = optional(string)
+      # null: the view keeps the fields it shows.
+      visible_fields = optional(list(string))
     })), {})
   }))
 }
@@ -92,6 +94,7 @@ resource "github_project_view" "this" {
   filter            = each.value.filter
   group_by          = each.value.group_by
   vertical_group_by = each.value.vertical_group_by
+  visible_fields    = each.value.visible_fields
 }
 
 output "projects" {

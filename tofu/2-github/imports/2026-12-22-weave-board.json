@@ -10,6 +10,7 @@
     "layout": "board",
     "filter": "",
     "group_by": null,
-    "vertical_group_by": "Status"
+    "vertical_group_by": "Status",
+    "visible_fields": null
   }
 }

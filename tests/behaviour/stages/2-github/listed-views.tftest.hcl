@@ -71,7 +71,8 @@ run "listed_status_options_and_views_are_planned" {
     condition = (
       module.planning.views["board/open"].project == 7 && module.planning.views["board/open"].name == "Open" &&
       module.planning.views["board/open"].layout == "table" && module.planning.views["board/open"].filter == "is:open" &&
-      module.planning.views["board/open"].group_by == "Type" && module.planning.views["board/open"].vertical_group_by == null
+      module.planning.views["board/open"].group_by == "Type" && module.planning.views["board/open"].vertical_group_by == null &&
+      jsonencode(module.planning.views["board/open"].visible_fields) == jsonencode(["Title", "Labels"])
     )
     error_message = "the view open is not planned as listed"
   }

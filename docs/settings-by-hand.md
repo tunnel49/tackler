@@ -63,7 +63,7 @@ On the [installed Apps page](https://github.com/organizations/tunnel49/settings/
 
 ## The Weave project
 - [Built-in workflows](https://github.com/orgs/tunnel49/projects/2/workflows): the wanted state is in [design.md](design.md#the-weave-projects-built-in-workflows-set-by-hand), and nothing checks it. Its filter for Auto-archive, `is:closed,merged updated:<@today-14d`, was still to be set on 2026-12-24 ([loom#82](https://github.com/tunnel49/loom/issues/82)). GitHub's API can't switch these workflows.
-- Sort order and visible fields of the views: **unknown**. They are lost whenever a view is made again, and [tackler#397](https://github.com/tunnel49/tackler/issues/397) does that to `Pull requests`. GitHub's API can set the visible fields, and the sort order only when a view is made. Tackler's provider does neither yet.
+- Sort order of the views: **unknown**. It is lost whenever a view is made again. GitHub's API takes it only when a view is made, and Tackler's provider doesn't set it. Which fields a view shows is in [projects.yaml](../config/github/projects.yaml).
 - Which Status columns a board shows needs nothing by hand: it follows from the view's filter, in [projects.yaml](../config/github/projects.yaml) ([tackler#412](https://github.com/tunnel49/tackler/issues/412)).
 
 ## Google Cloud, Temporal and Grafana

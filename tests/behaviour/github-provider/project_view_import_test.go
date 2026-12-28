@@ -45,7 +45,7 @@ func TestAViewIsImportedWithNoChange(t *testing.T) {
 	w.must("apply", "-input=false", "-var=token=write-token", "tfplan")
 	want := map[string]any{
 		"id": "2/2", "project": float64(2), "name": "Board", "layout": "board",
-		"filter": "", "group_by": nil, "vertical_group_by": "Status",
+		"filter": "", "group_by": nil, "vertical_group_by": "Status", "visible_fields": nil,
 	}
 	if got := w.stateValues(board); !reflect.DeepEqual(got, want) {
 		t.Errorf("the state records %s as %v, want %v", board, got, want)
