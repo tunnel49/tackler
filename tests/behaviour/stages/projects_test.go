@@ -144,6 +144,7 @@ func TestStatusOptionsTakenOutStayAndAViewTakenOutIsDeleted(t *testing.T) {
 	api.SetProject("tunnel49", githubapi.Project{Number: 8, Title: "Plain"})
 	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Status"})
 	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Type", DataType: "issue_type"})
+	api.SetProjectField("tunnel49", 7, githubapi.ProjectField{Name: "Labels", DataType: "labels"})
 	s := newLiveStage(t, "2-github", api, "")
 	apply := slices.Concat([]string{"apply", "-input=false", "-auto-approve"}, projectTargets, stage2Inputs)
 
@@ -347,6 +348,10 @@ func liveWeave(t *testing.T, descs map[string]importdesc.Description) *githubapi
 	}
 	api.SetProjectField("tunnel49", project.Number, field)
 	api.SetProjectField("tunnel49", project.Number, githubapi.ProjectField{Name: "Type", DataType: "issue_type"})
+	// The fields that GitHub gives every project and that the views show.
+	for name, dataType := range map[string]string{"Labels": "labels", "Repository": "repository", "Reviewers": "reviewers", "Linked pull requests": "linked_pull_requests", "Sub-issues progress": "sub_issues_progress"} {
+		api.SetProjectField("tunnel49", project.Number, githubapi.ProjectField{Name: name, DataType: dataType})
+	}
 
 	at := map[int]githubapi.ProjectView{}
 	last := 0

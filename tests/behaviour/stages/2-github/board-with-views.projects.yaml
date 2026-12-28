@@ -28,6 +28,7 @@ board:
       layout: table
       filter: is:open
       group_by: Type
+      visible_fields: [Title, Labels]
 plain:
   number: 8
   title: Plain
