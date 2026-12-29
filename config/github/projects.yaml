@@ -83,12 +83,13 @@ weave:
       filter: is:pr is:open status:"In progress","In review" OR is:pr status:Done updated:>=@today-1d
       group_by: PR kind
       vertical_group_by: Status
-    # In review is every pull request that isn't a draft. GitHub itself keeps the review state.
+    # In review is every pull request that isn't a draft. GitHub itself keeps the review state. An issue whose design
+    # waits has the label. It has no PR kind, so issues are a group of their own.
     needs-approval:
       name: Needs approval
       visible_fields: [Title, Labels, Repository, Reviewers]
       layout: table
-      filter: is:pr is:open status:"In review" -reviews:approved
+      filter: is:pr is:open status:"In review" -reviews:approved OR is:issue is:open label:needs-approval
       group_by: PR kind
     # Issues and pull requests together. GitHub can't group a view by labels, so they get a view of their own.
     starred:
