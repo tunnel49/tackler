@@ -68,6 +68,29 @@ func (s *Server) IgnoreAdminsCanBypass() {
 	s.ignoreBypass = true
 }
 
+// OmitAdminsCanBypass makes every later answer about an environment leave out can_admins_bypass,
+// as GitHub does when it doesn't say.
+func (s *Server) OmitAdminsCanBypass() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.omitBypass = true
+}
+
+// RefuseBranch makes every later creation of the branch policy name answer 422.
+func (s *Server) RefuseBranch(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refusedBranches = append(s.refusedBranches, name)
+}
+
+func (s *Server) envJSON(st *envState) map[string]any {
+	j := st.json()
+	if s.omitBypass {
+		delete(j, "can_admins_bypass")
+	}
+	return j
+}
+
 func envKey(name string) string { return strings.ToLower(name) }
 
 // SetEnvironment gives repo ("<owner>/<name>"), which it makes exist, the environment e,
@@ -195,7 +218,7 @@ func (s *Server) serveEnvironments(w http.ResponseWriter, r *http.Request, sent 
 			notFound(w)
 			return true
 		}
-		writeJSON(w, http.StatusOK, st.json())
+		writeJSON(w, http.StatusOK, s.envJSON(st))
 	case http.MethodPut:
 		var body struct {
 			Reviewers []struct {
@@ -258,7 +281,7 @@ func (s *Server) serveEnvironments(w http.ResponseWriter, r *http.Request, sent 
 			st.policies = nil
 		}
 		repo.remember(name)
-		writeJSON(w, http.StatusOK, st.json())
+		writeJSON(w, http.StatusOK, s.envJSON(st))
 	case http.MethodDelete:
 		if !exists {
 			notFound(w)
@@ -314,6 +337,10 @@ func (s *Server) serveEnvPolicies(w http.ResponseWriter, r *http.Request, sent [
 		}
 		if json.Unmarshal(sent, &body) != nil || body.Name == "" || (body.Type != "" && body.Type != "branch" && body.Type != "tag") {
 			unprocessable(w, "Validation Failed: a name and the type branch or tag")
+			return
+		}
+		if slices.Contains(s.refusedBranches, body.Name) {
+			unprocessable(w, "Validation Failed: the branch "+body.Name+" is refused")
 			return
 		}
 		if !st.Custom {

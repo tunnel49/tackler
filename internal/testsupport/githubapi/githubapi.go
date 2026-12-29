@@ -81,9 +81,11 @@ type Server struct {
 	// users are the people GitHub knows, lower-cased login -> ID; ignoreBypass makes writes of an
 	// environment leave can_admins_bypass alone; policiesMade numbers the branch policies made
 	// (environments.go).
-	users        map[string]int64
-	ignoreBypass bool
-	policiesMade int
+	users           map[string]int64
+	ignoreBypass    bool
+	omitBypass      bool
+	refusedBranches []string
+	policiesMade    int
 	// lastRuleset numbers the rulesets the fake creates (rulesets.go).
 	lastRuleset int64
 	// writeFailCode and writeFailBody answer every request but a GET or a GraphQL query (FailWrites).

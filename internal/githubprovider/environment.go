@@ -118,7 +118,10 @@ func (r *environmentResource) lookup(ctx context.Context, repository, name strin
 	refuse := func(setting string) (*liveEnvironment, string) {
 		return nil, "The environment " + name + " of " + full + " has " + setting + ", which Tackler doesn't manage: remove it on GitHub, or leave this environment out of Tackler."
 	}
-	live := &liveEnvironment{adminsCanBypass: env.GetCanAdminsBypass(), allBranches: true}
+	if env.CanAdminsBypass == nil {
+		return nil, "GitHub didn't show whether administrators can skip the approval (admins_can_bypass) of the environment " + name + " of " + full + ": it left the field out of its answer."
+	}
+	live := &liveEnvironment{adminsCanBypass: *env.CanAdminsBypass, allBranches: true}
 	for _, rule := range env.ProtectionRules {
 		switch rule.GetType() {
 		case "required_reviewers":
@@ -403,7 +406,21 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 	if branches != nil {
 		what, err := r.setBranches(ctx, repository, name, branches)
 		if err != nil {
-			resp.Diagnostics.AddError("Creating environment", "The environment "+name+" of "+full+" was made and is open to no branch, since GitHub refused: "+
+			open := "is open to no branch"
+			if have, perr := r.policies(ctx, repository, name); perr != nil {
+				open = "may be open to some of the branches " + strings.Join(branches, ", ") + " (they couldn't be read: " + perr.Error() + ")"
+			} else {
+				var got []string
+				for _, b := range branches {
+					if slices.ContainsFunc(have, func(p *github.DeploymentBranchPolicy) bool { return p.GetName() == b && p.GetType() != "tag" }) {
+						got = append(got, b)
+					}
+				}
+				if len(got) > 0 {
+					open = "is open to the configured branches " + strings.Join(got, ", ") + " only, not to the others"
+				}
+			}
+			resp.Diagnostics.AddError("Creating environment", "The environment "+name+" of "+full+" was made and "+open+", since GitHub refused: "+
 				describe(what, err)+" Delete the environment on GitHub before the next try.")
 			return
 		}

@@ -1363,8 +1363,10 @@ Apply is in "Stage 2".
   old nor the new list names; reviewers are looked up (`GET /users/{login}`) before anything is
   written, and the environment is read again to check that GitHub took each setting. Create
   refuses an environment that exists and says to import it; if a branch is refused after the
-  environment is made, it is open to no branch, and the message says to delete it on GitHub
-  before the next try. **Delete writes nothing**: an environment is never deleted, since it
+  environment is made, the message says which of the configured branches it is open to (or
+  that it is open to none), and to delete it on GitHub before the next try. Reading an
+  environment fails, naming it, its repository and `admins_can_bypass`, when GitHub's answer
+  leaves `can_admins_bypass` out. **Delete writes nothing**: an environment is never deleted, since it
   holds secrets and variables outside Tackler; taken out of the configuration it only leaves
   the state. Secrets and variables of an environment stay outside Tackler.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked

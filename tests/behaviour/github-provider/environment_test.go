@@ -480,3 +480,30 @@ func TestAnEnvironmentTakenOutOfTheConfigurationStays(t *testing.T) {
 	}
 	noEnvironmentWrites(t, api)
 }
+
+// Case: GitHub leaves can_admins_bypass out of its answer
+func TestAnImportFailsWhenGitHubLeavesOutAdminsCanBypass(t *testing.T) {
+	api := newEnvironmentAPI(t)
+	api.SetEnvironment("tunnel49/tackler", approveEnvironment())
+	api.OmitAdminsCanBypass()
+	w := newWorkDir(t, environmentImport("tackler/approve")).at(api)
+	w.must("init", "-input=false")
+	holds(t, failedEnvironmentPlan(t, w, api), "approve", "tunnel49/tackler", "admins_can_bypass", "didn't show")
+}
+
+// Case: GitHub refuses the second of two branches after the environment is made
+func TestGitHubRefusesTheSecondBranchAfterTheEnvironmentIsMade(t *testing.T) {
+	api := newEnvironmentAPI(t)
+	api.RefuseBranch("release/*")
+	w := newWorkDir(t, environmentConfig("other", `["example-owner"]`, `["main", "release/*"]`)).at(api)
+	w.must("init", "-input=false")
+	w.must("plan", "-input=false", "-out=tfplan", "-var=token=read-token")
+	out, code := w.tofu("apply", "-input=false", "-var=token=write-token", "tfplan")
+	if code == 0 {
+		t.Fatalf("the apply exited 0, want a failure:\n%s", out)
+	}
+	holds(t, out, "other", "tunnel49/tackler", "open to the configured branches main only", "Delete the environment on GitHub before the next try")
+	if got := liveEnvironment(t, api, "other"); !reflect.DeepEqual(got.Branches, []string{"main"}) {
+		t.Errorf("the environment is %+v, want it open to main only", got)
+	}
+}
