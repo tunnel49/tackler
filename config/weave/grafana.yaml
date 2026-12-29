@@ -14,6 +14,10 @@ access_policies:
   loom-builds:
     scopes: ["metrics:write", "traces:write"]
     key_secret: projects/t49-ja2hvq/secrets/grafana-write-key # of project loom, read by its builds
+  # Weave's workflow for Renovate sends its log, and how each run ended.
+  renovate-log:
+    scopes: ["logs:write"]
+    key_secret: projects/t49-ja2hvq/secrets/renovate-grafana-key # of project loom, read by weave's environment renovate-log
 
 # Public GitHub repositories our Grafana reads dashboards from, once a minute. A dashboard is added or changed there.
 dashboards:
