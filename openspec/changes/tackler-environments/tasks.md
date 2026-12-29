@@ -9,4 +9,4 @@
 ## 2. Documentation
 
 - [ ] 2.1 `docs/design.md` names the file and what it holds
-- [ ] 2.2 The row for `approve-task` in `docs/settings-by-hand.md` goes away
+- [ ] 2.2 The rows for `plan`, `apply` and `app-import` in `docs/settings-by-hand.md` go away

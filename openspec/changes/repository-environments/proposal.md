@@ -1,9 +1,8 @@
 ## Why
 
 A GitHub environment decides who has to approve a run before it goes on, and from which branches. Ours are set by
-hand, and nothing shows when one changes. The next one, `approve-task` in loom, decides who may approve a Task
-([loom#839](https://github.com/tunnel49/loom/issues/839)), so a change to it should be reviewed like any other.
-Tackler's provider has no resource for it.
+hand, and nothing shows when one changes. Of two of Tackler's own, `apply` and `app-import`, nobody has even written the
+settings down ([settings-by-hand.md](../../../docs/settings-by-hand.md)). Tackler's provider has no resource for them.
 
 Task: [tackler#475](https://github.com/tunnel49/tackler/issues/475).
 

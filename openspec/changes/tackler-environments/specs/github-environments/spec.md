@@ -12,7 +12,8 @@ settings, and no other environment.
 
 #### Scenario: The repositories' environments are configured
 - **WHEN** stage 2 is planned with `github-repo-settings`' test inputs, a stand-in GitHub provider and the repository's `config/github/environments.yaml`
-- **THEN** exactly one environment is planned: `approve-task` of `loom`, with one reviewer, self-review allowed, no bypass for administrators, and only the branch `main`
+- **THEN** exactly these environments are planned: `plan`, `apply` and `app-import` of `tackler`, each with the reviewers, branches and settings that its description under `tofu/2-github/imports/` holds
+- **AND** every branch may use `plan`
 
 #### Scenario: An environment with a setting left out is refused
 - **WHEN** stage 2 is planned as above with a configuration whose environment has no `admins_can_bypass`, and in turn no `reviewers`, no `prevent_self_review` and no `branches`
