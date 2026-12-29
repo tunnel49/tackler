@@ -67,7 +67,8 @@ the same receiver. `groupWait` holds back the first call for five minutes, and a
 ### What wasn't tried
 
 The paths and bodies were tried on a local Grafana 13.4, but not at Grafana Cloud, where the namespace and the data source `grafanacloud-logs`
-are. `execErrState` `Error` together with `groupWait` follows from how Grafana handles alerts, and wasn't tried anywhere.
+are. `execErrState` `Error` together with `groupWait` was tried locally too, with a shorter wait: a query that failed for less than the wait
+called nothing, and one that kept failing called the receiver once, with the alert `DatasourceError`. All three paths answered 404 to a `GET` of a name that isn't there.
 
 ## Capabilities
 
