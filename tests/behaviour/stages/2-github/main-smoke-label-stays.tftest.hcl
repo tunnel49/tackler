@@ -35,8 +35,8 @@ run "mains_smoke_label_stays" {
   command = plan
 
   assert {
-    condition     = length([for l in module.labels.labels : l if l.repository == "tackler"]) == 3
-    error_message = "stage 2 does not plan exactly three labels in tackler with the repository's config/github/labels.yaml"
+    condition     = length([for l in module.labels.labels : l if l.repository == "tackler"]) == 4
+    error_message = "stage 2 does not plan exactly four labels in tackler with the repository's config/github/labels.yaml"
   }
   assert {
     condition = anytrue([
@@ -58,5 +58,12 @@ run "mains_smoke_label_stays" {
       l.repository == "tackler" && l.name == "⭐focus" && l.color == "fbca04" && l.description == "Key to the current focus, so it comes first"
     ])
     error_message = "⭐focus is not planned in tackler with colour fbca04 and its description"
+  }
+  assert {
+    condition = anytrue([
+      for l in module.labels.labels :
+      l.repository == "tackler" && l.name == "needs-approval" && l.color == "d4c5f9" && l.description == "Its design waits for a person's approval"
+    ])
+    error_message = "needs-approval is not planned in tackler with colour d4c5f9 and its description"
   }
 }

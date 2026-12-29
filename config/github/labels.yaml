@@ -7,6 +7,8 @@
 # "⭐focus" marks the few issues and pull requests that hold up the focus of loom#453, for the Weave
 # project's view Starred. It is the same in every repository here, and Claude sessions set and remove it.
 # GitHub refuses a name that is only an emoji.
+# "needs-approval" marks an issue whose design is ready to be approved, for the view Needs approval. Whoever
+# writes the design sets it (loom's docs/conventions.md). A repository without it can't show a waiting design there.
 tackler:
   "tackler:smoke":
     color: "c5def5"
@@ -17,6 +19,9 @@ tackler:
   "⭐focus":
     color: "fbca04"
     description: "Key to the current focus, so it comes first"
+  "needs-approval":
+    color: "d4c5f9"
+    description: "Its design waits for a person's approval"
 # weave holds the issues that belong to no single repository. A moved issue keeps a label only if
 # weave has one of the same name, so these two are the same as in loom (scripts/repo-setup.sh).
 weave:
@@ -29,6 +34,9 @@ weave:
   "⭐focus":
     color: "fbca04"
     description: "Key to the current focus, so it comes first"
+  "needs-approval":
+    color: "d4c5f9"
+    description: "Its design waits for a person's approval"
 loom:
   "loom:active":
     color: "0e8a16"
@@ -36,3 +44,10 @@ loom:
   "⭐focus":
     color: "fbca04"
     description: "Key to the current focus, so it comes first"
+  "needs-approval":
+    color: "d4c5f9"
+    description: "Its design waits for a person's approval"
+dialekt:
+  "needs-approval":
+    color: "d4c5f9"
+    description: "Its design waits for a person's approval"
