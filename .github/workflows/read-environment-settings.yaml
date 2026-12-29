@@ -1,0 +1,21 @@
+# Temporary, never merged: reads the settings of Tackler's own three environments once (tackler#476).
+name: Read environment settings
+on:
+  push:
+    branches: [read-environment-settings]
+permissions:
+  actions: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for name in plan apply app-import; do
+            settings=$(gh api "repos/$GITHUB_REPOSITORY/environments/$name" --jq '{name, can_admins_bypass, deployment_branch_policy, protection_rules: [.protection_rules[] | {type, wait_timer, prevent_self_review, reviewers: [.reviewers[]? | {type, login: (.reviewer.login // .reviewer.slug)}]}]}')
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$name/deployment-branch-policies?per_page=100" --jq '[.branch_policies[] | {name, type}]')
+            echo "::notice title=$name::$settings branches=$branches"
+          done
