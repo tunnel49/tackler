@@ -149,7 +149,9 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   the billing account (`groups:`, bare group addresses only, granted as `group:<address>`); the
   organization policies (`config/gcp/org-setup/organization/org-policies/<service>.yaml`, in
   FAST's form, constraint → `rules`; one `google_org_policy_policy` per rule: `enforce: true`
-  on/off rules, `allow` list rules; a rule taken out is lifted); the logs project in `foundation`,
+  on/off rules, `allow` list rules; a rule taken out is lifted); a rule of our own that a Cloud Run
+  service has one instance at most and takes ten calls at a time at most, as a dry run: what breaks
+  it shows in the audit logs, and nothing is refused; the logs project in `foundation`,
   linked to the billing account, with `logging` and `bigquery` on and never off; its log bucket
   `audit-logs` (`logs.retention_days`, 365) and the organization sink `audit-logs` sending every
   project's audit logs there (data-access logs stay off), whose identity holds

@@ -204,6 +204,18 @@ func TestDataAccessLoggingIsNotTurnedOn(t *testing.T) {
 // line, in a module or not.
 var auditConfig = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?google_(?:organization|folder|project)_iam_audit_config\.\S+)`)
 
+// Requirement: A Cloud Run service without limits is reported
+
+// Scenario: A service without limits is reported
+func TestAServiceWithoutLimitsIsReported(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "A service without limits is reported",
+		stage: "0-org-setup",
+		file:  "service-limits-reported.tftest.hcl",
+	})
+}
+
 // Requirement: The billing export has its dataset
 
 // Scenario: The billing export dataset is in the logs project
@@ -441,17 +453,19 @@ func plannedObjects(plan string) []plannedObject {
 // baselineAddresses are the resources of the organization baseline (spec organization-baseline;
 // main's addresses, tofu/0-org-setup/organization.tf), which are outside the seed project.
 var baselineAddresses = map[string]bool{
-	"google_folder.foundation":                   true,
-	"random_string.logs":                         true,
-	"google_project.logs":                        true,
-	"google_project_service.logs":                true,
-	"google_logging_project_bucket_config.audit": true,
-	"google_logging_organization_sink.audit":     true,
-	"google_project_iam_member.audit_sink":       true,
-	"google_bigquery_dataset.billing":            true,
-	"google_org_policy_policy.boolean":           true,
-	"google_org_policy_policy.list":              true,
-	"google_organization_iam_member.groups":      true,
-	"google_billing_account_iam_member.groups":   true,
-	"google_essential_contacts_contact.org":      true,
+	"google_folder.foundation":                           true,
+	"random_string.logs":                                 true,
+	"google_project.logs":                                true,
+	"google_project_service.logs":                        true,
+	"google_logging_project_bucket_config.audit":         true,
+	"google_logging_organization_sink.audit":             true,
+	"google_project_iam_member.audit_sink":               true,
+	"google_bigquery_dataset.billing":                    true,
+	"google_org_policy_policy.boolean":                   true,
+	"google_org_policy_policy.list":                      true,
+	"google_org_policy_custom_constraint.service_limits": true,
+	"google_org_policy_policy.service_limits":            true,
+	"google_organization_iam_member.groups":              true,
+	"google_billing_account_iam_member.groups":           true,
+	"google_essential_contacts_contact.org":              true,
 }
