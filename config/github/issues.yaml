@@ -86,6 +86,9 @@ fields:
       - name: Refactoring
         color: purple
         description: Code or tests are changed, and every Behaviour stays as it is
+      - name: Design
+        color: green
+        description: The page on the repo's current design is brought up to date
   size:
     name: Size
     description: "For a Task: how many turns the factory's agent is expected to need for the change"
