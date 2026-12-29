@@ -35,7 +35,7 @@ of it, so it is allowed. Stage code declares no Gandi resource: Tackler manages 
 #### Scenario: Organization policies are written one rule per object
 - **WHEN** the stage code under `tofu/`, its modules included, is read
 - **THEN** every organization policy it declares is a `google_org_policy_policy`, each object holding one rule of one organization, folder or project
-- **AND** it declares no other organization policy resource
+- **AND** the only other organization policy resource it declares is `google_org_policy_custom_constraint`, which defines one rule of our own and sets no policy
 
 ### Requirement: A Status field's options are written as one list that keeps their IDs
 The options of a GitHub Project's single-select field, its Status field among them, the options of an

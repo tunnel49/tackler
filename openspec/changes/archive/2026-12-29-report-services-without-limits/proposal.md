@@ -22,6 +22,7 @@ None.
 ### Modified Capabilities
 
 - `organization-baseline`: adds that a Cloud Run service without limits is reported.
+- `object-writes`: stage code may also declare a custom constraint, the definition of a rule of our own. It sets no policy.
 
 ## Impact
 
