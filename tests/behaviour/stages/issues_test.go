@@ -114,7 +114,7 @@ func TestTheOrganizationsIssueTypesAndFieldsAreConfigured(t *testing.T) {
 	want := map[string][]string{
 		"Capture kind": {"Signal", "Idea"},
 		"Story kind":   {"Feature", "Bug", "Improvement"},
-		"Task kind":    {"Change", "Chore", "Docs", "Refactoring"},
+		"Task kind":    {"Change", "Chore", "Docs", "Refactoring", "Design"},
 		"Size":         {"Small", "Medium", "Large", "Extra large"},
 		"Certainty":    {"High", "Medium", "Low"},
 		"Pillar": {
