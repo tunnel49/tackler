@@ -351,6 +351,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), all but
   tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
   GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
+- **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
+  repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
+  reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of
+  tackler, all imported (`maintenance.tf`, `imports/`; tackler#476). One taken out is only forgotten.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists

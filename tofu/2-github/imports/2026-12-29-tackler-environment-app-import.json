@@ -1,0 +1,17 @@
+{
+  "to": "module.repos.github_repository_environment.this[\"tackler/app-import\"]",
+  "id": "tackler/app-import",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "tackler/app-import",
+    "repository": "tackler",
+    "name": "app-import",
+    "reviewers": [],
+    "prevent_self_review": false,
+    "admins_can_bypass": true,
+    "branches": [
+      "main"
+    ]
+  }
+}
