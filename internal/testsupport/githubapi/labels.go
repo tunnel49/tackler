@@ -37,6 +37,9 @@ type repository struct {
 	repository        Repository // repositories.go
 	// rulesets by ID (rulesets.go).
 	rulesets map[int64]Ruleset
+	// Environments by lower-cased name, and what each was after every write (environments.go).
+	envs       map[string]*envState
+	envHistory map[string][]*Environment
 	// Branches and pull requests (branches.go).
 	branches []Branch
 	pulls    []Pull

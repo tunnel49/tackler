@@ -1351,6 +1351,24 @@ Apply is in "Stage 2".
   merge queue (change `ruleset-merge-queue`), which only a repository's own ruleset can hold.
   Create is a `POST` with no bypass list, delete a `DELETE`
   (nothing to do when it is gone).
+- **`github_repository_environment`** (change `repository-environments`): one environment of
+  `repository`, by `id` `<repository>/<environment>`, also its import id: `reviewers` (people's
+  logins; none by default), `prevent_self_review` and `admins_can_bypass` (both off by default)
+  and `branches` (left out: every branch). Read `GET`s the environment and its deployment branch
+  policies, and fails, naming the setting and writing nothing, on one it can't hold (a wait
+  timer, a team as reviewer, a tag, protected branches only, another type of rule); gone only
+  if the repository answers. Create and update are one `PUT` of the environment holding the
+  reviewers and both switches (GitHub's one call for them, so they change together), then the
+  branches one at a time, `POST` before `DELETE`, so it is never open to a branch neither the
+  old nor the new list names; reviewers are looked up (`GET /users/{login}`) before anything is
+  written, and the environment is read again to check that GitHub took each setting. Create
+  refuses an environment that exists and says to import it; if a branch is refused after the
+  environment is made, the message says which of the configured branches it is open to (or
+  that it is open to none), and to delete it on GitHub before the next try. Reading an
+  environment fails, naming it, its repository and `admins_can_bypass`, when GitHub's answer
+  leaves `can_admins_bypass` out. **Delete writes nothing**: an environment is never deleted, since it
+  holds secrets and variables outside Tackler; taken out of the configuration it only leaves
+  the state. Secrets and variables of an environment stay outside Tackler.
 - **Tests:** `tests/behaviour/github-provider/` builds the provider once per run into an unpacked
   mirror and runs real `tofu` with a CLI configuration that installs only it from there, closed
   proxies and no credential, against the fake GitHub API's labels, issues, repositories, their settings
@@ -1358,7 +1376,7 @@ Apply is in "Stage 2".
   linked repositories and the mutations `updateIssueType`, `updateProjectV2`,
   `createProjectV2Field`, `updateProjectV2Field`, `updateProjectV2View`, `deleteProjectV2View`,
   `linkProjectV2ToRepository` and `unlinkProjectV2FromRepository` only) and issue fields. After every test,
-  the fake must have got no `PUT` but of one ruleset or one repository's topics, and no write
+  the fake must have got no `PUT` but of one ruleset, one repository's topics or one environment, and no write
   naming more than one label or holding a list, but the `options` of the `POST` and `PATCH` of an
   issue field.
 
@@ -1370,8 +1388,9 @@ was read. A real need for a whole-object write is a change of its own that amend
 are an organization policy, one rule per object, which has no call for a part of it, and the
 options of a GitHub Project's single-select field, its Status field among them, and of an organization's
 single-select issue field, which have no call for one option (each that stays is
-named by its ID). To the GitHub API only two `PUT`s are allowed, for which GitHub has no call for a
-part: one ruleset by its ID, and one repository's topics, whose whole list the configuration holds.
+named by its ID). To the GitHub API only three `PUT`s are allowed, for which GitHub has no call for a
+part: one ruleset by its ID, one repository's topics, whose whole list the configuration holds,
+and one environment by its name (its branches are added and removed one at a time).
 Four checks hold the rule:
 
 - **Text check of the programs** (`tests/behaviour/object-writes/`): reads every `.go` file under
@@ -1398,7 +1417,7 @@ Four checks hold the rule:
   `set-iam-policy` is refused before any scripted answer (exit `RefusedExit`, 98,
   `Call.Refused`, stderr naming `object-writes`), so a verb built at run time fails in every
   suite. The fake GitHub API serves no `PUT` route but a repository's topics, and the provider's tests
-  fail on any `PUT` it gets but that and one ruleset's.
+  fail on any `PUT` it gets but that, one ruleset's and one environment's.
 
 Per-item `gcloud` commands (`add-`/`remove-iam-policy-binding`) read the policy and write it back
 with its etag: they change one binding and fail on a concurrent change rather than dropping it.
