@@ -39,15 +39,17 @@ func TestNoWriteReplacesAWholeObject(t *testing.T) {
 	}
 }
 
-// Scenario: Only a ruleset's and a repository's topics' updates are a PUT to the GitHub API
+// Scenario: Only updates GitHub has no smaller call for are a PUT to the GitHub API
 // (object-writes)
 //
 // GitHub's one call that changes a ruleset sends it whole, rules list included, and its one call
-// that changes topics sends them all; the check accepts both.
+// that changes topics sends them all, its one call that changes an environment holds its reviewers
+// as a list; the check accepts both.
 func TestOnlyARulesetsAndTopicsUpdatesAreAPutAcceptsThem(t *testing.T) {
 	for path, body := range map[string]string{
-		"/repos/tunnel49/tackler/rulesets/42": `{"name":"main","enforcement":"active","rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}`,
-		"/repos/tunnel49/tackler/topics":      `{"names":["loom","factory"]}`,
+		"/repos/tunnel49/tackler/rulesets/42":          `{"name":"main","enforcement":"active","rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}`,
+		"/repos/tunnel49/tackler/topics":               `{"names":["loom","factory"]}`,
+		"/repos/tunnel49/tackler/environments/approve": `{"reviewers":[{"type":"User","id":5001}],"can_admins_bypass":false}`,
 	} {
 		put := githubapi.Request{Method: http.MethodPut, Path: path, Body: body}
 		if got := wholeObjectWrites([]githubapi.Request{put}); len(got) != 0 {
@@ -65,6 +67,9 @@ func TestOnlyARulesetsAndTopicsUpdatesAreAPutReportsAnyOther(t *testing.T) {
 		"/repos/tunnel49/tackler/rulesets",
 		"/repos/tunnel49/tackler/rulesets/42/history",
 		"/repos/tunnel49/tackler/topics/loom",
+		"/repos/tunnel49/tackler/environments",
+		"/repos/tunnel49/tackler/environments/approve/secrets/token",
+		"/repos/tunnel49/tackler/environments/approve/deployment-branch-policies",
 		"/repos/tunnel49/tackler/issues/1/labels",
 		"/repos/tunnel49/tackler/branches/main/protection",
 		"/orgs/tunnel49/rulesets/42",

@@ -17,7 +17,7 @@
 // PATCH one, and the values issues have in them), the projects of projects.go (GET /orgs/{org}/projectsV2/{number}, and
 // its /fields; updateProjectV2 and updateProjectV2Field on /graphql; its linked repositories,
 // projectrepositories.go, on /graphql), who may open issues on a repository (issuepolicy.go, on
-// /graphql), a repository's topics (topics.go: shown in the repository, PUT as a whole), and the branch and pull request paths of branches.go (lists a page at a
+// /graphql), the environments of environments.go (GET, PUT and DELETE one, its deployment branch policies, and GET /users/{login}), a repository's topics (topics.go: shown in the repository, PUT as a whole), and the branch and pull request paths of branches.go (lists a page at a
 // time and a branch's delete, for the branches and pull requests given to SetBranch and
 // SetPull). It answers 404 for an unknown run, login, repository or
 // label, for a repository given to HideRepo, and for any other path (405 for another method),
@@ -78,6 +78,14 @@ type Server struct {
 	requests []Request
 	failCode int
 	failBody string
+	// users are the people GitHub knows, lower-cased login -> ID; ignoreBypass makes writes of an
+	// environment leave can_admins_bypass alone; policiesMade numbers the branch policies made
+	// (environments.go).
+	users           map[string]int64
+	ignoreBypass    bool
+	omitBypass      bool
+	refusedBranches []string
+	policiesMade    int
 	// lastRuleset numbers the rulesets the fake creates (rulesets.go).
 	lastRuleset int64
 	// writeFailCode and writeFailBody answer every request but a GET or a GraphQL query (FailWrites).
@@ -354,6 +362,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.serveRulesets(w, r, sent) {
+		return
+	}
+	if s.serveEnvironments(w, r, sent) {
 		return
 	}
 	if s.serveLabels(w, r, sent) {

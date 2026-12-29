@@ -39,7 +39,7 @@ func TestTheProviderOffersOnlyTheResourcesListed(t *testing.T) {
 		t.Fatalf("the schema holds no provider %s, only %v", source, slices.Sorted(maps.Keys(doc.ProviderSchemas)))
 	}
 
-	if got, want := slices.Sorted(maps.Keys(schema.ResourceSchemas)), []string{"github_issue_field", "github_issue_type", "github_label", "github_project", "github_project_field", "github_project_repository", "github_project_status_options", "github_project_view", "github_repository", "github_repository_ruleset", "github_repository_settings"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(maps.Keys(schema.ResourceSchemas)), []string{"github_issue_field", "github_issue_type", "github_label", "github_project", "github_project_field", "github_project_repository", "github_project_status_options", "github_project_view", "github_repository", "github_repository_environment", "github_repository_ruleset", "github_repository_settings"}; !slices.Equal(got, want) {
 		t.Errorf("resource types %v, want exactly %v", got, want)
 	}
 	for resource, want := range map[string][]string{
@@ -52,6 +52,7 @@ func TestTheProviderOffersOnlyTheResourcesListed(t *testing.T) {
 		"github_project_status_options": {"id", "options", "project"},
 		"github_project_field":          {"id", "name", "options", "project"},
 		"github_project_repository":     {"id", "project", "repository"},
+		"github_repository_environment": {"admins_can_bypass", "branches", "id", "name", "prevent_self_review", "repository", "reviewers"},
 		"github_repository_ruleset":     {"enforcement", "exclude", "id", "include", "merge_queue", "name", "repository", "require_up_to_date", "required_checks", "rules"},
 		"github_project_view":           {"filter", "group_by", "id", "layout", "name", "project", "vertical_group_by", "visible_fields"},
 	} {
