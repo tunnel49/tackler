@@ -1547,8 +1547,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
   (`tofu/2-github/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
   as `tackler-web`, at most one instance (the service's and the template's limit), with
-  `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
-  grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
+  switched off since 2026-12-29, as nobody uses it: Google's login check is on
+  (`invoker_iam_disabled = false`), nobody is granted a way in, and calls from the internet are
+  refused (ingress `INGRESS_TRAFFIC_INTERNAL_ONLY`). It is given the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
   (`https://tackler-<seed project number>.<location>.run.app`, Cloud Run's deterministic
   address), `SIGNIN_SECRET` (the secret's name, never its value) and `SIGNIN_MANIFEST` (the
   JSON of `config/github/apps/signin.json`, for the `/setup` page), `APP_MANIFESTS` (the

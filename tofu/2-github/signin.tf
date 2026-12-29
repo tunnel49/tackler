@@ -45,10 +45,11 @@ resource "google_cloud_run_v2_service" "tackler" {
     "tackler-stage" = "2-github"
   }
 
-  # Anyone on the internet may call it, with no IAM check and no grant to allUsers (the
-  # sign-in page is public; it checks who signs in itself).
-  invoker_iam_disabled = true
-  ingress              = "INGRESS_TRAFFIC_ALL"
+  # Switched off: nobody uses the page. Google lets in no call from the internet, and asks every
+  # other caller for a login with a right that nobody is granted. To switch it on again:
+  # invoker_iam_disabled = true and INGRESS_TRAFFIC_ALL (the page checks who signs in itself).
+  invoker_iam_disabled = false
+  ingress              = "INGRESS_TRAFFIC_INTERNAL_ONLY"
 
   # One instance at most: sessions live in one instance's memory. The service's limit caps all
   # revisions together (while a new one rolls out); the template's caps each revision.

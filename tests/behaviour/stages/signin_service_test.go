@@ -180,15 +180,15 @@ func TestAManifestWhoseCallbackIsAnotherAddress(t *testing.T) {
 	})
 }
 
-// Requirement: Anyone can reach the service without an access grant
+// Requirement: The service is switched off
 
-// Scenario: The invoker check is off and ingress is open
-func TestTheInvokerCheckIsOffAndIngressIsOpen(t *testing.T) {
+// Scenario: The service lets nobody in
+func TestTheServiceLetsNobodyIn(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "The invoker check is off and ingress is open",
+		name:  "The service lets nobody in",
 		stage: "2-github",
-		file:  "invoker-check-off.tftest.hcl",
+		file:  "service-switched-off.tftest.hcl",
 	})
 }
 
@@ -281,7 +281,7 @@ func publicAccess(repo string) []string {
 		}
 		for _, b := range blocks(files) {
 			if b.kind == "resource" && cloudRunIAM.MatchString(b.typ) {
-				problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is a Cloud Run IAM resource: the service turns its invoker check off instead", b.file, b.line, b.typ, b.name))
+				problems = append(problems, fmt.Sprintf("%s:%d: resource %q %q is a Cloud Run IAM resource: nobody is granted a way in", b.file, b.line, b.typ, b.name))
 			}
 		}
 	}
