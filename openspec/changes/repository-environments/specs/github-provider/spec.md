@@ -38,6 +38,10 @@ allows. A refusal by GitHub SHALL fail the apply with GitHub's own message.
 - **THEN** each plan after the first proposes to change `branches` only
 - **AND** every branch may use the environment after the second apply, and only `main` after the third
 
+#### Scenario: An environment needs no reviewer
+- **WHEN** an environment configuration is applied, and then one with `reviewers` empty
+- **THEN** the second plan proposes to change `reviewers` only, and the environment then has no reviewer, with its branches and `admins_can_bypass` unchanged
+
 #### Scenario: A reviewer who doesn't exist changes nothing
 - **WHEN** an environment configuration with the reviewers `example-owner` and `example-nobody` is applied
 - **THEN** the apply fails with a message that names `example-nobody`, and no write was made

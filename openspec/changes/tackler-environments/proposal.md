@@ -17,6 +17,11 @@ Task: [tackler#476](https://github.com/tunnel49/tackler/issues/476).
 starts, like any other change. The environment isn't what protects Apply: Google is
 ([ADR 0004](../../../docs/decisions/0004-starting-apply-is-the-approval/adr.md)).
 
+**No environment has to have a reviewer.** GitHub takes only people and teams there, so a reviewer makes a person
+necessary for every run. A person approves in Tackler in two other places: a pull request to `main`, and starting Apply
+or App import, which Google checks. So a reviewer that an environment has today protects nothing more. It is taken over
+as it is, so that the import writes nothing, and taking it out afterwards is a change of one line.
+
 The environments of loom and temple follow in [tackler#324](https://github.com/tunnel49/tackler/issues/324).
 
 ## Capabilities

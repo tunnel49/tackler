@@ -13,6 +13,8 @@ hand? Then the next Apply sees the difference and stops, before it changes anyth
 - **Making one never touches one that exists.** GitHub has a single request for both, so Tackler looks first, and
   asks for an import if the environment is there.
 - **Whether administrators may skip the approval is always written down.** GitHub turns it on when nothing is said.
+- **Reviewers may be empty.** GitHub takes only people and teams as reviewers, so each one makes a person necessary for
+  every run. An environment is useful without any: it still limits the branches and holds secrets.
 - **Reviewers are people, by login.** A team would need one more permission on the App. We have no use for it yet.
 - **What Tackler has no setting for is refused, not dropped.** The request replaces the whole environment, so a
   wait timer that Tackler ignored would disappear without anyone seeing it in a plan.
@@ -24,7 +26,8 @@ of it has been tried on a live environment.
 
 - `GET /repos/{owner}/{repo}/environments/{name}`: `protection_rules` is a list. The type `required_reviewers` holds
   `prevent_self_review` and `reviewers`, each with a `type` (`User` or `Team`) and a `reviewer` with `login`. The type
-  `wait_timer` holds `wait_timer`, and `branch_policy` holds nothing we need. `can_admins_bypass` stands beside
+  `wait_timer` holds `wait_timer`, and `branch_policy` holds nothing we need. Without reviewers there is no `required_reviewers`, and
+  self-review isn't prevented. `can_admins_bypass` stands beside
   the list (`go-github`; the description leaves it out).
 - `deployment_branch_policy` is `null` when every branch may use the environment. With `custom_branch_policies` true,
   the branches are in `GET …/environments/{name}/deployment-branch-policies`: `branch_policies`, each with an `id`, a

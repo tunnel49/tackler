@@ -13,9 +13,10 @@
 - [ ] 2.1 Scenario "An environment changed by hand is set back"
 - [ ] 2.2 Scenario "An environment stays protected while it changes"
 - [ ] 2.3 Scenario "Branches are listed or left out"
-- [ ] 2.4 Scenario "A reviewer who doesn't exist changes nothing"
-- [ ] 2.5 Scenario "A setting GitHub didn't take fails the apply"
-- [ ] 2.6 Scenario "A refused environment change fails with GitHub's message"
+- [ ] 2.4 Scenario "An environment needs no reviewer"
+- [ ] 2.5 Scenario "A reviewer who doesn't exist changes nothing"
+- [ ] 2.6 Scenario "A setting GitHub didn't take fails the apply"
+- [ ] 2.7 Scenario "A refused environment change fails with GitHub's message"
 
 ## 3. Making, and taking out
 
