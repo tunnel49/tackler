@@ -151,7 +151,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 		switch {
 		case c.Address == to:
 			renamed = &changes[i]
-		case c.Address == signinService || listedSettings[c.Address] || createdRepositories[c.Address] || listedProjects[c.Address] || listedIssues[c.Address] || strings.HasPrefix(c.Address, rulesetAddresses): // not applied: the first apply targets module.labels
+		case c.Address == signinService || listedSettings[c.Address] || createdRepositories[c.Address] || listedProjects[c.Address] || listedIssues[c.Address] || strings.HasPrefix(c.Address, rulesetAddresses) || strings.HasPrefix(c.Address, environmentAddresses): // not applied: the first apply targets module.labels
 		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
 			t.Errorf("the plan proposes %v for %s, want no change but the rename", c.Change.Actions, c.Address)
 		}
@@ -296,6 +296,7 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 		case listedProjects[c.Address]: // config/github/projects.yaml's, spec github-projects
 		case listedIssues[c.Address] && slices.Equal(c.Change.Actions, []string{"create"}): // config/github/issues.yaml's, spec github-issues
 		case strings.HasPrefix(c.Address, rulesetAddresses): // config/github/rulesets.yaml's, spec github-rulesets
+		case strings.HasPrefix(c.Address, environmentAddresses): // config/github/environments.yaml's, spec github-environments
 		default:
 			t.Errorf("the plan proposes %v for %s, want only the configured labels and the listed repositories and settings created", c.Change.Actions, c.Address)
 		}
