@@ -7,7 +7,8 @@ The lines above are all that the factory's own agents get. What follows is for e
 - **No agent starts Apply or runs `tofu` against the live setup.** A push starts Plan in Actions, which
   only reads.
 - **A plan can be applied only while `main` has exactly the files it was made from.** So a merge voids
-  every plan that waits for its Apply, except the merged branch's own when that branch was up to date.
+  every plan that waits for its Apply. After several merges, apply the plan that the merge queue made for
+  the last of them: it holds the earlier ones' changes too.
 - **Names and layout follow Google's Fabric FAST**, its current release rather than memory.
   `docs/fast.md` lists where Tackler differs on purpose.
 - The fakes were written from the same assumptions as the code. When a real Plan or Apply fails, check

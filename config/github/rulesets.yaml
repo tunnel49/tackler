@@ -7,23 +7,17 @@
 # rules: deletion (nobody deletes the branches), update (nobody pushes to them).
 # required_checks: each check's name with the ID of the App that must report it; 15368 is GitHub
 # Actions.
-# require_up_to_date: true if the checks count only on a branch that holds the latest main.
+# require_up_to_date: true if the checks count only on a branch that holds the latest main. None
+#   needs it: the merge queue tests with the latest main itself.
 # merge_queue: GitHub's merge queue on the branches, all seven settings in GitHub's words. The
 # required checks must answer the event merge_group, or nothing gets through it. With a queue,
-# GitHub refuses a direct merge. All but tackler have the same one, written once at loom-e2e.
+# GitHub refuses a direct merge. All have the same one, written once at tackler.
 tackler:
   main:
     include: ["~DEFAULT_BRANCH"]
     required_checks:
       ci: 15368
       plan: 15368
-      pr-title / pr-title: 15368
-    require_up_to_date: true
-loom-e2e:
-  loom-main:
-    include: ["~DEFAULT_BRANCH"]
-    required_checks:
-      ci: 15368
       pr-title / pr-title: 15368
     merge_queue: &merge-queue
       merge_method: SQUASH
@@ -33,6 +27,13 @@ loom-e2e:
       min_entries_to_merge: 1
       min_entries_to_merge_wait_minutes: 0
       check_response_timeout_minutes: 30
+loom-e2e:
+  loom-main:
+    include: ["~DEFAULT_BRANCH"]
+    required_checks:
+      ci: 15368
+      pr-title / pr-title: 15368
+    merge_queue: *merge-queue
 loom:
   loom-main:
     include: ["~DEFAULT_BRANCH"]

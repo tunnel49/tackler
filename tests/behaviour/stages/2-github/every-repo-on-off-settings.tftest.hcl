@@ -1,4 +1,4 @@
-# Scenario: Every repository has no wiki and every merge method, and all but tackler have auto-merge
+# Scenario: Every repository has no wiki, every merge method and auto-merge
 # (openspec/specs/github-repo-settings/spec.md.)
 # Runs with the repository's config/github/repos.yaml.
 
@@ -31,7 +31,7 @@ variables {
 # Google, stood in for.
 mock_provider "google" {}
 
-run "every_repository_has_no_wiki_and_every_merge_method_and_all_but_tackler_have_auto_merge" {
+run "every_repository_has_no_wiki_and_every_merge_method_and_auto_merge" {
   command = plan
 
   assert {
@@ -43,8 +43,8 @@ run "every_repository_has_no_wiki_and_every_merge_method_and_all_but_tackler_hav
     error_message = "a listed repository is not planned with its wiki off"
   }
   assert {
-    condition     = alltrue([for name, s in module.repos.settings : s.allow_auto_merge == (name != "tackler")])
-    error_message = "auto-merge is not planned off for tackler and on for every other listed repository"
+    condition     = alltrue([for s in module.repos.settings : s.allow_auto_merge])
+    error_message = "auto-merge is not planned on for every listed repository"
   }
   assert {
     condition     = alltrue([for s in module.repos.settings : s.allow_squash_merge && s.allow_merge_commit && s.allow_rebase_merge])

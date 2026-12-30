@@ -190,11 +190,11 @@ func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	}
 }
 
-// Scenario: Every repository has no wiki and every merge method, and all but tackler have auto-merge
-func TestEveryRepositoryHasNoWikiAndEveryMergeMethodAndAllButTacklerHaveAutoMerge(t *testing.T) {
+// Scenario: Every repository has no wiki, every merge method and auto-merge
+func TestEveryRepositoryHasNoWikiEveryMergeMethodAndAutoMerge(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Every repository has no wiki and every merge method, and all but tackler have auto-merge",
+		name:  "Every repository has no wiki, every merge method and auto-merge",
 		stage: "2-github",
 		file:  "every-repo-on-off-settings.tftest.hcl",
 	})

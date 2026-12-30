@@ -61,7 +61,7 @@ func TestCheckRunRefusesInOrder(t *testing.T) {
 		{func(r *planid.Run) { r.HeadCommit.TreeID = "" }, "can't read plan run 555 (the answer names no tree for its commit)"},
 		{func(r *planid.Run) { r.Conclusion = "failure" }, "run 555 did not succeed (failure)"},
 		{func(r *planid.Run) { r.Status = "in_progress" }, "run 555 has not finished (in_progress)"},
-		{func(r *planid.Run) { r.Event = "schedule" }, "run 555 was not started by a push or by hand (schedule)"},
+		{func(r *planid.Run) { r.Event = "schedule" }, "run 555 was not started by a push, the merge queue or by hand (schedule)"},
 		{func(r *planid.Run) { r.Path = ".github/workflows/apply.yaml" }, "run 555 is not a Plan run (.github/workflows/apply.yaml)"},
 		{func(r *planid.Run) { r.Repository.FullName = "tunnel49/other" }, "run 555 is of tunnel49/other, not tunnel49/tackler"},
 	}

@@ -270,13 +270,21 @@ func TestThePlanIDNamesAnotherBranchThanTheRuns(t *testing.T) {
 	}
 }
 
+// Scenario: A run of the merge queue is accepted
+func TestARunOfTheMergeQueueIsAccepted(t *testing.T) {
+	const branch = "gh-readonly-queue/main/pr-7-0123abcd"
+	res, _ := runCheck(t, check{planID: ptr(branch + ":555:0123456789abcdef"), run: runWith(func(r *githubapi.Run) { r.Event, r.HeadBranch = "merge_group", branch })})
+	succeeded(t, res)
+	sameLines(t, "GITHUB_OUTPUT", res.Output, "run=555")
+}
+
 // Scenario: The run was not started by a merge or by hand
 func TestTheRunWasNotStartedByAMergeOrByHand(t *testing.T) {
 	for _, event := range []string{"schedule", "pull_request", "workflow_run", "repository_dispatch"} {
 		t.Run(event, func(t *testing.T) {
 			res, _ := runCheck(t, check{run: runWith(func(r *githubapi.Run) { r.Event = event })})
 			msg := refusedCheck(t, res, "")
-			mentions(t, msg, "run 555 was not started by a push or by hand", event)
+			mentions(t, msg, "run 555 was not started by a push, the merge queue or by hand", event)
 		})
 	}
 }

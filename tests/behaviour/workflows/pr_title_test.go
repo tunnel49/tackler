@@ -21,8 +21,8 @@ func TestTheCheckFollowsTheTitleAndDescription(t *testing.T) {
 		t.Fatal("no on:")
 	}
 	triggers := direct(children(lines, on))
-	if got := strings.Join(keys(triggers), ","); got != "pull_request" {
-		t.Fatalf("triggers %s, want pull_request alone", got)
+	if got := strings.Join(keys(triggers), ","); got != "merge_group,pull_request" {
+		t.Fatalf("triggers %s, want merge_group and pull_request alone", got)
 	}
 	filters := blockOf(lines, triggers[0])
 	if got := strings.Join(texts(filters), ","); got != "types: [opened, edited, synchronize, reopened]" {

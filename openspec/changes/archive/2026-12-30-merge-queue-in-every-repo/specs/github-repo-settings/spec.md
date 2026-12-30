@@ -2,7 +2,7 @@
 
 ### Requirement: Repositories have no wiki and every merge method, and only loom has auto-merge
 **Reason**: every repository with a merge queue gets auto-merge.
-**Migration**: replaced by "Repositories have no wiki and every merge method, and all but tackler have auto-merge".
+**Migration**: replaced by "Repositories have no wiki, every merge method and auto-merge".
 
 ## MODIFIED Requirements
 
@@ -61,12 +61,10 @@ weave, starling, dialekt or samples, which loom's own setup must not take for it
 
 ## ADDED Requirements
 
-### Requirement: Repositories have no wiki and every merge method, and all but tackler have auto-merge
+### Requirement: Repositories have no wiki, every merge method and auto-merge
 On every repository that `config/github/repos.yaml` lists, stage 2 SHALL plan the wiki off, and
-squash, merge and rebase merges allowed. It SHALL plan auto-merge on for
-those whose `main` has a merge queue, and off for tackler, which has none.
+squash, merge and rebase merges and auto-merge allowed.
 
-#### Scenario: Every repository has no wiki and every merge method, and all but tackler have auto-merge
+#### Scenario: Every repository has no wiki, every merge method and auto-merge
 - **WHEN** stage 2 is planned with the test inputs and the repository's `config/github/repos.yaml`
-- **THEN** the settings planned for `tackler`, `loom`, `loom-e2e`, `temple`, `weave`, `starling`, `dialekt` and `samples` each have `has_wiki` false, and `allow_squash_merge`, `allow_merge_commit` and `allow_rebase_merge` true
-- **AND** `allow_auto_merge` is false for `tackler` and true for each of the others
+- **THEN** the settings planned for `tackler`, `loom`, `loom-e2e`, `temple`, `weave`, `starling`, `dialekt` and `samples` each have `has_wiki` false, and `allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge` and `allow_auto_merge` true

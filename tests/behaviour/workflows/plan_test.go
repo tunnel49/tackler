@@ -50,11 +50,11 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 		t.Fatalf("no top-level `on:`")
 	}
 	if lines[on].value != "" {
-		t.Errorf("`on:` is %q; want a block with workflow_dispatch and push", lines[on].value)
+		t.Errorf("`on:` is %q; want a block with workflow_dispatch, push and merge_group", lines[on].value)
 	}
 	onBlock := children(lines, on)
-	if got := keys(direct(onBlock)); strings.Join(got, ",") != "push,workflow_dispatch" {
-		t.Errorf("`on:` holds %q, want exactly workflow_dispatch and push", got)
+	if got := keys(direct(onBlock)); strings.Join(got, ",") != "merge_group,push,workflow_dispatch" {
+		t.Errorf("`on:` holds %q, want exactly workflow_dispatch, push and merge_group", got)
 	}
 	for i := on + 1; i < len(lines) && lines[i].indent > lines[on].indent; i++ {
 		l := lines[i]
@@ -77,8 +77,8 @@ func TestTheWorkflowHasNoInputsAndNoConditions(t *testing.T) {
 				}
 				value = "[" + strings.Join(items, ",") + "]"
 			}
-			if value != "[main]" {
-				t.Errorf("push ignores the branches %s, want [main] only", value)
+			if want := "[main,gh-readonly-queue/**]"; value != want {
+				t.Errorf("push ignores the branches %s, want %s only", value, want)
 			}
 		}
 	}

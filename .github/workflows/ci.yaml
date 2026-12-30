@@ -1,4 +1,4 @@
-# ci — every PR and push to main: Go tests (unit and behaviour), the OpenSpec specs and
+# ci — every PR, in the merge queue and on a push to main: Go tests (unit and behaviour), the OpenSpec specs and
 # changes, workflow lint. No secrets and no token beyond contents read.
 # Two tracks (spec state-maintenance): a pull request that only adds blocks to maintenance.tf
 # files under tofu/ takes the maintenance track, which checks those blocks and skips the heavy
@@ -8,6 +8,7 @@ name: "Check · Lint and test"
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
 

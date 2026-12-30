@@ -9,6 +9,8 @@ name: "Check · PR title"
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  # Required in the merge queue too, where loom's check passes at once.
+  merge_group:
 
 permissions:
   pull-requests: read

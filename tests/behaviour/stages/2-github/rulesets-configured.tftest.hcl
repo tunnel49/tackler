@@ -61,13 +61,13 @@ run "the_repositories_rulesets_are_configured" {
     error_message = "a default branch's ruleset does not require exactly its checks, each from its App"
   }
   assert {
-    condition     = toset([for key, r in module.repos.rulesets : key if r.require_up_to_date == true]) == toset(["tackler/main"])
-    error_message = "a ruleset other than tackler's requires an up-to-date branch, or tackler's does not"
+    condition     = toset([for key, r in module.repos.rulesets : key if r.require_up_to_date == true]) == toset([])
+    error_message = "a ruleset requires an up-to-date branch"
   }
   assert {
     condition = { for key, r in module.repos.rulesets : key => r.merge_queue if r.name != "backup" } == {
       for key in ["tackler/main", "loom/loom-main", "loom-e2e/loom-main", "temple/loom-main", "dialekt/loom-main", "weave/main", "starling/main", "samples/main"] :
-      key => key == "tackler/main" ? null : {
+      key => {
         merge_method                      = "SQUASH"
         grouping_strategy                 = "ALLGREEN"
         max_entries_to_build              = 5
@@ -77,7 +77,7 @@ run "the_repositories_rulesets_are_configured" {
         check_response_timeout_minutes    = 30
       }
     }
-    error_message = "a default branch other than tackler's does not have exactly the merge queue, or tackler's has one"
+    error_message = "a default branch does not have exactly the merge queue"
   }
   assert {
     condition = alltrue([

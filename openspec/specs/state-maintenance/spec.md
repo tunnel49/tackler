@@ -228,12 +228,12 @@ fail and take neither track.
 ### Requirement: A maintenance pull request passes without the build and acceptance tests
 On the maintenance track ci's job `ci` SHALL still run and report, and SHALL skip the heavy
 steps; on the normal track it SHALL run them, and SHALL fail when there are no tests to run.
-It SHALL run for every pull request and for every push to `main`. The commits the track is decided from
+It SHALL run for every pull request, in the merge queue and for every push to `main`. The commits the track is decided from
 SHALL reach the decision only through the environment.
 
 #### Scenario: ci runs for every pull request and on main
 - **WHEN** `.github/workflows/ci.yaml` is read as text
-- **THEN** it runs on every pull request and on a push to `main`, with no path filter, and its job `ci` has no condition
+- **THEN** it runs on every pull request, in the merge queue and on a push to `main`, with no path filter, and its job `ci` has no condition
 
 #### Scenario: The heavy steps run only on the normal track
 - **WHEN** `.github/workflows/ci.yaml` is read as text
