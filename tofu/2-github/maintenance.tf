@@ -158,3 +158,24 @@ import {
   to = module.labels.github_label.this["dialekt/needs-approval"]
   id = "dialekt/needs-approval"
 }
+
+# 2026-12-29: tackler's live environment plan, set by hand, is taken into stage 2 (tackler#476),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["tackler/plan"]
+  id = "tackler/plan"
+}
+
+# 2026-12-29: tackler's live environment apply, set by hand, is taken into stage 2 (tackler#476),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["tackler/apply"]
+  id = "tackler/apply"
+}
+
+# 2026-12-29: tackler's live environment app-import, set by hand, is taken into stage 2 (tackler#476),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["tackler/app-import"]
+  id = "tackler/app-import"
+}
