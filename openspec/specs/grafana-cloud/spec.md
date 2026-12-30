@@ -134,14 +134,14 @@ on `main` of `https://github.com/tunnel49/weave`.
 - **WHEN** the stage is planned with the repository's configuration
 - **THEN** the plan sets up exactly one repository, `weave`, for the stack `1978734`, and names its address, branch and folder
 
-### Requirement: Loom's builds may only write traces and metrics to our stack
+### Requirement: Loom's builds may only write traces, metrics and rules to our stack
 The repository's configuration SHALL give Grafana Cloud exactly one access policy, `loom-builds`, for our stack `tunnel49` alone (its ID is
-`1978734`), with the scopes `traces:write` and `metrics:write` alone.
+`1978734`), with the scopes `traces:write`, `metrics:write` and `rules:write` alone.
 
 #### Scenario: The access policy of Loom's builds
 - **WHEN** the stage `3-weave` is applied with the repository's configuration and a stand-in provider
-- **THEN** exactly one access policy is made, `loom-builds`, for the stack `1978734` alone, with the scopes `traces:write` and
-  `metrics:write` alone
+- **THEN** exactly one access policy is made, `loom-builds`, for the stack `1978734` alone, with the scopes `traces:write`,
+  `metrics:write` and `rules:write` alone
 
 ### Requirement: Our Grafana gets a receiver and alerts
 The program that sets up alerts SHALL make in our Grafana the folder `tackler-alerts`, the receiver it is given and, in that folder, each alert

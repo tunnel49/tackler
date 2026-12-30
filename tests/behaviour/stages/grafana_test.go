@@ -8,7 +8,7 @@ import (
 
 // The scenarios of openspec/specs/grafana-cloud on stage 3-weave.
 
-// Requirement: Loom's builds may only write traces to our stack
+// Requirement: Loom's builds may only write traces, metrics and rules to our stack
 
 // Scenario: The access policy of Loom's builds
 func TestTheAccessPolicyOfLoomsBuilds(t *testing.T) {
