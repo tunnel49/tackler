@@ -144,3 +144,38 @@ import {
   to = module.labels.github_label.this["loom/⭐focus"]
   id = "loom/⭐focus"
 }
+
+# 2026-12-29: loom's label "needs-approval", made by hand so that it could be used at once, is taken into
+# stage 2 (tackler#479), unchanged
+import {
+  to = module.labels.github_label.this["loom/needs-approval"]
+  id = "loom/needs-approval"
+}
+
+# 2026-12-29: dialekt's label "needs-approval", made by hand as loom's, is taken into stage 2
+# (tackler#479), unchanged
+import {
+  to = module.labels.github_label.this["dialekt/needs-approval"]
+  id = "dialekt/needs-approval"
+}
+
+# 2026-12-29: tackler's live environment plan, set by hand, is taken into stage 2 (tackler#476),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["tackler/plan"]
+  id = "tackler/plan"
+}
+
+# 2026-12-29: tackler's live environment apply, set by hand, is taken into stage 2 (tackler#476),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["tackler/apply"]
+  id = "tackler/apply"
+}
+
+# 2026-12-29: tackler's live environment app-import, set by hand, is taken into stage 2 (tackler#476),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["tackler/app-import"]
+  id = "tackler/app-import"
+}

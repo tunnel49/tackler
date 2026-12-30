@@ -353,6 +353,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), all but
   tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
   GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
+- **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
+  repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
+  reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of
+  tackler, all imported (`maintenance.tf`, `imports/`; tackler#476). One taken out is only forgotten.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -364,7 +368,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. Its linked repositories are still
+  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
@@ -1549,8 +1553,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
   (`tofu/2-github/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
   as `tackler-web`, at most one instance (the service's and the template's limit), with
-  `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
-  grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
+  switched off since 2026-12-29, as nobody uses it: Google's login check is on
+  (`invoker_iam_disabled = false`), nobody is granted a way in, and calls from the internet are
+  refused (ingress `INGRESS_TRAFFIC_INTERNAL_ONLY`). It is given the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
   (`https://tackler-<seed project number>.<location>.run.app`, Cloud Run's deterministic
   address), `SIGNIN_SECRET` (the secret's name, never its value) and `SIGNIN_MANIFEST` (the
   JSON of `config/github/apps/signin.json`, for the `/setup` page), `APP_MANIFESTS` (the

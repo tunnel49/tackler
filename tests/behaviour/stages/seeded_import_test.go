@@ -25,6 +25,7 @@ func TestASeededLabelPlansAsTheCreatedOne(t *testing.T) {
 	api.SetRepo("tunnel49/tackler")
 	api.SetRepo("tunnel49/weave")
 	api.SetRepo("tunnel49/loom")
+	api.SetRepo("tunnel49/dialekt")
 	s := newLiveStage(t, "2-github", api, "")
 	inputs := append([]string{"-input=false"}, stage2Inputs...)
 
