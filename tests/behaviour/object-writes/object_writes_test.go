@@ -345,14 +345,17 @@ var orgPolicyResourceRE = regexp.MustCompile(`resource\s+"(google_org_policy_[a-
 
 const orgPolicyType = "google_org_policy_policy"
 
+// customConstraintType defines a rule of our own. It sets no policy: a google_org_policy_policy does.
+const customConstraintType = "google_org_policy_custom_constraint"
+
 // orgPolicyWrites reads the stage code under repo and returns a problem for each line declaring
-// an organization policy resource other than one rule's policy, plus one if it read no stage
-// code.
+// an organization policy resource other than one rule's policy or the definition of a rule of our
+// own, plus one if it read no stage code.
 func orgPolicyWrites(repo string) []string {
 	files, problems := readSources(repo, stageKind)
 	for _, f := range files {
 		for i, l := range strings.Split(f.text, "\n") {
-			if m := orgPolicyResourceRE.FindStringSubmatch(l); m != nil && m[1] != orgPolicyType {
+			if m := orgPolicyResourceRE.FindStringSubmatch(l); m != nil && m[1] != orgPolicyType && m[1] != customConstraintType {
 				problems = append(problems, fmt.Sprintf("%s:%d: %q writes organization policies other than one rule per object (%s)", f.path, i+1, m[1], orgPolicyType))
 			}
 		}
