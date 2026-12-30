@@ -204,6 +204,18 @@ func TestDataAccessLoggingIsNotTurnedOn(t *testing.T) {
 // line, in a module or not.
 var auditConfig = regexp.MustCompile(`(?m)^\s*# ((?:module\.\S+\.)?google_(?:organization|folder|project)_iam_audit_config\.\S+)`)
 
+// Requirement: Calls to a service leave no stored request log
+
+// Scenario: The seed project stores no request logs
+func TestTheSeedProjectStoresNoRequestLogs(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The seed project stores no request logs",
+		stage: "0-org-setup",
+		file:  "request-logs-not-stored.tftest.hcl",
+	})
+}
+
 // Requirement: The billing export has its dataset
 
 // Scenario: The billing export dataset is in the logs project
