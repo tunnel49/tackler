@@ -1,0 +1,17 @@
+{
+  "to": "module.repos.github_repository_environment.this[\"loom/readonly\"]",
+  "id": "loom/readonly",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "loom/readonly",
+    "repository": "loom",
+    "name": "readonly",
+    "reviewers": [],
+    "prevent_self_review": false,
+    "admins_can_bypass": true,
+    "branches": [
+      "main"
+    ]
+  }
+}

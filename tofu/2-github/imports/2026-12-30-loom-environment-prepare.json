@@ -1,0 +1,15 @@
+{
+  "to": "module.repos.github_repository_environment.this[\"loom/prepare\"]",
+  "id": "loom/prepare",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "loom/prepare",
+    "repository": "loom",
+    "name": "prepare",
+    "reviewers": [],
+    "prevent_self_review": false,
+    "admins_can_bypass": true,
+    "branches": null
+  }
+}
