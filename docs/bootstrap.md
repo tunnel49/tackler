@@ -194,6 +194,10 @@ from what the work directory and the bucket hold.
 
 ## Creating the GitHub Apps
 
+**The page is switched off.** Until it is on again, its links, also those in Plan's messages, lead
+nowhere. To switch it on, set `invoker_iam_disabled = true` and `ingress = "INGRESS_TRAFFIC_ALL"` in
+`tofu/2-github/signin.tf` in a pull request, with its spec and test, then run Plan and Apply.
+
 Stage 2 acts on GitHub as the Apps in `config/github/apps/<role>.json`. Signed in at
 https://tackler-737222645890.europe-north1.run.app, the page shows each App's checks, one column each with
 `✓` or `✗` (Created, Key imported, Installed, Permissions; `⚠` under Installed for an App on

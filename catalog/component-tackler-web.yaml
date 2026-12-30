@@ -3,7 +3,7 @@ kind: Component
 metadata:
   name: tackler-web
   title: Tackler sign-in page
-  description: The page where only the approver signs in with GitHub and sets up Tackler's Apps, on Cloud Run.
+  description: The page where only the approver signs in with GitHub and sets up Tackler's Apps, on Cloud Run. Switched off.
   labels:
     tunnel49.net/integrity-tier: control
     tunnel49.net/data-class: internal
