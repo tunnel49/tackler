@@ -10,7 +10,7 @@
 # require_up_to_date: true if the checks count only on a branch that holds the latest main.
 # merge_queue: GitHub's merge queue on the branches, all seven settings in GitHub's words. The
 # required checks must answer the event merge_group, or nothing gets through it. With a queue,
-# GitHub refuses a direct merge.
+# GitHub refuses a direct merge. All but tackler have the same one, written once at loom-e2e.
 tackler:
   main:
     include: ["~DEFAULT_BRANCH"]
@@ -25,13 +25,7 @@ loom-e2e:
     required_checks:
       ci: 15368
       pr-title / pr-title: 15368
-loom:
-  loom-main:
-    include: ["~DEFAULT_BRANCH"]
-    required_checks:
-      ci: 15368
-      pr-title: 15368
-    merge_queue:
+    merge_queue: &merge-queue
       merge_method: SQUASH
       grouping_strategy: ALLGREEN
       max_entries_to_build: 5
@@ -39,6 +33,13 @@ loom:
       min_entries_to_merge: 1
       min_entries_to_merge_wait_minutes: 0
       check_response_timeout_minutes: 30
+loom:
+  loom-main:
+    include: ["~DEFAULT_BRANCH"]
+    required_checks:
+      ci: 15368
+      pr-title: 15368
+    merge_queue: *merge-queue
   backup:
     include: ["refs/heads/backup/*"]
     rules: [deletion, update]
@@ -47,12 +48,14 @@ weave:
     include: ["~DEFAULT_BRANCH"]
     required_checks:
       pr-title / pr-title: 15368
+    merge_queue: *merge-queue
 temple:
   loom-main:
     include: ["~DEFAULT_BRANCH"]
     required_checks:
       ci: 15368
       pr-title / pr-title: 15368
+    merge_queue: *merge-queue
   backup:
     include: ["refs/heads/backup/*"]
     rules: [deletion, update]
@@ -62,3 +65,12 @@ dialekt:
     required_checks:
       ci: 15368
       pr-title / pr-title: 15368
+    merge_queue: *merge-queue
+starling:
+  main:
+    include: ["~DEFAULT_BRANCH"]
+    merge_queue: *merge-queue
+samples:
+  main:
+    include: ["~DEFAULT_BRANCH"]
+    merge_queue: *merge-queue

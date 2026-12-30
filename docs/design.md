@@ -328,13 +328,13 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
   `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom,
-  temple, weave, starling, dialekt and samples, all with the first on, so GitHub deletes a PR's branch
+  loom-e2e, temple, weave, starling, dialekt and samples, all with the first on, so GitHub deletes a PR's branch
   once it merges (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki and every merge method allowed (tackler#301; the organization's ruleset
-  decides what the default branch takes), auto-merge on loom only, whose `main` has a merge queue
-  (tackler#399), and issues from
+  decides what the default branch takes), auto-merge on all but tackler, whose `main` has no merge queue
+  (tackler#399, tackler#507), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
 - **New repositories:** a repository listed there with `create` (visibility, optional template) is
@@ -353,8 +353,9 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   tackler, which requires `ci`, `plan` and `pr-title` on a branch that holds the latest `main`; `main` of weave, which
   requires `pr-title`; `loom-main` of loom-e2e, loom and temple, and
   loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), all but
-  tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
-  GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
+  tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). `main` of starling and samples requires no check. All but
+  tackler's have GitHub's merge queue (tackler#392, tackler#507): a merge in tackler voids every plan that waits for its
+  Apply, so somebody chooses when each goes in. One taken out is deleted.
 - **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
   repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
   reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of

@@ -35,8 +35,8 @@ run "every_repositorys_merge_commits_take_the_pull_requests_title_and_descriptio
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave", "starling", "dialekt", "samples"])
-    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple, weave, starling, dialekt and samples"
+    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "loom-e2e", "temple", "weave", "starling", "dialekt", "samples"])
+    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, loom-e2e, temple, weave, starling, dialekt and samples"
   }
   assert {
     condition = alltrue([for s in module.repos.settings :

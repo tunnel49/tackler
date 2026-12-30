@@ -17,6 +17,7 @@ import (
 var listedSettings = map[string]bool{
 	`module.repos.github_repository_settings.this["tackler"]`:  true,
 	`module.repos.github_repository_settings.this["loom"]`:     true,
+	`module.repos.github_repository_settings.this["loom-e2e"]`: true,
 	`module.repos.github_repository_settings.this["temple"]`:   true,
 	`module.repos.github_repository_settings.this["weave"]`:    true,
 	`module.repos.github_repository_settings.this["starling"]`: true,
@@ -130,10 +131,12 @@ func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api := githubapi.New(t)
 	api.SetRepoSettings("tunnel49/tackler", githubapi.RepoSettings{})
 	api.SetRepoSettings("tunnel49/loom", githubapi.RepoSettings{DeleteBranchOnMerge: true})
-	api.SetRepo("tunnel49/loom-e2e") // its, temple's, dialekt's and weave's rulesets are in the module too
+	api.SetRepo("tunnel49/loom-e2e") // the rulesets of the repositories from here on are in the module too
 	api.SetRepo("tunnel49/temple")
 	api.SetRepo("tunnel49/dialekt")
 	api.SetRepo("tunnel49/weave")
+	api.SetRepo("tunnel49/starling")
+	api.SetRepo("tunnel49/samples")
 	s := newLiveStage(t, "2-github", api, "")
 	testInputs := append([]string{"-input=false", "-auto-approve", "-target=module.repos"}, stage2Inputs...)
 
@@ -179,7 +182,7 @@ func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 			created[c.Change.After["repository"].(string)] = c.Change.After["delete_branch_on_merge"]
 		}
 	}
-	if want := map[string]any{"tackler": true, "loom": true, "temple": true, "weave": true, "starling": true, "dialekt": true, "samples": true}; !reflect.DeepEqual(created, want) {
+	if want := map[string]any{"tackler": true, "loom": true, "loom-e2e": true, "temple": true, "weave": true, "starling": true, "dialekt": true, "samples": true}; !reflect.DeepEqual(created, want) {
 		t.Errorf("the plan creates repository settings %v, want %v", created, want)
 	}
 	if reqs := api.Requests(); len(reqs) != 0 {
@@ -187,11 +190,11 @@ func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	}
 }
 
-// Scenario: Every repository has no wiki and every merge method, and only loom has auto-merge
-func TestEveryRepositoryHasNoWikiAndEveryMergeMethodAndOnlyLoomHasAutoMerge(t *testing.T) {
+// Scenario: Every repository has no wiki and every merge method, and all but tackler have auto-merge
+func TestEveryRepositoryHasNoWikiAndEveryMergeMethodAndAllButTacklerHaveAutoMerge(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Every repository has no wiki and every merge method, and only loom has auto-merge",
+		name:  "Every repository has no wiki and every merge method, and all but tackler have auto-merge",
 		stage: "2-github",
 		file:  "every-repo-on-off-settings.tftest.hcl",
 	})

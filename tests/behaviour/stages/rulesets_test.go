@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/tackler/internal/importdesc"
@@ -74,9 +75,9 @@ func configuredChecks(r githubapi.Ruleset) map[string]int64 {
 	return checks
 }
 
-// configuredQueue is the merge queue the configuration gives the ruleset at address: loom's alone has one.
+// configuredQueue is the merge queue the configuration gives the ruleset at address: each loom-main has the same.
 func configuredQueue(address string) *githubapi.MergeQueue {
-	if address != rulesetAddresses+`loom/loom-main"]` {
+	if !strings.HasSuffix(address, `/loom-main"]`) {
 		return nil
 	}
 	return &githubapi.MergeQueue{MergeMethod: "SQUASH", GroupingStrategy: "ALLGREEN", MaxToBuild: 5, MaxToMerge: 5,
@@ -92,7 +93,7 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
 	}
 	api := githubapi.New(t)
-	for _, name := range []string{"tackler", "loom", "temple"} {
+	for _, name := range []string{"tackler", "loom", "loom-e2e", "temple"} {
 		api.SetRepo("tunnel49/" + name)
 	}
 	described, ids := liveEnvironments(t, api), map[string]string{} // maintenance.tf imports them too
@@ -133,7 +134,7 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 		for name, after := range c.After {
 			queued := name == "merge_queue" && configuredQueue(live.address) != nil
 			if name != "rules" && name != "required_checks" && !queued && !reflect.DeepEqual(c.Before[name], after) {
-				t.Errorf("the plan changes %s of %s from %v to %v, want only rules, required_checks and loom's merge_queue changed", name, live.address, c.Before[name], after)
+				t.Errorf("the plan changes %s of %s from %v to %v, want only rules, required_checks and a loom-main's merge_queue changed", name, live.address, c.Before[name], after)
 			}
 		}
 		checks := map[string]any{}
