@@ -37,9 +37,9 @@ run "the_repositories_rulesets_are_configured" {
   assert {
     condition = toset(keys(module.repos.rulesets)) == toset([
       "tackler/main", "loom-e2e/loom-main", "loom/loom-main", "loom/backup", "temple/loom-main", "temple/backup",
-      "dialekt/loom-main", "weave/main",
+      "dialekt/loom-main", "weave/main", "starling/main", "samples/main",
     ])
-    error_message = "stage 2 does not plan exactly the rulesets of tackler, loom-e2e, loom, temple, dialekt and weave"
+    error_message = "stage 2 does not plan exactly the rulesets of tackler, loom-e2e, loom, temple, dialekt, weave, starling and samples"
   }
   assert {
     condition = alltrue([
@@ -50,7 +50,7 @@ run "the_repositories_rulesets_are_configured" {
     error_message = "a ruleset is not planned for its repository's own branches"
   }
   assert {
-    condition = { for key, r in module.repos.rulesets : key => r.required_checks if r.name != "backup" } == {
+    condition = { for key, r in module.repos.rulesets : key => r.required_checks if length(r.required_checks) > 0 } == {
       "tackler/main"       = tomap({ "ci" = 15368, "plan" = 15368, "pr-title / pr-title" = 15368 })
       "loom-e2e/loom-main" = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
       "loom/loom-main"     = tomap({ "ci" = 15368, "pr-title" = 15368 })
@@ -61,12 +61,13 @@ run "the_repositories_rulesets_are_configured" {
     error_message = "a default branch's ruleset does not require exactly its checks, each from its App"
   }
   assert {
-    condition     = toset([for key, r in module.repos.rulesets : key if r.require_up_to_date == true]) == toset(["tackler/main"])
-    error_message = "a ruleset other than tackler's requires an up-to-date branch, or tackler's does not"
+    condition     = toset([for key, r in module.repos.rulesets : key if r.require_up_to_date == true]) == toset([])
+    error_message = "a ruleset requires an up-to-date branch"
   }
   assert {
-    condition = { for key, r in module.repos.rulesets : key => r.merge_queue if r.merge_queue != null } == {
-      "loom/loom-main" = {
+    condition = { for key, r in module.repos.rulesets : key => r.merge_queue if r.name != "backup" } == {
+      for key in ["tackler/main", "loom/loom-main", "loom-e2e/loom-main", "temple/loom-main", "dialekt/loom-main", "weave/main", "starling/main", "samples/main"] :
+      key => {
         merge_method                      = "SQUASH"
         grouping_strategy                 = "ALLGREEN"
         max_entries_to_build              = 5
@@ -76,7 +77,7 @@ run "the_repositories_rulesets_are_configured" {
         check_response_timeout_minutes    = 30
       }
     }
-    error_message = "loom's default branch does not have exactly its merge queue, or another ruleset has one"
+    error_message = "a default branch does not have exactly the merge queue"
   }
   assert {
     condition = alltrue([

@@ -14,7 +14,7 @@ repository without a change here. It SHALL hold no more access than reading pull
 issues.
 
 #### Scenario: The check follows the title and description
-- **WHEN** a pull request is opened, reopened or pushed to, or its title or description is edited
+- **WHEN** a pull request is opened, reopened or pushed to, or its title or description is edited, or it is in the merge queue
 - **THEN** the check `pr-title / pr-title` runs on it, whatever files it changes
 
 #### Scenario: The check can only read

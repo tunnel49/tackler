@@ -328,13 +328,13 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Repository settings:** for each repository `config/github/repos.yaml` lists, one
   `github_repository_settings` with its `delete_branch_on_merge` and, where listed, its
   `pull_request_creation_policy` (`modules/repos`, keyed by repository): today tackler, loom,
-  temple, weave, starling, dialekt and samples, all with the first on, so GitHub deletes a PR's branch
+  loom-e2e, temple, weave, starling, dialekt and samples, all with the first on, so GitHub deletes a PR's branch
   once it merges (tackler#125), and
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki and every merge method allowed (tackler#301; the organization's ruleset
-  decides what the default branch takes), auto-merge on loom only, whose `main` has a merge queue
-  (tackler#399), and issues from
+  decides what the default branch takes), auto-merge, since each `main` has a merge queue
+  (tackler#399, tackler#507), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
 - **New repositories:** a repository listed there with `create` (visibility, optional template) is
@@ -350,11 +350,12 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   `update`); the
   other rules for default branches are the organization's `protected-branches` ruleset's, set by hand
   (tackler#118). Today: `main` of
-  tackler, which requires `ci`, `plan` and `pr-title` on a branch that holds the latest `main`; `main` of weave, which
+  tackler, which requires `ci`, `plan` and `pr-title`; `main` of weave, which
   requires `pr-title`; `loom-main` of loom-e2e, loom and temple, and
   loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), all but
-  tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
-  GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
+  tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). `main` of starling and samples requires no check. Each
+  default branch has GitHub's merge queue (tackler#392, tackler#507), which tests with the latest `main` itself, so no
+  ruleset asks for an up-to-date branch. One taken out is deleted.
 - **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
   repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
   reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of
@@ -644,7 +645,7 @@ and `*-plan-stops-at-first-changed-stage/design.md`, Open Questions).
 most one stage is reported to apply, and a later stage is planned only against an earlier one
 that is already applied. Every decision (which stage is next, where to stop, what is reported)
 is in the command, where behaviour tests reach it; `.github/workflows/plan.yaml` ("Setup · Plan",
-by hand or on a push to any branch but `main`, environment `plan`, on `main` in concurrency group
+by hand, on a push to any branch but `main` or in the merge queue, environment `plan`, on `main` in concurrency group
 `tackler-state`) only builds
 Tackler's provider and the sign-in image (before the sign-in; see "Stage 2" and "Sign-in
 service"; the image is pushed nowhere), signs in once and runs it, with no conditions and no
@@ -653,7 +654,8 @@ inputs but the two optional untaint inputs when started by hand (see "Untaint").
 A second job, `comment`, keeps one comment with a branch's plan on its open pull request: the run
 page's text and plan ID, or that the Plan failed. It is shell and the runner's `gh`, checks out
 nothing, and its token alone may write to pull requests. It comments only when the planned commit is
-still the pull request's newest, so an older run never replaces a newer plan. A Plan that finished
+still the pull request's newest, so an older run never replaces a newer plan. In the merge queue it comments on the
+pull request that the queue's branch names, which may be merged by then. A Plan that finished
 before the pull request was opened comments nowhere; the next push does, or the job run again.
 `gh` edits the last comment `github-actions[bot]` wrote there, so no other workflow may comment on
 pull requests with the job's own token.
@@ -719,7 +721,10 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   nothing to apply, or after a stop, there is none. The decision is the command's
   (`internal/stage` calling `internal/planid`), not a workflow condition.
 - **A plan made on a branch** (tackler#205): Plan runs on every push to a branch other than `main`, so a pull request shows its
-  plan beside ci, and Apply takes that plan ID once `main` has the same files. When the branch was
+  plan beside ci, and Apply takes that plan ID once `main` has the same files.
+  In the merge queue Plan runs again (`merge_group`), on the commit that the queue then makes `main`. That commit holds
+  every pull request merged before it, so after several merges the last one's plan covers them all, and Apply refuses
+  the earlier ones'. When the branch was
   behind `main`, or an Apply changed the stage's state since, Apply refuses it: start Setup · Plan
   by hand on `main` and use its plan ID. The merge starts no Plan (tackler#350): it would repeat the
   branch's and hold up the Apply. The branch's run is a `push` run, since a
@@ -745,7 +750,7 @@ binaries that made it, the files it was planned from (the git tree) and the stat
   Apply uses any other credential or fetches anything, reads that one run from the GitHub REST
   API with the job's token (no redirect followed, 30-second timeout) and refuses, each with its
   own message, a run that is not found, of another repository, not of `plan.yaml`,
-  not started by a push or by hand, of another branch than the plan ID names (so that Apply's title
+  not started by a push, the merge queue or by hand, of another branch than the plan ID names (so that Apply's title
   can't name a wrong one), not finished, not successful, or of other files
   than Apply's checkout holds ("main has other files … run Setup · Plan again"): the tree GitHub
   names for the run's commit (`head_commit.tree_id`) isn't the checkout's. The run may be on any branch (tackler#308): its workflow and code are in

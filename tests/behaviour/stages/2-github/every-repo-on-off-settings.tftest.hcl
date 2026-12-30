@@ -1,4 +1,4 @@
-# Scenario: Every repository has no wiki and every merge method, and only loom has auto-merge
+# Scenario: Every repository has no wiki, every merge method and auto-merge
 # (openspec/specs/github-repo-settings/spec.md.)
 # Runs with the repository's config/github/repos.yaml.
 
@@ -31,20 +31,20 @@ variables {
 # Google, stood in for.
 mock_provider "google" {}
 
-run "every_repository_has_no_wiki_and_every_merge_method_and_only_loom_has_auto_merge" {
+run "every_repository_has_no_wiki_and_every_merge_method_and_auto_merge" {
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "temple", "weave", "starling", "dialekt", "samples"])
-    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, temple, weave, starling, dialekt and samples"
+    condition     = toset(keys(module.repos.settings)) == toset(["tackler", "loom", "loom-e2e", "temple", "weave", "starling", "dialekt", "samples"])
+    error_message = "stage 2 does not plan repository settings for exactly tackler, loom, loom-e2e, temple, weave, starling, dialekt and samples"
   }
   assert {
     condition     = alltrue([for s in module.repos.settings : s.has_wiki == false])
     error_message = "a listed repository is not planned with its wiki off"
   }
   assert {
-    condition     = alltrue([for name, s in module.repos.settings : s.allow_auto_merge == (name == "loom")])
-    error_message = "auto-merge is not planned on for loom and off for every other listed repository"
+    condition     = alltrue([for s in module.repos.settings : s.allow_auto_merge])
+    error_message = "auto-merge is not planned on for every listed repository"
   }
   assert {
     condition     = alltrue([for s in module.repos.settings : s.allow_squash_merge && s.allow_merge_commit && s.allow_rebase_merge])

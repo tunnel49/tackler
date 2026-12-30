@@ -486,15 +486,14 @@ read that tree before using any stage, and SHALL stop when it can't.
 - **AND** it uses no stage
 
 ### Requirement: The Plan workflow only runs the command, before a merge or by hand
-`.github/workflows/plan.yaml` SHALL start by hand or on a push to any branch but `main`, with no inputs but
-the untaint inputs (spec `stage-untaint`), no `if:` in the job `plan`, no GitHub App or Gandi token and no secret. It SHALL sign in to Google Cloud
-once, as the `plan` environment and as no stage's account, SHALL plan only by running
-`stage plan-run` once after that, in environment `plan`,
-and SHALL then keep what the command sealed for Apply for seven days. It SHALL restore no cache.
+`.github/workflows/plan.yaml` SHALL start by hand, on a push to any branch but `main`, or in the merge queue, with only
+the untaint inputs (spec `stage-untaint`), no `if:` in the job `plan`, no GitHub App or Gandi token and no secret. It
+SHALL sign in to Google Cloud once, as the environment `plan` and no stage's account, SHALL plan only by one
+`stage plan-run` after that, and SHALL keep what it sealed for Apply for seven days. It SHALL restore no cache.
 
 #### Scenario: The workflow has no inputs and no conditions
 - **WHEN** `.github/workflows/plan.yaml` is read as text
-- **THEN** no line of the job `plan` has the key `if:`, the only `inputs:` key is under `workflow_dispatch` and holds exactly the two untaint inputs (spec `stage-untaint`), its `on:` holds `workflow_dispatch` and `push` that ignores the branch `main` only (any other branch, no tag) and nothing else, and its `name:` is `"Setup · Plan"`
+- **THEN** no line of the job `plan` has the key `if:`, the only `inputs:` key is under `workflow_dispatch` and holds exactly the two untaint inputs (spec `stage-untaint`), its `on:` holds `workflow_dispatch`, `push` that ignores the branches `main` and `gh-readonly-queue/**` only (any other branch, no tag), and `merge_group`, and nothing else, and its `name:` is `"Setup · Plan"`
 
 #### Scenario: The workflow holds no GitHub or Gandi credential
 - **WHEN** `.github/workflows/plan.yaml` is read as text
@@ -544,11 +543,10 @@ branch's name. A run on `main` SHALL keep the title GitHub gives it.
 - **THEN** its `run-name:` is the ref's name on another ref than `refs/heads/main`, and empty, which gives GitHub's own title, on `refs/heads/main`
 
 ### Requirement: The plan is shown on the pull request
-A Plan run of another branch than `main` SHALL keep one comment on the branch's open pull request
-whose newest commit is the one planned: written the first time, updated after that. The comment
-SHALL name the commit and link the run, and SHALL hold the run page's text, plan ID included, only
-when the Plan succeeded. A job `comment` SHALL write it, after the job `plan`, and SHALL be the only
-one that may write to pull requests; it SHALL check out no code.
+A Plan run of another branch than `main` SHALL keep one comment, with the commit and a link to the run, on the branch's
+open pull request whose newest commit was planned, or in the merge queue on the one that the queue's branch names. It
+SHALL hold the run page's text, plan ID included, only when the Plan succeeded. A job `comment` SHALL write it after the
+job `plan`, SHALL alone have the right to write to pull requests, and SHALL check out no code.
 
 #### Scenario: The comment job runs apart from the planned code
 - **WHEN** `.github/workflows/plan.yaml` is read as text
@@ -558,6 +556,10 @@ one that may write to pull requests; it SHALL check out no code.
 #### Scenario: One comment, updated on each push
 - **WHEN** the job `comment` runs for a planned commit that is the newest of open pull request 7
 - **THEN** it writes a comment on pull request 7, or edits the one it wrote before, with the commit, a link to the run, and the run page's text
+
+#### Scenario: The merge queue's plan is shown on its pull request
+- **WHEN** the job `comment` runs in the merge queue, on the branch `gh-readonly-queue/main/pr-7-0123abcd`
+- **THEN** it keeps the same one comment on pull request 7, now with the queue's commit, run and plan
 
 #### Scenario: The Plan failed
 - **WHEN** the job `comment` runs after a job `plan` that failed

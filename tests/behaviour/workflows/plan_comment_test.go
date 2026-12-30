@@ -69,6 +69,17 @@ func TestOneCommentUpdatedOnEachPush(t *testing.T) {
 	}
 }
 
+// Scenario: The merge queue's plan is shown on its pull request
+func TestTheMergeQueuesPlanIsShownOnItsPullRequest(t *testing.T) {
+	r := comment(t, "success", "Plan ID: 9:ab", "", "GITHUB_EVENT_NAME=merge_group", "GITHUB_REF_NAME=gh-readonly-queue/main/pr-7-0123abcd")
+	if len(r.comments) != 1 || !strings.HasPrefix(r.comments[0], "pr comment 7 --edit-last --create-if-none --body-file ") {
+		t.Fatalf("gh commented %q, want once on pull request 7", r.comments)
+	}
+	if !strings.Contains(r.body, planned) || !strings.Contains(r.body, "Plan ID: 9:ab") {
+		t.Errorf("the comment lacks the queue's commit or its plan ID:\n%s", r.body)
+	}
+}
+
 // Scenario: The Plan failed
 func TestAFailedPlanShowsNoPlanID(t *testing.T) {
 	r := comment(t, "failure", "Plan ID: 9:ab", "7")
@@ -183,8 +194,8 @@ type commented struct {
 }
 
 // comment runs the job comment after a job plan with this result and summary, while gh lists
-// the pull requests prs.
-func comment(t *testing.T, result, summary, prs string) commented {
+// the pull requests prs, on a push to feat/x unless env says otherwise.
+func comment(t *testing.T, result, summary, prs string, env ...string) commented {
 	t.Helper()
 	dir := t.TempDir()
 	standIn(t, dir, "gh", `case "$2" in
@@ -193,9 +204,9 @@ comment) echo "$*" >> comments; for f; do :; done; cp "$f" body ;;
 *) exit 1 ;;
 esac
 `)
-	bash(t, dir, script(t, planWorkflow, "comment", "gh pr comment"),
-		"PRS="+prs, "RESULT="+result, "SUMMARY="+summary, "GITHUB_SHA="+planned, "GITHUB_REF_NAME=feat/x",
-		"GITHUB_SERVER_URL=https://github.example", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=9")
+	bash(t, dir, script(t, planWorkflow, "comment", "gh pr comment"), append([]string{
+		"PRS=" + prs, "RESULT=" + result, "SUMMARY=" + summary, "GITHUB_SHA=" + planned, "GITHUB_REF_NAME=feat/x",
+		"GITHUB_EVENT_NAME=push", "GITHUB_SERVER_URL=https://github.example", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=9"}, env...)...)
 	r := commented{list: contents(t, filepath.Join(dir, "list")), body: contents(t, filepath.Join(dir, "body"))}
 	if c := strings.TrimSpace(contents(t, filepath.Join(dir, "comments"))); c != "" {
 		r.comments = strings.Split(c, "\n")

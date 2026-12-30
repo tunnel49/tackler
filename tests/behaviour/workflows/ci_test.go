@@ -25,8 +25,8 @@ func TestCiRunsForEveryPullRequestAndOnMain(t *testing.T) {
 		t.Fatalf("no top-level `on:`")
 	}
 	onBlock := children(lines, on)
-	if got := keys(direct(onBlock)); strings.Join(got, ",") != "pull_request,push" {
-		t.Errorf("`on:` holds %q, want exactly pull_request and push", got)
+	if got := keys(direct(onBlock)); strings.Join(got, ",") != "merge_group,pull_request,push" {
+		t.Errorf("`on:` holds %q, want exactly merge_group, pull_request and push", got)
 	}
 	for i := on + 1; i < len(lines) && lines[i].indent > lines[on].indent; i++ {
 		l := lines[i]

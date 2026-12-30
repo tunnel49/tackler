@@ -5,8 +5,9 @@
 # each stage's key on it by label. No inputs but the two optional untaint inputs when started by
 # hand, no conditions, no App token, no secret; the job's own token only for the steps issue. A
 # second job, comment, shows a branch's plan on its pull request.
-# On a push to any branch but main: a pull request's plan is applied after its merge, when main has
-# the same files, so the merge starts no Plan. When Apply refuses that plan, start one by hand on
+# On a push to any branch but main, and again in the merge queue, on the commit that becomes main: that
+# plan holds everything merged before it, so after several merges the last one's is applied. The merge
+# itself starts no Plan. When Apply refuses that plan, start one by hand on
 # main. On push, not pull_request, whose files and workflow come from a merge commit the run's
 # record doesn't name. No cache is restored: an earlier push to the branch could have filled it.
 name: "Setup · Plan"
@@ -36,7 +37,8 @@ on:
         default: ""
         required: false
   push:
-    branches-ignore: [main]
+    branches-ignore: [main, "gh-readonly-queue/**"]
+  merge_group:
 
 permissions:
   contents: read
@@ -143,7 +145,8 @@ jobs:
         run: go run ./cmd/manual-issue
 
   # Keeps one comment with the plan on the branch's open pull request, if the planned commit is
-  # still its newest. A job of its own: only its token may write to pull requests, and it runs
+  # still its newest; in the merge queue, on the pull request that the queue's branch names
+  # (gh-readonly-queue/main/pr-<number>-<commit>). A job of its own: only its token may write to pull requests, and it runs
   # nothing that was planned. A Plan that finished before the pull request was opened has nowhere to
   # comment: the next push does, or this job run again.
   comment:
@@ -161,14 +164,18 @@ jobs:
           RESULT: ${{ needs.plan.result }}
           SUMMARY: ${{ needs.plan.outputs.summary }}
         run: |
-          prs=$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number,headRefOid --jq ".[] | select(.headRefOid == \"$GITHUB_SHA\") | .number")
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            prs=$(sed -nE 's|^gh-readonly-queue/main/pr-([0-9]+)-[0-9a-f]+$|\1|p' <<< "$GITHUB_REF_NAME")
+          else
+            prs=$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number,headRefOid --jq ".[] | select(.headRefOid == \"$GITHUB_SHA\") | .number")
+          fi
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           if [ "$RESULT" = success ]; then
             printf '[Setup · Plan](%s) of %s\n\n%s\n' "$run" "$GITHUB_SHA" "$SUMMARY" > comment.md
           else
             printf '[Setup · Plan](%s) of %s failed: there is no plan to apply. The run says why.\n' "$run" "$GITHUB_SHA" > comment.md
           fi
-          [ -n "$prs" ] || echo "No open pull request has $GITHUB_SHA as its newest commit: no comment."
+          [ -n "$prs" ] || echo "No pull request to show the plan of $GITHUB_SHA on: no comment."
           for pr in $prs; do
             gh pr comment "$pr" --edit-last --create-if-none --body-file comment.md
           done

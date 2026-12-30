@@ -99,12 +99,16 @@ It SHALL run no program but `git`, to read the tree of Apply's checkout. It SHAL
 
 ### Requirement: Each way a Plan run is unacceptable is refused with its own message
 `plan-id check-run` SHALL refuse a plan ID whose run is not found, is of another repository, is
-not a run of the Plan workflow, was not started by a push or by hand, is of another branch than the plan ID names, has not
+not a run of the Plan workflow, was not started by a push, by the merge queue or by hand, is of another branch than the plan ID names, has not
 finished, has not succeeded, or planned other files than Apply's checkout holds, each with a message that names
 the run and says which. Which branch it ran on SHALL NOT matter, as long as the plan ID names it.
 
 #### Scenario: A run started by hand is accepted
 - **WHEN** a valid check is made and run 555 was started by hand instead of by a push
+- **THEN** the command exits 0 and `GITHUB_OUTPUT` holds `run=555`
+
+#### Scenario: A run of the merge queue is accepted
+- **WHEN** a valid check is made with the plan ID `gh-readonly-queue/main/pr-7-0123abcd:555:0123456789abcdef`, and run 555 was started by a `merge_group` event on the branch `gh-readonly-queue/main/pr-7-0123abcd`, of a commit whose tree is the tree
 - **THEN** the command exits 0 and `GITHUB_OUTPUT` holds `run=555`
 
 #### Scenario: The run is not found
@@ -133,7 +137,7 @@ the run and says which. Which branch it ran on SHALL NOT matter, as long as the 
 
 #### Scenario: The run was not started by a merge or by hand
 - **WHEN** a valid check is made and run 555 was started by a `schedule`, a `pull_request`, a `workflow_run` or a `repository_dispatch` event
-- **THEN** it is refused with a message that contains `run 555 was not started by a push or by hand` and the event's name
+- **THEN** it is refused with a message that contains `run 555 was not started by a push, the merge queue or by hand` and the event's name
 
 #### Scenario: The run has not finished
 - **WHEN** a valid check is made and run 555 is queued or in progress
