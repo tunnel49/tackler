@@ -135,6 +135,31 @@ resource "google_org_policy_policy" "list" {
   }
 }
 
+# Every Cloud Run service carries limits, so that a flood of calls can't run up a bill: one instance
+# at most, and ten calls at a time in it. Cloud Run has no setting for calls per second. The
+# condition names the fields of Cloud Run's v1 API, as Google's custom constraints for it do.
+resource "google_org_policy_custom_constraint" "service_limits" {
+  parent         = "organizations/${var.org_id}"
+  name           = "custom.cloudRunServiceLimits"
+  display_name   = "A Cloud Run service has limits"
+  description    = "Set the service's maximum of instances to 1, and the calls at a time (concurrency) to 10 at most."
+  resource_types = ["run.googleapis.com/Service"]
+  method_types   = ["CREATE", "UPDATE"]
+  action_type    = "ALLOW"
+  condition      = "'run.googleapis.com/maxScale' in resource.metadata.annotations && resource.metadata.annotations['run.googleapis.com/maxScale'] == '1' && has(resource.spec.template.spec.containerConcurrency) && resource.spec.template.spec.containerConcurrency >= 1 && resource.spec.template.spec.containerConcurrency <= 10"
+}
+
+# A dry run: what breaks the rule is written to the audit logs, and nothing is refused (tackler#495).
+resource "google_org_policy_policy" "service_limits" {
+  name   = "organizations/${var.org_id}/policies/${google_org_policy_custom_constraint.service_limits.name}"
+  parent = "organizations/${var.org_id}"
+  dry_run_spec {
+    rules {
+      enforce = "TRUE"
+    }
+  }
+}
+
 # The admin groups (groups: in config/gcp/org-setup/organization/.config.yaml and
 # billing-accounts/default.yaml; made by hand in Cloud Identity): roles go to groups, never to a
 # person, so a second admin is a group membership.
