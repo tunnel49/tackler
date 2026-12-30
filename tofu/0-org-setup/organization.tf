@@ -199,6 +199,50 @@ resource "google_essential_contacts_contact" "org" {
   }
 }
 
+# The budget for the whole billing account: it warns by mail and stops nothing. Google mails the
+# billing account's administrators and users. The alert address gets the mail too, since Cloud Identity
+# Free has no mailboxes.
+resource "google_monitoring_notification_channel" "alerts" {
+  project      = var.seed_project
+  type         = "email"
+  display_name = "The alert address"
+  description  = local.description
+  labels       = { email_address = var.alert_email }
+  # iac-org-rw makes it with a role this stage gives it.
+  depends_on = [google_project_service.seed, google_project_iam_member.stage]
+}
+
+resource "google_billing_budget" "all" {
+  billing_account = var.billing_account
+  display_name    = "Everything (managed by Tackler)"
+  # No projects and no services named: all of them count, and so does what credits pay for.
+  budget_filter {
+    calendar_period        = "MONTH"
+    credit_types_treatment = "EXCLUDE_ALL_CREDITS"
+  }
+  # The currency has to be the billing account's, or Google refuses the budget.
+  amount {
+    specified_amount {
+      currency_code = "USD"
+      units         = "10"
+    }
+  }
+  dynamic "threshold_rules" {
+    for_each = [0.5, 0.9, 1]
+    content {
+      threshold_percent = threshold_rules.value
+    }
+  }
+  threshold_rules {
+    threshold_percent = 1
+    spend_basis       = "FORECASTED_SPEND"
+  }
+  all_updates_rule {
+    monitoring_notification_channels = [google_monitoring_notification_channel.alerts.name]
+  }
+  depends_on = [google_project_service.seed, google_billing_account_iam_member.stage]
+}
+
 # What stage 0 hands on: the units folder's ID and the unit folders' IDs by unit. The project
 # factory reads it from the bucket iac-outputs, as FAST's tfvars/0-org-setup.auto.tfvars.json
 # (FAST v61.0.0, output-files.tf; Tackler's keys, docs/fast.md).

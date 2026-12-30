@@ -228,6 +228,18 @@ func TestTheBillingExportDatasetIsInTheLogsProject(t *testing.T) {
 	})
 }
 
+// Requirement: A budget warns before the bill grows
+
+// Scenario: The budget covers the whole billing account
+func TestTheBudgetCoversTheWholeBillingAccount(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The budget covers the whole billing account",
+		stage: "0-org-setup",
+		file:  "budget.tftest.hcl",
+	})
+}
+
 // Requirement: The configured organization policies are in force
 
 // Scenario: Main's rules are in force
@@ -480,4 +492,5 @@ var baselineAddresses = map[string]bool{
 	"google_organization_iam_member.groups":              true,
 	"google_billing_account_iam_member.groups":           true,
 	"google_essential_contacts_contact.org":              true,
+	"google_billing_budget.all":                          true,
 }

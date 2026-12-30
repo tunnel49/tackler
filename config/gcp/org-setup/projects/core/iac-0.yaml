@@ -15,6 +15,7 @@ stages:
     - roles/storage.admin
     - roles/serviceusage.serviceUsageAdmin
     - roles/artifactregistry.admin   # the sign-in service's image repository and its grant
+    - roles/monitoring.notificationChannelEditor   # the address the budget's mail goes to
 
 # Who may see the secrets for Tackler's keys to Temporal Cloud and Grafana Cloud, and add a new version by
 # hand. Neither role reads a key: only approved Apply runs do (tofu/0-org-setup/access.tf).
