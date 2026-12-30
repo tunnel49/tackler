@@ -95,7 +95,10 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 	for _, name := range []string{"tackler", "loom", "temple"} {
 		api.SetRepo("tunnel49/" + name)
 	}
-	described, ids := map[string]importdesc.Description{}, map[string]string{}
+	described, ids := liveEnvironments(t, api), map[string]string{} // maintenance.tf imports them too
+	for address, d := range described {
+		ids[address] = d.ID
+	}
 	for _, live := range liveRulesets() {
 		i := slices.IndexFunc(descs, func(d importdesc.Description) bool { return d.To == live.address })
 		if i < 0 {
@@ -145,7 +148,7 @@ func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 		}
 	}
 	if differ, err := stage.LiveDifferences(fresh, slices.Collect(maps.Values(described))); err != nil || len(differ) != 0 {
-		t.Errorf("the imported rulesets differ from their descriptions: %+v (%v)", differ, err)
+		t.Errorf("the imported objects differ from their descriptions: %+v (%v)", differ, err)
 	}
 	if differ, err := stage.CompareImporting(sealed, fresh, ids); err != nil || len(differ) != 0 {
 		t.Errorf("the plan differs from the sealed one: %+v (%v)", differ, err)
