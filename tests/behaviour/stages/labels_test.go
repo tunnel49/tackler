@@ -37,11 +37,11 @@ func TestMainsSmokeLabelStays(t *testing.T) {
 	})
 }
 
-// Scenario: Weave has loom's labels for ideas, outdated issues and the focus
+// Scenario: Weave has loom's labels for ideas, outdated issues, the focus and waiting designs
 func TestWeaveHasLoomsLabels(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Weave has loom's labels for ideas, outdated issues and the focus",
+		name:  "Weave has loom's labels for ideas, outdated issues, the focus and waiting designs",
 		stage: "2-github",
 		file:  "weave-labels.tftest.hcl",
 	})
@@ -151,7 +151,7 @@ func TestARenameWithItsNoteRenamesInPlace(t *testing.T) {
 		switch {
 		case c.Address == to:
 			renamed = &changes[i]
-		case c.Address == signinService || listedSettings[c.Address] || createdRepositories[c.Address] || listedProjects[c.Address] || listedIssues[c.Address] || strings.HasPrefix(c.Address, rulesetAddresses): // not applied: the first apply targets module.labels
+		case c.Address == signinService || listedSettings[c.Address] || createdRepositories[c.Address] || listedProjects[c.Address] || listedIssues[c.Address] || strings.HasPrefix(c.Address, rulesetAddresses) || strings.HasPrefix(c.Address, environmentAddresses): // not applied: the first apply targets module.labels
 		case !slices.Equal(c.Change.Actions, []string{"no-op"}):
 			t.Errorf("the plan proposes %v for %s, want no change but the rename", c.Change.Actions, c.Address)
 		}
@@ -219,23 +219,38 @@ func TestTheConfigurationSaysHowToRename(t *testing.T) {
 // Scenario: loom's label for the focus is taken over as it is
 func TestLoomsLabelForTheFocusIsTakenOverAsItIs(t *testing.T) {
 	t.Parallel()
-	const focus = `module.labels.github_label.this["loom/⭐focus"]`
+	takenOverAsTheyAre(t, `module.labels.github_label.this["loom/⭐focus"]`)
+}
+
+// Requirement: The live labels for waiting designs are adopted
+
+// Scenario: The labels for waiting designs are taken over as they are
+func TestTheLabelsForWaitingDesignsAreTakenOverAsTheyAre(t *testing.T) {
+	t.Parallel()
+	takenOverAsTheyAre(t, `module.labels.github_label.this["loom/needs-approval"]`, `module.labels.github_label.this["dialekt/needs-approval"]`)
+}
+
+// takenOverAsTheyAre checks that each label has a description, and that the plan changes nothing in a label that is as described.
+func takenOverAsTheyAre(t *testing.T, labels ...string) {
+	t.Helper()
 	described, problems, err := importdesc.Read(root, "tofu/2-github")
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("stage 2's descriptions: %v %v", err, problems)
 	}
 	descs := map[string]importdesc.Description{}
 	for _, d := range described {
-		if d.To == focus {
-			descs[focus] = d
+		if slices.Contains(labels, d.To) {
+			descs[d.To] = d
 		}
 	}
-	if len(descs) != 1 {
-		t.Fatalf("tofu/2-github/imports/ holds no description of %s", focus)
+	if len(descs) != len(labels) {
+		t.Fatalf("tofu/2-github/imports/ describes %d of the labels %v", len(descs), labels)
 	}
 	_, changes := seededPlan(t, "module.labels", []string{"-target=module.labels"}, descs)
-	if got := changes[focus].Change.Actions; !slices.Equal(got, []string{"no-op"}) {
-		t.Errorf("the plan proposes %v for %s, want no change", got, focus)
+	for _, label := range labels {
+		if got := changes[label].Change.Actions; !slices.Equal(got, []string{"no-op"}) {
+			t.Errorf("the plan proposes %v for %s, want no change", got, label)
+		}
 	}
 }
 
@@ -262,6 +277,10 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 		`module.labels.github_label.this["weave/⭐focus"]`:           {"weave", "⭐focus"},
 		`module.labels.github_label.this["tackler/⭐focus"]`:         {"tackler", "⭐focus"},
 		`module.labels.github_label.this["loom/⭐focus"]`:            {"loom", "⭐focus"},
+		`module.labels.github_label.this["tackler/needs-approval"]`: {"tackler", "needs-approval"},
+		`module.labels.github_label.this["weave/needs-approval"]`:   {"weave", "needs-approval"},
+		`module.labels.github_label.this["loom/needs-approval"]`:    {"loom", "needs-approval"},
+		`module.labels.github_label.this["dialekt/needs-approval"]`: {"dialekt", "needs-approval"},
 	}
 	created := map[string]bool{}
 	for _, c := range s.changes("plan") {
@@ -277,6 +296,7 @@ func TestStage2IsPlannedWithTacklersProviderAndNoNetwork(t *testing.T) {
 		case listedProjects[c.Address]: // config/github/projects.yaml's, spec github-projects
 		case listedIssues[c.Address] && slices.Equal(c.Change.Actions, []string{"create"}): // config/github/issues.yaml's, spec github-issues
 		case strings.HasPrefix(c.Address, rulesetAddresses): // config/github/rulesets.yaml's, spec github-rulesets
+		case strings.HasPrefix(c.Address, environmentAddresses): // config/github/environments.yaml's, spec github-environments
 		default:
 			t.Errorf("the plan proposes %v for %s, want only the configured labels and the listed repositories and settings created", c.Change.Actions, c.Address)
 		}

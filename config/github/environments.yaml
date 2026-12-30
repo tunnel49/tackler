@@ -1,0 +1,26 @@
+# GitHub environments, by repository and environment name, managed by stage 2 (module repos,
+# github_repository_environment). An environment decides which runs may use it, before their job starts.
+# One that exists already needs an import block and a description. Taking one out of this file leaves it on
+# GitHub as it is, with its secrets (Tackler only forgets it).
+# Every setting is written out for each environment:
+# reviewers: the people who may approve a run, by login. Each run then waits for one of them, so [] unless a
+# person really has to look at every run.
+# prevent_self_review: true if whoever started a run may not approve it.
+# admins_can_bypass: true if administrators may let a run through without the rules here.
+# branches: the branches whose runs may use it, as [main] or a pattern; null for every branch.
+tackler:
+  plan:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: null
+  apply:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  app-import:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]

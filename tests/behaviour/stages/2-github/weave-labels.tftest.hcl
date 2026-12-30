@@ -1,4 +1,4 @@
-# Scenario: Weave has loom's labels for ideas, outdated issues and the focus
+# Scenario: Weave has loom's labels for ideas, outdated issues, the focus and waiting designs
 # (openspec/specs/github-labels/spec.md.)
 # Runs with the repository's config/github/labels.yaml.
 
@@ -38,10 +38,11 @@ run "weave_has_looms_labels" {
     condition = {
       for l in module.labels.labels : l.name => [l.color, l.description] if l.repository == "weave"
       } == {
-      idea     = ["d876e3", "Capture kind Idea, as a label so REST search finds it"]
-      outdated = ["bfbfbf", "No longer matches what was decided; kept as history"]
-      "⭐focus" = ["fbca04", "Key to the current focus, so it comes first"]
+      idea           = ["d876e3", "Capture kind Idea, as a label so REST search finds it"]
+      outdated       = ["bfbfbf", "No longer matches what was decided; kept as history"]
+      "⭐focus"       = ["fbca04", "Key to the current focus, so it comes first"]
+      needs-approval = ["d4c5f9", "Its design waits for a person's approval"]
     }
-    error_message = "stage 2 does not plan exactly the labels idea, outdated and ⭐focus in weave, with loom's colours and descriptions"
+    error_message = "stage 2 does not plan exactly the labels idea, outdated, ⭐focus and needs-approval in weave, with loom's colours and descriptions"
   }
 }

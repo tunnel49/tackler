@@ -149,7 +149,9 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   the billing account (`groups:`, bare group addresses only, granted as `group:<address>`); the
   organization policies (`config/gcp/org-setup/organization/org-policies/<service>.yaml`, in
   FAST's form, constraint → `rules`; one `google_org_policy_policy` per rule: `enforce: true`
-  on/off rules, `allow` list rules; a rule taken out is lifted); the logs project in `foundation`,
+  on/off rules, `allow` list rules; a rule taken out is lifted); a rule of our own that a Cloud Run
+  service has one instance at most and takes ten calls at a time at most, as a dry run: what breaks
+  it shows in the audit logs, and nothing is refused; the logs project in `foundation`,
   linked to the billing account, with `logging` and `bigquery` on and never off; its log bucket
   `audit-logs` (`logs.retention_days`, 365) and the organization sink `audit-logs` sending every
   project's audit logs there (data-access logs stay off), whose identity holds
@@ -167,6 +169,8 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   it isn't its owner: it holds stage 0's custom role
   `tacklerProjectUpdater` (only `resourcemanager.projects.update`) on it, and the project's
   update waits for that grant (tackler#211, after Apply 50311511887 got 403).
+- **Request logs:** the seed project stores no log line for a call to a Cloud Run service
+  (`google_logging_project_exclusion.requests`), so that calls can't run up a bill. What a service writes itself is kept.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
   3.9.1), made at the first apply and kept in the state; the display name (`name` in `projects/core/log-0.yaml`, FAST's `t49-prod-audit-logs-0`) and labels (`tackler-role=audit-logs`,
@@ -351,6 +355,10 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   loom's and temple's `backup` (nobody updates or deletes a `backup/*` branch), all but
   tackler's and weave's imported (`maintenance.tf`, `imports/`; tackler#325, tackler#332). loom's `loom-main` also has
   GitHub's merge queue, as the first try of it (tackler#392). One taken out is deleted.
+- **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
+  repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
+  reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of
+  tackler, all imported (`maintenance.tf`, `imports/`; tackler#476). One taken out is only forgotten.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -362,7 +370,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. Its linked repositories are still
+  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
@@ -1547,8 +1555,9 @@ App and its secret come from change `signin-app-secret`; its deploy is described
 - **Stage 2 runs it:** `google_cloud_run_v2_service.tackler` in the seed project
   (`tofu/2-github/signin.tf`), from `<location>-docker.pkg.dev/<seed>/tackler/signin@<signin_image>`,
   as `tackler-web`, at most one instance (the service's and the template's limit), with
-  `invoker_iam_disabled` and ingress open (public, with no IAM binding and no `allUsers`
-  grant), the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
+  switched off since 2026-12-29, as nobody uses it: Google's login check is on
+  (`invoker_iam_disabled = false`), nobody is granted a way in, and calls from the internet are
+  refused (ingress `INGRESS_TRAFFIC_INTERNAL_ONLY`). It is given the settings `APPROVER_GITHUB_ID`, `GITHUB_ORG`, `SERVICE_URL`
   (`https://tackler-<seed project number>.<location>.run.app`, Cloud Run's deterministic
   address), `SIGNIN_SECRET` (the secret's name, never its value) and `SIGNIN_MANIFEST` (the
   JSON of `config/github/apps/signin.json`, for the `/setup` page), `APP_MANIFESTS` (the

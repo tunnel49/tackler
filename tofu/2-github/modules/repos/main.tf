@@ -1,4 +1,4 @@
-# repos: settings and rulesets of repositories, and the new repositories themselves, with the repos
+# repos: settings, rulesets and environments of repositories, and the new repositories themselves, with the repos
 # module's own credential. Keyed by repository name. It creates only a repository with `create`, and
 # never deletes one.
 
@@ -99,6 +99,33 @@ resource "github_repository_ruleset" "this" {
   depends_on = [github_repository.this] # a new repository has to exist first
 }
 
+variable "environments" {
+  description = "Repository name to its environments, each by its name."
+  type = map(map(object({
+    reviewers           = list(string)
+    prevent_self_review = bool
+    admins_can_bypass   = bool
+    branches            = list(string) # null is every branch
+  })))
+}
+
+resource "github_repository_environment" "this" {
+  for_each = merge([
+    for repository, environments in var.environments : {
+      for name, environment in environments : "${repository}/${name}" => merge(environment, { repository = repository, name = name })
+    }
+  ]...)
+
+  repository          = each.value.repository
+  name                = each.value.name
+  reviewers           = each.value.reviewers
+  prevent_self_review = each.value.prevent_self_review
+  admins_can_bypass   = each.value.admins_can_bypass
+  branches            = each.value.branches
+
+  depends_on = [github_repository.this] # a new repository has to exist first
+}
+
 output "created" {
   description = "The repositories Tackler creates, by name."
   value       = github_repository.this
@@ -112,4 +139,9 @@ output "settings" {
 output "rulesets" {
   description = "The managed rulesets, by <repository>/<name>."
   value       = github_repository_ruleset.this
+}
+
+output "environments" {
+  description = "The managed environments, by <repository>/<name>."
+  value       = github_repository_environment.this
 }

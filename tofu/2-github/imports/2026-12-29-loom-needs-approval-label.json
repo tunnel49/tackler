@@ -1,0 +1,13 @@
+{
+  "to": "module.labels.github_label.this[\"loom/needs-approval\"]",
+  "id": "loom/needs-approval",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].labels",
+  "schema_version": 0,
+  "attributes": {
+    "color": "d4c5f9",
+    "description": "Its design waits for a person's approval",
+    "id": "loom/needs-approval",
+    "name": "needs-approval",
+    "repository": "loom"
+  }
+}
