@@ -56,6 +56,16 @@ resource "google_project_service" "seed" {
   disable_dependent_services = false
 }
 
+# Google keeps a log line for each call to a Cloud Run service, whoever makes it, and charges for
+# storing it. The seed project stores none. What a service writes itself is kept.
+resource "google_logging_project_exclusion" "requests" {
+  project     = var.seed_project
+  name        = "cloud-run-requests"
+  description = "Calls to a service can't run up a bill for logs. ${local.description}"
+  filter      = "log_id(\"run.googleapis.com/requests\")"
+  depends_on  = [google_project_service.seed, google_organization_iam_member.stage]
+}
+
 # Workload Identity: GitHub's OIDC tokens. Roles are granted to one repository's GitHub
 # environments (attribute.repo_env, attribute.approved), never to a key.
 resource "google_iam_workload_identity_pool" "github" {

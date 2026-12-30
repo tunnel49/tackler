@@ -149,7 +149,9 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   the billing account (`groups:`, bare group addresses only, granted as `group:<address>`); the
   organization policies (`config/gcp/org-setup/organization/org-policies/<service>.yaml`, in
   FAST's form, constraint → `rules`; one `google_org_policy_policy` per rule: `enforce: true`
-  on/off rules, `allow` list rules; a rule taken out is lifted); the logs project in `foundation`,
+  on/off rules, `allow` list rules; a rule taken out is lifted); a rule of our own that a Cloud Run
+  service has one instance at most and takes ten calls at a time at most, as a dry run: what breaks
+  it shows in the audit logs, and nothing is refused; the logs project in `foundation`,
   linked to the billing account, with `logging` and `bigquery` on and never off; its log bucket
   `audit-logs` (`logs.retention_days`, 365) and the organization sink `audit-logs` sending every
   project's audit logs there (data-access logs stay off), whose identity holds
@@ -167,6 +169,8 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   it isn't its owner: it holds stage 0's custom role
   `tacklerProjectUpdater` (only `resourcemanager.projects.update`) on it, and the project's
   update waits for that grant (tackler#211, after Apply 50311511887 got 403).
+- **Request logs:** the seed project stores no log line for a call to a Cloud Run service
+  (`google_logging_project_exclusion.requests`), so that calls can't run up a bill. What a service writes itself is kept.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
   3.9.1), made at the first apply and kept in the state; the display name (`name` in `projects/core/log-0.yaml`, FAST's `t49-prod-audit-logs-0`) and labels (`tackler-role=audit-logs`,
@@ -459,6 +463,33 @@ before it ends, also after a failure; if that fails, the message holds the accou
 `POST` makes it and, on a 409, `PATCH` with `application/merge-patch+json` changes it, never a `PUT`. The program then asks `GET <name>` until
 `status.observedGeneration` equals `metadata.generation`, for two minutes at most. An unhealthy repository, or a sync that ends as `warning` or
 `error`, fails the program with Grafana's own messages.
+
+## Alerts at our Grafana (spec: `grafana-cloud`)
+
+Grafana reads dashboards from weave's repository by itself but can't read alerts that way, and its OpenTofu provider needs a lasting token
+that Tackler doesn't keep. `cmd/grafana-alerts` (`internal/grafanaalerts`) sets up one receiver and alerts in a stack's Grafana instead.
+Its flags are `-stack`, `-stack-id`, `-receiver`, `-url`, `-headers` (a JSON object, may be left out) and `-alerts` (a JSON list of objects
+with `name`, `title`, `query` and `interval`); the receiver's key is `RECEIVER_KEY` and Tackler's `TF_VAR_token_grafana`. Everything is checked
+before anything is called. The sign-in is the one of `grafana-repository` (`internal/grafanasignin`), with accounts named `tackler-alerts-<time>`.
+
+At `https://<stack>.grafana.net/apis/<apiVersion>/namespaces/stacks-<stack ID>/` it sets up, in this order, the folder `tackler-alerts`
+(`folder.grafana.app/v1beta1/.../folders`), the receiver (`notifications.alerting.grafana.app/v1beta1/.../receivers`, a webhook that `POST`s
+with the key as bearer token) and the alerts (`rules.alerting.grafana.app/v1beta1/.../alertrules`). Each is asked for with `GET <name>`;
+on a 404 `POST` makes it, otherwise `PATCH` with `application/merge-patch+json` changes it (the folder is left as it is). A 409 isn't relied
+on, and there is never a `PUT`. A merge patch replaces a list as a whole, so the receiver's patch holds its integration and key each time.
+The receiver's key and both tokens are taken out of everything the program writes, also as JSON writes them.
+
+An alert holds when its query on `grafanacloud-logs` over the last ten minutes answers more than 0; no data counts as not holding. A failed
+query (`execErrState` `Error`) raises Grafana's own `DatasourceError`, which goes to the same receiver. `KeepLast` would hide a query that
+never works. Notifications are grouped by `alertname` and wait `groupWait` 5 minutes, repeating after 5 days.
+
+- **Each alert calls the address five minutes late**, since `groupWait` holds the first call back: a failure of Grafana's log store that is
+  over by then, and an alert that is, call nothing.
+- **An `interval` should be under five minutes**, so that one failed query is followed by a good one in time. Asked every five minutes or
+  less often, an alert can call the address after a single failure. The program doesn't refuse such an interval.
+- **A query should count over ten minutes** (`[10m]` in the query), which keeps the alert up for long enough after a single log line. The
+  program doesn't check it.
+- **An alert that is no longer given stays** at Grafana until a person deletes it; only the service account is deleted.
 
 ## Keys made by hand (spec: `hand-made-keys`)
 
