@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tunnel49/tackler/internal/grafanasignin"
 	"github.com/tunnel49/tackler/internal/keymaker"
 )
 
@@ -34,7 +35,7 @@ var (
 
 // Main sets up the repository args describe, with the environment it is run in: Tackler's key for
 // Grafana Cloud in TF_VAR_token_grafana. It returns the exit code.
-func Main(args, env []string, stdout, stderr io.Writer) (code int) {
+func Main(args, env []string, stdout, stderr io.Writer) int {
 	stop := func(msg string) int {
 		fmt.Fprintln(stderr, msg)
 		return 1
@@ -56,66 +57,32 @@ func Main(args, env []string, stdout, stderr io.Writer) (code int) {
 		return stop("grafana-repository needs -stack, -stack-id (digits), -name, -title, -url, -branch and -path")
 	}
 	what := "no repository " + *name + " was set up"
-	cloud, err := keymaker.GrafanaCloud(env, what, "https://www.grafana.com/api")
-	if err != nil {
-		return stop(err.Error())
-	}
-	account := "instances/" + *stack + "/api/serviceaccounts"
-
-	// The account is made for this run only and deleted whatever happens.
-	var made struct{ ID json.RawMessage }
-	err = cloud.Call("POST", account, "make a service account", map[string]any{
-		"name": "tackler-repository-" + Now().UTC().Format("20060102-150405"), "role": "Admin",
-	}, &made)
-	if err != nil {
-		return stop(what + ": " + err.Error())
-	}
-	id := strings.Trim(string(made.ID), `"`)
-	if id == "" || id == "null" {
-		return stop(what + ": Grafana's answer holds no service account")
-	}
-	defer func() {
-		err := cloud.Call("DELETE", account+"/"+url.PathEscape(id), "delete service account "+id, nil, nil)
-		if err != nil {
-			fmt.Fprintln(stderr, "the service account "+id+" at Grafana isn't deleted, delete it by hand: "+err.Error())
-			code = 1
+	return grafanasignin.Run(env, what, "tackler-repository-", *stack, Now, stderr, func(token string) error {
+		grafana := keymaker.API{
+			Name: "Grafana", Token: token,
+			URL: keymaker.OrDefault(keymaker.Getenv(env, "GRAFANA_URL"), "https://"+*stack+".grafana.net") +
+				"/apis/provisioning.grafana.app/v0alpha1/namespaces/stacks-" + *stackID + "/repositories",
 		}
-	}()
-
-	var token struct{ Key string }
-	err = cloud.Call("POST", account+"/"+url.PathEscape(id)+"/tokens", "make a token for service account "+id,
-		map[string]any{"name": "tackler-repository", "secondsToLive": 600}, &token)
-	if err == nil && token.Key == "" {
-		err = errors.New("Grafana's answer holds no token")
-	}
-	if err != nil {
-		return stop(what + ": " + err.Error())
-	}
-
-	grafana := keymaker.API{
-		Name: "Grafana", Token: token.Key,
-		URL: keymaker.OrDefault(keymaker.Getenv(env, "GRAFANA_URL"), "https://"+*stack+".grafana.net") +
-			"/apis/provisioning.grafana.app/v0alpha1/namespaces/stacks-" + *stackID + "/repositories",
-	}
-	if err := set(grafana, *name, map[string]any{
-		"apiVersion": "provisioning.grafana.app/v0alpha1",
-		"kind":       "Repository",
-		"metadata":   map[string]any{"name": *name},
-		"spec": map[string]any{
-			"title":     *title,
-			"type":      "github",
-			"workflows": []string{},
-			"sync":      map[string]any{"enabled": true, "target": "folder", "intervalSeconds": 60},
-			"github":    map[string]any{"url": *repoURL, "branch": *branch, "path": *path},
-		},
-	}); err != nil {
-		return stop(what + ": " + err.Error())
-	}
-	if err := read(grafana, *name); err != nil {
-		return stop(what + ": " + err.Error())
-	}
-	fmt.Fprintf(stdout, "Grafana of %s reads the dashboards in %s of %s (branch %s) as repository %s.\n", *stack, *path, *repoURL, *branch, *name)
-	return 0
+		if err := set(grafana, *name, map[string]any{
+			"apiVersion": "provisioning.grafana.app/v0alpha1",
+			"kind":       "Repository",
+			"metadata":   map[string]any{"name": *name},
+			"spec": map[string]any{
+				"title":     *title,
+				"type":      "github",
+				"workflows": []string{},
+				"sync":      map[string]any{"enabled": true, "target": "folder", "intervalSeconds": 60},
+				"github":    map[string]any{"url": *repoURL, "branch": *branch, "path": *path},
+			},
+		}); err != nil {
+			return err
+		}
+		if err := read(grafana, *name); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Grafana of %s reads the dashboards in %s of %s (branch %s) as repository %s.\n", *stack, *path, *repoURL, *branch, *name)
+		return nil
+	})
 }
 
 // set makes the repository, or changes it when it exists. Never a PUT.
