@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/google/go-github/v93 v93.0.0
-	github.com/hashicorp/go-plugin v1.7.0
+	github.com/hashicorp/go-plugin v1.8.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-go v0.31.0
 )
