@@ -13,6 +13,8 @@ kind: Location
 metadata:
   name: tackler
   description: The entities that describe tackler, one per file.
+  labels:
+    tunnel49.net/unsigned-tasks: allowed
 spec:
   targets:
     - ./catalog/*.yaml
