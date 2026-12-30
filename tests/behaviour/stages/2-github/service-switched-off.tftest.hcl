@@ -1,5 +1,5 @@
-# Scenario: The invoker check is off and ingress is open
-# (openspec/changes/signin-deploy/specs/signin-service/spec.md.)
+# Scenario: The service lets nobody in
+# (openspec/specs/signin-service/spec.md.)
 
 mock_provider "github" {
   alias = "labels"
@@ -29,15 +29,15 @@ variables {
   signin_image        = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
-run "the_invoker_check_is_off_and_ingress_is_open" {
+run "the_service_is_switched_off" {
   command = plan
 
   assert {
-    condition     = try(google_cloud_run_v2_service.tackler.invoker_iam_disabled == true, false)
-    error_message = "the service's invoker IAM check is not disabled (invoker_iam_disabled)"
+    condition     = try(google_cloud_run_v2_service.tackler.invoker_iam_disabled == false, false)
+    error_message = "Google doesn't ask the service's callers for a login (invoker_iam_disabled is not false)"
   }
   assert {
-    condition     = try(google_cloud_run_v2_service.tackler.ingress == "INGRESS_TRAFFIC_ALL", false)
-    error_message = "the service does not take traffic from all sources (ingress INGRESS_TRAFFIC_ALL)"
+    condition     = try(google_cloud_run_v2_service.tackler.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY", false)
+    error_message = "the service takes calls from the internet (ingress is not INGRESS_TRAFFIC_INTERNAL_ONLY)"
   }
 }
