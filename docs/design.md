@@ -149,7 +149,9 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   the billing account (`groups:`, bare group addresses only, granted as `group:<address>`); the
   organization policies (`config/gcp/org-setup/organization/org-policies/<service>.yaml`, in
   FAST's form, constraint → `rules`; one `google_org_policy_policy` per rule: `enforce: true`
-  on/off rules, `allow` list rules; a rule taken out is lifted); the logs project in `foundation`,
+  on/off rules, `allow` list rules; a rule taken out is lifted); a rule of our own that a Cloud Run
+  service has one instance at most and takes ten calls at a time at most, as a dry run: what breaks
+  it shows in the audit logs, and nothing is refused; the logs project in `foundation`,
   linked to the billing account, with `logging` and `bigquery` on and never off; its log bucket
   `audit-logs` (`logs.retention_days`, 365) and the organization sink `audit-logs` sending every
   project's audit logs there (data-access logs stay off), whose identity holds
@@ -167,6 +169,8 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   it isn't its owner: it holds stage 0's custom role
   `tacklerProjectUpdater` (only `resourcemanager.projects.update`) on it, and the project's
   update waits for that grant (tackler#211, after Apply 50311511887 got 403).
+- **Request logs:** the seed project stores no log line for a call to a Cloud Run service
+  (`google_logging_project_exclusion.requests`), so that calls can't run up a bill. What a service writes itself is kept.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
   so it is opaque, `t49-` and six random characters (`random_string.logs`, `hashicorp/random`
   3.9.1), made at the first apply and kept in the state; the display name (`name` in `projects/core/log-0.yaml`, FAST's `t49-prod-audit-logs-0`) and labels (`tackler-role=audit-logs`,
