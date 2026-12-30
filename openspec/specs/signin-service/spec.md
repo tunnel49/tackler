@@ -64,13 +64,14 @@ sessions live in one instance's memory.
 - **WHEN** stage 2 is planned with the stage 2 test inputs
 - **THEN** the service's maximum instance count, for all revisions together, is 1, and its revision template's maximum instance count is 1
 
-### Requirement: Anyone can reach the service without an access grant
-The service SHALL take requests from anyone on the internet without an IAM check, by turning the
-invoker check off, and no stage SHALL grant anything to `allUsers` or `allAuthenticatedUsers`.
+### Requirement: The service is switched off
+The service SHALL take no call from the internet, and Google SHALL ask every other caller for a login
+with a right to call it. No stage SHALL grant anyone that right, nor grant anything to `allUsers` or
+`allAuthenticatedUsers`.
 
-#### Scenario: The invoker check is off and ingress is open
+#### Scenario: The service lets nobody in
 - **WHEN** stage 2 is planned with the stage 2 test inputs
-- **THEN** the service has its invoker IAM check disabled and takes traffic from all sources
+- **THEN** the service has its invoker IAM check on and takes traffic only from inside Google Cloud
 
 #### Scenario: No public grant
 - **WHEN** the code under every `tofu/<n>-<name>/` directory, its modules included, is read
