@@ -84,7 +84,7 @@ func configuredQueue(address string) *githubapi.MergeQueue {
 }
 
 // Scenario: The live rulesets are imported and left with their configuration
-// (As "The Weave project is imported without a write", with the repository's own maintenance.tf.)
+// (As "The Weave project is imported with one Status option more", with the repository's own maintenance.tf.)
 func TestTheLiveRulesetsAreImportedAndLeftWithTheirConfiguration(t *testing.T) {
 	t.Parallel()
 	descs, problems, err := importdesc.Read(root, "tofu/2-github")
