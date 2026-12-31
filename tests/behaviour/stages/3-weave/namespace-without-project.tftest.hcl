@@ -10,6 +10,7 @@ mock_provider "grafana" {}
 variables {
   token_temporal = "none"
   token_grafana  = "none"
+  token_claude   = "none"
 }
 
 run "take_the_project_out" {

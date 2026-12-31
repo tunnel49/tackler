@@ -9,6 +9,7 @@ mock_provider "grafana" {}
 variables {
   token_temporal = "none"
   token_grafana  = "none"
+  token_claude   = "none"
 }
 
 run "the_plan_shows_the_grafana_key" {

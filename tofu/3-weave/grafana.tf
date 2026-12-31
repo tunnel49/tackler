@@ -38,3 +38,11 @@ module "grafana_repository" {
   name       = each.key
   repository = each.value
 }
+
+# Alerts can't be read from a repository, and Grafana's provider would need a lasting token to our Grafana.
+module "grafana_alerts" {
+  source   = "./modules/grafana-alerts"
+  stack    = { name = local.grafana.stack.name, id = local.grafana.stack.id }
+  receiver = local.grafana.receiver
+  alerts   = local.grafana.alerts
+}

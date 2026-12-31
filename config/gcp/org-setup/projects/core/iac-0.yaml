@@ -17,7 +17,7 @@ stages:
     - roles/artifactregistry.admin   # the sign-in service's image repository and its grant
     - roles/monitoring.notificationChannelEditor   # the address the budget's mail goes to
 
-# Who may see the secrets for Tackler's keys to Temporal Cloud and Grafana Cloud, and add a new version by
+# Who may see the secrets for Tackler's keys to Temporal Cloud, Grafana Cloud and Claude, and add a new version by
 # hand. Neither role reads a key: only approved Apply runs do (tofu/0-org-setup/access.tf).
 secrets:
   # How to make and renew each: config/keys/<name>.md, which the runs show when it is missing.
@@ -28,6 +28,12 @@ secrets:
       roles/secretmanager.secretVersionAdder:
         - group:gcp-organization-admins@tunnel49.net
   grafana-admin-key:
+    iam:
+      roles/secretmanager.viewer:
+        - group:gcp-organization-admins@tunnel49.net
+      roles/secretmanager.secretVersionAdder:
+        - group:gcp-organization-admins@tunnel49.net
+  claude-thread-key:
     iam:
       roles/secretmanager.viewer:
         - group:gcp-organization-admins@tunnel49.net
