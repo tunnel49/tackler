@@ -470,7 +470,7 @@ before it ends, also after a failure; if that fails, the message holds the accou
 
 Grafana reads dashboards from weave's repository by itself but can't read alerts that way, and its OpenTofu provider needs a lasting token
 that Tackler doesn't keep. `cmd/grafana-alerts` (`internal/grafanaalerts`) sets up one receiver and alerts in a stack's Grafana instead.
-Its flags are `-stack`, `-stack-id`, `-receiver`, `-url`, `-headers` (a JSON object, may be left out) and `-alerts` (a JSON list of objects
+Its flags are `-stack`, `-stack-id`, `-receiver`, `-url`, `-headers` (a JSON object, may be left out), `-payload` (a template in Grafana's template language for the body of the receiver's call, may be left out; it is passed on as given and unchecked, as `settings.payload.template` of the integration, and without it Grafana's own body is sent and `settings` has no `payload`, so a template no longer given is gone after the next run) and `-alerts` (a JSON list of objects
 with `name`, `title`, `query` and `interval`); the receiver's key is `RECEIVER_KEY` and Tackler's `TF_VAR_token_grafana`. Everything is checked
 before anything is called. The sign-in is the one of `grafana-repository` (`internal/grafanasignin`), with accounts named `tackler-alerts-<time>`.
 
