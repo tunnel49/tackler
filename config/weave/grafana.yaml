@@ -31,7 +31,7 @@ dashboards:
 # address is made by hand (config/keys/claude-thread-key.md). A new date in key_since makes the next Apply hand a new key on.
 receiver:
   name: claude-thread
-  url: https://api.anthropic.com/v1/claude_code/routines/ROUTINE/fire
+  url: https://api.anthropic.com/v1/claude_code/routines/trig_01AreVxpxDPvY7PBNUt6jHDF/fire
   headers: { anthropic-version: "2023-06-01" }
   key_since: "2026-12-31"
 
