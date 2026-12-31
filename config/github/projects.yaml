@@ -21,6 +21,9 @@ weave:
   short_description: Planning across loom and the product repos
   # GitHub's issue statuses, by the same names, so an issue's status and its Status here stay the same.
   status_options:
+    - name: Draft
+      color: gray
+      description: Still being written or checked, not ready to be picked up
     - name: Backlog
       color: gray
       description: Not planned for now
@@ -66,7 +69,7 @@ weave:
       name: Board
       visible_fields: [Title, Labels, Linked pull requests, Sub-issues progress]
       layout: board
-      filter: is:issue -status:"In review","Not planned",Duplicate
+      filter: is:issue -status:Draft,"In review","Not planned",Duplicate
       vertical_group_by: Status
     by-type:
       name: By type
@@ -96,4 +99,4 @@ weave:
       name: Starred
       visible_fields: [Title, Labels, Status, Repository, Reviewers]
       layout: table
-      filter: is:open label:⭐focus
+      filter: is:open label:⭐focus -status:Draft

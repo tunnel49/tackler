@@ -360,7 +360,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
   repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
   reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of
-  tackler, all imported (`maintenance.tf`, `imports/`; tackler#476). One taken out is only forgotten.
+  tackler, and `repo-setup`, `planning`, `readonly`, `github-pages`, `prepare`, `act`, `finalize` and `build` of loom, all
+  imported (`maintenance.tf`, `imports/`). Only `main` may use them, but for tackler's `plan`. One taken out is only forgotten.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -372,7 +373,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
+  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. The Status `Draft` is GitHub's issue status of that name, for an issue that is still being written or checked: `Board` and `Starred` leave it out, `By type` shows it. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`

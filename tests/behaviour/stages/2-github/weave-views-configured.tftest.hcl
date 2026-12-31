@@ -38,7 +38,7 @@ run "the_weave_projects_status_options_and_views_are_configured" {
   assert {
     condition = jsonencode([
       for o in module.planning.status_options : [o.project, [for option in o.options : option.name]]
-    ]) == jsonencode([[2, ["Backlog", "Todo", "In progress", "In review", "Done", "Not planned", "Duplicate"]]])
+    ]) == jsonencode([[2, ["Draft", "Backlog", "Todo", "In progress", "In review", "Done", "Not planned", "Duplicate"]]])
     error_message = "project 2's Status options are not planned as the issue statuses, in order"
   }
   assert {
@@ -51,11 +51,11 @@ run "the_weave_projects_status_options_and_views_are_configured" {
     condition = toset([
       for v in module.planning.views : jsonencode([v.project, v.name, v.layout, v.filter, v.group_by, v.vertical_group_by, v.visible_fields])
       ]) == toset([
-      jsonencode([2, "Board", "board", "is:issue -status:\"In review\",\"Not planned\",Duplicate", null, "Status", ["Title", "Labels", "Linked pull requests", "Sub-issues progress"]]),
+      jsonencode([2, "Board", "board", "is:issue -status:Draft,\"In review\",\"Not planned\",Duplicate", null, "Status", ["Title", "Labels", "Linked pull requests", "Sub-issues progress"]]),
       jsonencode([2, "By type", "table", "is:open", "Type", null, ["Title", "Labels", "Status", "Repository", "Linked pull requests"]]),
       jsonencode([2, "Pull requests", "board", "is:pr is:open status:\"In progress\",\"In review\" OR is:pr status:Done updated:>=@today-1d", "PR kind", "Status", ["Title", "Labels", "Reviewers"]]),
       jsonencode([2, "Needs approval", "table", "is:pr is:open status:\"In review\" -reviews:approved OR is:issue is:open label:needs-approval", "PR kind", null, ["Title", "Labels", "Repository", "Reviewers"]]),
-      jsonencode([2, "Starred", "table", "is:open label:⭐focus", null, null, ["Title", "Labels", "Status", "Repository", "Reviewers"]]),
+      jsonencode([2, "Starred", "table", "is:open label:⭐focus -status:Draft", null, null, ["Title", "Labels", "Status", "Repository", "Reviewers"]]),
     ])
     error_message = "stage 2 does not plan exactly the views Board, By type, Pull requests, Needs approval and Starred of project 2, as configured"
   }

@@ -24,3 +24,45 @@ tackler:
     prevent_self_review: false
     admins_can_bypass: true
     branches: [main]
+loom:
+  repo-setup:
+    reviewers: [noclearreaction]
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  planning:
+    reviewers: [noclearreaction]
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  readonly:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  github-pages:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  # The factory's jobs. Google gives each its keys only on main too (config/gcp/project-factory/folders/weave/loom.yaml).
+  prepare:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  act:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  finalize:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
+  build:
+    reviewers: []
+    prevent_self_review: false
+    admins_can_bypass: true
+    branches: [main]
