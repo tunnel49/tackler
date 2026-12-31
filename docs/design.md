@@ -279,12 +279,14 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
   role and member, members as for a key. No version is declared or read, so no value is in code,
   plan or state. Loom's are `temporal-api-key` (its environment `build`; stage `3-weave` adds the value),
-  `claude-token` (`act`) and `grafana-write-key` (`build`), both added by hand in Google Cloud's console.
+  `claude-token` (`act`; added by hand in Google Cloud's console) and `grafana-write-key` (`build`; stage `3-weave` again). Loom's project
+  also holds weave's one secret, `renovate-grafana-key` (weave's environment `renovate-log`; stage `3-weave`).
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
   written and FAST's GitHub mapping merged with its `attribute_mapping` (Loom's maps
-  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). Loom's condition also
+  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). Loom's project has two: `weave`
+  admits only weave's environment `renovate-log` on `main`, and `loom` loom's `main`. The condition of `loom` also
   keeps every step of its factory in a Temporal flow: the sandbox's environments (`prepare`, `act`,
   `finalize`) get in only from the first attempt of a run that a workflow started with its own token, as
   `build.yaml` does, or from a push to `main`, which runs only the step `trial`. A step that a person or a

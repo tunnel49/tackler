@@ -51,7 +51,8 @@ or the secret changes and once a year, on 2 July.
 
 #### Scenario: The plan shows the Grafana key
 - **WHEN** the stage is planned with the repository's configuration
-- **THEN** the plan creates one key for `loom-builds`, for Loom's secret `grafana-write-key`, and names the year it is for
+- **THEN** the plan creates one key for `loom-builds`, for the secret `grafana-write-key`, and one for `renovate-log`, for the secret
+  `renovate-grafana-key`, and names the year each is for
 
 ### Requirement: No Grafana key is in the state
 The stage `3-weave` SHALL make nothing but access policies with Grafana's provider, and SHALL take Tackler's own key only as an ephemeral,
@@ -135,13 +136,22 @@ on `main` of `https://github.com/tunnel49/weave`.
 - **THEN** the plan sets up exactly one repository, `weave`, for the stack `1978734`, and names its address, branch and folder
 
 ### Requirement: Loom's builds may only write traces, metrics and rules to our stack
-The repository's configuration SHALL give Grafana Cloud exactly one access policy, `loom-builds`, for our stack `tunnel49` alone (its ID is
+The repository's configuration SHALL give Grafana Cloud an access policy `loom-builds`, for our stack `tunnel49` alone (its ID is
 `1978734`), with the scopes `traces:write`, `metrics:write` and `rules:write` alone.
 
 #### Scenario: The access policy of Loom's builds
 - **WHEN** the stage `3-weave` is applied with the repository's configuration and a stand-in provider
-- **THEN** exactly one access policy is made, `loom-builds`, for the stack `1978734` alone, with the scopes `traces:write`,
+- **THEN** the access policy `loom-builds` is made, for the stack `1978734` alone, with the scopes `traces:write`,
   `metrics:write` and `rules:write` alone
+
+### Requirement: Renovate's log job may only write logs to our stack
+The repository's configuration SHALL give Grafana Cloud an access policy `renovate-log`, for our stack `tunnel49` alone (its ID is `1978734`),
+with the scope `logs:write` alone, and SHALL list no other policy beside it and `loom-builds`.
+
+#### Scenario: The access policy of Renovate's log job
+- **WHEN** the stage `3-weave` is applied with the repository's configuration and a stand-in provider
+- **THEN** exactly two access policies are made, `loom-builds` and `renovate-log`
+- **AND** `renovate-log` is for the stack `1978734` alone, with the scope `logs:write` alone
 
 ### Requirement: Our Grafana gets a receiver and alerts
 The program that sets up alerts SHALL make in our Grafana the folder `tackler-alerts`, the receiver it is given and, in that folder, each alert

@@ -77,3 +77,15 @@ func TestEachOfLoomsSecretsForItsOneEnvironment(t *testing.T) {
 		wantRE:  []string{`service = "secretmanager\.googleapis\.com"`},
 	})
 }
+
+// Requirement: Weave's Renovate log job signs in to read its one secret
+
+// Scenario: Renovate's log job signs in from weave's main only
+func TestRenovatesLogJobSignsInFromWeavesMainOnly(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "Renovate's log job signs in from weave's main only",
+		stage: "2-project-factory",
+		file:  "renovate-log-sign-in.tftest.hcl",
+	})
+}

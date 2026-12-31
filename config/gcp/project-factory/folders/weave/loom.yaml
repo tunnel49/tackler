@@ -42,6 +42,19 @@ workload_identity_pools:
           && assertion.run_attempt == '1'))
         attribute_mapping:
           attribute.repo_env: "assertion.repository + ':' + assertion.environment"
+      # tunnel49/weave, which has no project of its own: only the job that sends Renovate's log to Grafana.
+      weave:
+        identity_provider:
+          oidc:
+            template: github
+        attribute_condition: >-
+          assertion.repository == 'tunnel49/weave'
+          && assertion.repository_id == '1508440092'
+          && assertion.repository_owner_id == '4225280'
+          && assertion.ref == 'refs/heads/main'
+          && assertion.environment == 'renovate-log'
+        attribute_mapping:
+          attribute.repo_env: "assertion.repository + ':' + assertion.environment"
 
 # The sandbox's artifact key (key ring and key named t49-<6 random characters>; label
 # tackler-role=sandbox-artifacts): encrypt and decrypt only, for one GitHub environment per
@@ -94,6 +107,18 @@ secrets:
     iam:
       roles/secretmanager.secretAccessor:
         - $github_environment:github/tunnel49/loom:build
+      roles/secretmanager.viewer:
+        - group:gcp-organization-admins@tunnel49.net
+      roles/secretmanager.secretVersionAdder:
+        - group:gcp-organization-admins@tunnel49.net
+  # The key weave sends Renovate's log to Grafana Cloud with: a token of the access policy renovate-log, which
+  # may only write logs. Stage 3-weave adds it (config/weave/grafana.yaml).
+  renovate-grafana-key:
+    global_replica_locations:
+      europe-north1:
+    iam:
+      roles/secretmanager.secretAccessor:
+        - $github_environment:github/tunnel49/weave:renovate-log
       roles/secretmanager.viewer:
         - group:gcp-organization-admins@tunnel49.net
       roles/secretmanager.secretVersionAdder:
