@@ -15,11 +15,15 @@ override_module {
 override_module {
   target = module.grafana_repository
 }
+override_module {
+  target = module.grafana_alerts
+}
 
 # Plan's placeholders for Tackler's keys.
 variables {
   token_temporal = "none"
   token_grafana  = "none"
+  token_claude   = "none"
 }
 
 run "the_access_policy_of_renovates_log_job" {
