@@ -27,10 +27,10 @@ run "the_sandboxs_jobs_by_who_started_the_run" {
   command = apply
 
   assert {
-    condition = [for p in flatten([for u in module.unit : values(u.providers)]) : p.attribute_condition] == [join(" && ", [
+    condition = module.unit["weave"].providers["loom/github/loom"].attribute_condition == join(" && ", [
       "assertion.repository == 'tunnel49/loom' && assertion.repository_id == '1489577150' && assertion.repository_owner_id == '4225280' && assertion.ref == 'refs/heads/main'",
       "(!(assertion.environment in ['prepare', 'act', 'finalize']) || assertion.event_name == 'push' || (assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '41898282' && assertion.run_attempt == '1'))",
-    ])]
-    error_message = "the one provider doesn't admit the sandbox's environments only from a push, or from the first attempt of a run that a workflow started with its own token"
+    ])
+    error_message = "the provider loom doesn't admit the sandbox's environments only from a push, or from the first attempt of a run that a workflow started with its own token"
   }
 }

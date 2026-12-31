@@ -283,12 +283,14 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
   role and member, members as for a key. No version is declared or read, so no value is in code,
   plan or state. Loom's are `temporal-api-key` (its environment `build`; stage `3-weave` adds the value),
-  `claude-token` (`act`) and `grafana-write-key` (`build`), both added by hand in Google Cloud's console.
+  `claude-token` (`act`; added by hand in Google Cloud's console) and `grafana-write-key` (`build`; stage `3-weave` again). Loom's project
+  also holds weave's one secret, `renovate-grafana-key` (weave's environment `renovate-log`; stage `3-weave`).
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
   written and FAST's GitHub mapping merged with its `attribute_mapping` (Loom's maps
-  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). Loom's condition also
+  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). Loom's project has two: `weave`
+  admits only weave's environment `renovate-log` on `main`, and `loom` loom's `main`. The condition of `loom` also
   keeps every step of its factory in a Temporal flow: the sandbox's environments (`prepare`, `act`,
   `finalize`) get in only from the first attempt of a run that a workflow started with its own token, as
   `build.yaml` does, or from a push to `main`, which runs only the step `trial`. A step that a person or a
@@ -362,7 +364,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
   repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
   reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of
-  tackler, all imported (`maintenance.tf`, `imports/`; tackler#476). One taken out is only forgotten.
+  tackler, and `repo-setup`, `planning`, `readonly`, `github-pages`, `prepare`, `act`, `finalize` and `build` of loom, all
+  imported (`maintenance.tf`, `imports/`). Only `main` may use them, but for tackler's `plan`. One taken out is only forgotten.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -374,7 +377,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
+  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. The Status `Draft` is GitHub's issue status of that name, for an issue that is still being written or checked: `Board` and `Starred` leave it out, `By type` shows it. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
