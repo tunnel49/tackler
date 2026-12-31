@@ -307,13 +307,13 @@ func moduleChanges(s *liveStage, module, plan string) map[string]planChange {
 	return changes
 }
 
-// Scenario: The described Weave project plans no change
+// Scenario: The described Weave project plans no change to the project
 // Scenario: The By type view is planned to be replaced
-func TestTheDescribedWeaveProjectPlansOnlyChangesToViews(t *testing.T) {
+func TestTheDescribedWeaveProjectPlansNoChangeToTheProject(t *testing.T) {
 	t.Parallel()
 	_, changes := seededPlan(t, "module.planning", projectTargets, describedWeave(t))
 	want := map[string][]string{
-		weaveProject: {"no-op"}, weaveOptions: {"no-op"}, weaveKind: {"create"}, weaveBoard: {"update"}, weaveByType: {"delete", "create"}, weavePulls: {"create"}, weaveNeeds: {"create"}, weaveStarred: {"create"},
+		weaveProject: {"no-op"}, weaveOptions: {"update"}, weaveKind: {"create"}, weaveBoard: {"update"}, weaveByType: {"delete", "create"}, weavePulls: {"create"}, weaveNeeds: {"create"}, weaveStarred: {"create"},
 	}
 	for address, c := range changes {
 		if !slices.Equal(c.Change.Actions, want[address]) {
@@ -385,7 +385,7 @@ func liveWeave(t *testing.T, descs map[string]importdesc.Description) *githubapi
 	return api
 }
 
-// onlyTheseWrites says whether writes make the field PR kind, change one view, delete one and make By type, Pull requests,
+// onlyTheseWrites says whether writes set the Status options, make the field PR kind, change one view, delete one and make By type, Pull requests,
 // Needs approval and Starred, in any order but with By type made after the delete, and the views grouped by the field after the field.
 func onlyTheseWrites(writes []string) bool {
 	at := func(text string) int {
@@ -395,10 +395,11 @@ func onlyTheseWrites(writes []string) bool {
 	pulls, needs := at(`"name":"Pull requests"`), at(`"name":"Needs approval"`)
 	starred := at(`"name":"Starred"`)
 	updated, field := at("updateProjectV2View"), at("createProjectV2Field")
-	return len(writes) == 7 && starred >= 0 && field >= 0 && field < pulls && field < needs && updated >= 0 && deleted >= 0 && deleted < byType
+	options := at(`"name":"Draft"`)
+	return len(writes) == 8 && options >= 0 && strings.Contains(writes[options], "updateProjectV2Field") && starred >= 0 && field >= 0 && field < pulls && field < needs && updated >= 0 && deleted >= 0 && deleted < byType
 }
 
-// Scenario: The Weave project is imported without a write
+// Scenario: The Weave project is imported with one Status option more
 // Scenario: The By type view is imported and replaced
 // Scenario: The field is made before the views grouped by it
 // (With the repository's own maintenance.tf, whose import blocks the harness takes out of the
@@ -435,7 +436,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 		switch address {
 		case weaveByType:
 			want = []string{"delete", "create"}
-		case weaveBoard:
+		case weaveOptions, weaveBoard:
 			want = []string{"update"}
 		}
 		if len(c.Change.Importing) == 0 || !slices.Equal(c.Change.Actions, want) {
@@ -456,7 +457,7 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 	// The saved plan holds every input but the ephemeral tokens.
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
 	if got := projectWrites(api.Requests()); !onlyTheseWrites(got) {
-		t.Errorf("the writes %v, want only PR kind made, Board changed, By type deleted and made, Starred made, and Pull requests and Needs approval made after PR kind", got)
+		t.Errorf("the writes %v, want only the Status options set, PR kind made, Board changed, By type deleted and made, Starred made, and Pull requests and Needs approval made after PR kind", got)
 	}
 	if got := viewNames(api, 2); !slices.Equal(got, []string{"Board", "By type", "Needs approval", "Pull requests", "Starred"}) {
 		t.Errorf("project 2 has the views %v, want Board, By type, Needs approval, Pull requests and Starred once each", got)
