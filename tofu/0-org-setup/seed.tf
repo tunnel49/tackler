@@ -295,6 +295,20 @@ resource "google_secret_manager_secret" "grafana" {
   depends_on = [google_project_service.seed]
 }
 
+# The key our Grafana starts a Claude thread with when an alert holds, made at Claude and added here by hand (config/keys/).
+resource "google_secret_manager_secret" "claude" {
+  project   = var.seed_project
+  secret_id = "claude-thread-key"
+  replication {
+    user_managed {
+      replicas {
+        location = var.location
+      }
+    }
+  }
+  depends_on = [google_project_service.seed]
+}
+
 resource "google_service_account" "iac" {
   for_each     = local.iac_accounts
   project      = var.seed_project

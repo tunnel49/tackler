@@ -324,13 +324,14 @@ func (j job) apply(stage string, env []string, stdout, stderr io.Writer) int {
 
 // ownedKey is one of Tackler's own keys for another service: the input a stage declares to get it, the
 // secret in the seed project that holds it, and the service's name (openspec/specs/stage-apply, "Apply
-// gives Tackler's Temporal key to the stage that asks for it" and the same for Grafana).
+// gives Tackler's Temporal key to the stage that asks for it" and the same for Grafana and Claude).
 type ownedKey struct{ input, secret, service string }
 
 var (
 	temporalKey = ownedKey{"token_temporal", "temporal-admin-key", "Temporal Cloud"}
 	grafanaKey  = ownedKey{"token_grafana", "grafana-admin-key", "Grafana Cloud"}
-	ownKeys     = []ownedKey{temporalKey, grafanaKey}
+	claudeKey   = ownedKey{"token_claude", "claude-thread-key", "Claude"}
+	ownKeys     = []ownedKey{temporalKey, grafanaKey, claudeKey}
 )
 
 // ownKey reads Tackler's key for a service with the job's own sign-in, and masks it.

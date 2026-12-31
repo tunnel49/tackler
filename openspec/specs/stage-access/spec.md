@@ -12,7 +12,7 @@ must not widen a read-only identity.
 A run in this repository's `plan` environment SHALL be able to act as each read-only
 identity (FAST's `iac-*-ro`), and list the keys of the key ring (names and labels), their
 versions (states), the seed project's buckets (names and labels), and the versions of
-`temporal-admin-key` and `grafana-admin-key`. It SHALL hold no other access in Google Cloud: no read-write identity,
+the secrets for Tackler's own keys. It SHALL hold no other access in Google Cloud: no read-write identity,
 nothing else on the key ring, no key's material or use, no signing with any App's
 key, no secret's value.
 
@@ -27,7 +27,7 @@ key, no secret's value.
 
 #### Scenario: The plan environment holds nothing else
 - **WHEN** stage 0 is planned with the test inputs
-- **THEN** no planned grant other than those four, the key ring's `tacklerKeyLister` grant, the seed project's `tacklerBucketLister` grant, and `roles/secretmanager.viewer` on `temporal-admin-key` and on `grafana-admin-key` names the `plan` environment
+- **THEN** no planned grant other than those four, the key ring's `tacklerKeyLister` grant, the seed project's `tacklerBucketLister` grant, and `roles/secretmanager.viewer` on `temporal-admin-key`, on `grafana-admin-key` and on `claude-thread-key` names the `plan` environment
 - **AND** in particular none on a read-write identity, any state or App key (the read-only App's included), `gandi-read`, `gandi-write` or `github-app-signin`, and none of `roles/cloudkms.viewer` on the key ring
 
 ### Requirement: Only approved runs act as a read-write identity, sign with an App's key or read a Gandi token
@@ -288,10 +288,10 @@ on anything else than a branch (a tag, a pull request's merge ref) SHALL be refu
 - **THEN** the only grant to `iac-weave-rw` on a folder, project, secret or the organization is `roles/secretmanager.secretVersionAdder` on the folder `units`
 
 ### Requirement: Only approved Apply runs read Tackler's own keys
-Approved runs of the `apply` environment SHALL be the only ones that can read `temporal-admin-key` and `grafana-admin-key`.
+Approved runs of the `apply` environment SHALL be the only ones that can read `temporal-admin-key`, `grafana-admin-key` and `claude-thread-key`.
 The organization's admin group SHALL be able to see them and add versions to them, and SHALL get no role on
 them that reads a value. Runs of the `plan` environment SHALL be able to see their versions, never a value.
 
 #### Scenario: Who reaches the secrets of Tackler's own keys
 - **WHEN** stage 0 is planned with the test inputs and the repository's configuration
-- **THEN** exactly five grants are planned on each of `temporal-admin-key` and `grafana-admin-key`: `roles/secretmanager.secretAccessor` to approved `apply` runs, `roles/secretmanager.viewer` to them and to runs of the `plan` environment, and `roles/secretmanager.viewer` and `roles/secretmanager.secretVersionAdder` to `gcp-organization-admins@tunnel49.net`
+- **THEN** exactly five grants are planned on each of `temporal-admin-key`, `grafana-admin-key` and `claude-thread-key`: `roles/secretmanager.secretAccessor` to approved `apply` runs, `roles/secretmanager.viewer` to them and to runs of the `plan` environment, and `roles/secretmanager.viewer` and `roles/secretmanager.secretVersionAdder` to `gcp-organization-admins@tunnel49.net`
