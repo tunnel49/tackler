@@ -41,6 +41,8 @@ func TestANewRepositoryGetsItsSettingsAndRulesetsInTheSameApply(t *testing.T) {
 	t.Parallel()
 	api := githubapi.New(t)
 	api.SetRepo("tunnel49/tackler")
+	api.SetRepo("tunnel49/loom") // its environments are in the module too, with their reviewer
+	api.SetUsers("noclearreaction")
 	api.SetRepository("tunnel49/loom-template", githubapi.Repository{IsTemplate: true})
 	s := newLiveStage(t, "2-github", api, "")
 	s.plant("2-github", "tackler-and-new.repos.yaml", "config/github/repos.yaml")
@@ -70,6 +72,8 @@ func TestARepositoryIsRenamedWithItsNoteNotCreatedAgain(t *testing.T) {
 	t.Parallel()
 	api := githubapi.New(t)
 	api.SetRepo("tunnel49/tackler")
+	api.SetRepo("tunnel49/loom") // its environments are in the module too, with their reviewer
+	api.SetUsers("noclearreaction")
 	api.SetRepository("tunnel49/loom-template", githubapi.Repository{IsTemplate: true})
 	s := newLiveStage(t, "2-github", api, "")
 	s.plant("2-github", "tackler-and-new.repos.yaml", "config/github/repos.yaml")

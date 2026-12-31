@@ -36,12 +36,20 @@ run "the_repositories_environments_are_configured" {
   command = plan
 
   assert {
-    condition     = toset(keys(module.repos.environments)) == toset(["tackler/plan", "tackler/apply", "tackler/app-import"])
-    error_message = "stage 2 does not plan exactly tackler's environments plan, apply and app-import"
+    condition = toset(keys(module.repos.environments)) == toset([
+      "tackler/plan", "tackler/apply", "tackler/app-import",
+      "loom/repo-setup", "loom/planning", "loom/readonly", "loom/github-pages",
+      "loom/prepare", "loom/act", "loom/finalize", "loom/build",
+    ])
+    error_message = "stage 2 does not plan exactly the environments of tackler and loom that the configuration lists"
   }
   assert {
     condition     = alltrue([for key, e in module.repos.environments : key == "${e.repository}/${e.name}"])
     error_message = "an environment is not planned for its own repository and name"
+  }
+  assert {
+    condition     = alltrue([for key, e in module.repos.environments : e.branches == toset(["main"]) if key != "tackler/plan"])
+    error_message = "an environment other than tackler's plan is open to more than main"
   }
   assert {
     condition     = module.repos.environments["tackler/plan"].branches == null

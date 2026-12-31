@@ -1,0 +1,19 @@
+{
+  "to": "module.repos.github_repository_environment.this[\"loom/repo-setup\"]",
+  "id": "loom/repo-setup",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "loom/repo-setup",
+    "repository": "loom",
+    "name": "repo-setup",
+    "reviewers": [
+      "noclearreaction"
+    ],
+    "prevent_self_review": false,
+    "admins_can_bypass": true,
+    "branches": [
+      "main"
+    ]
+  }
+}

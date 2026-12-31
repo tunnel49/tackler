@@ -1,0 +1,4 @@
+- [x] Scenario "The repositories' environments are configured"
+- [x] Scenario "The live environments are imported unchanged"
+- [x] Scenario "Loom's open environments are limited to main"
+- [x] `docs/settings-by-hand.md` names only what Tackler leaves out

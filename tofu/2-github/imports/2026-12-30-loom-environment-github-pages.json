@@ -1,0 +1,17 @@
+{
+  "to": "module.repos.github_repository_environment.this[\"loom/github-pages\"]",
+  "id": "loom/github-pages",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "loom/github-pages",
+    "repository": "loom",
+    "name": "github-pages",
+    "reviewers": [],
+    "prevent_self_review": false,
+    "admins_can_bypass": true,
+    "branches": [
+      "main"
+    ]
+  }
+}
