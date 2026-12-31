@@ -399,6 +399,20 @@ func onlyTheseWrites(writes []string) bool {
 	return len(writes) == 8 && options >= 0 && strings.Contains(writes[options], "updateProjectV2Field") && starred >= 0 && field >= 0 && field < pulls && field < needs && updated >= 0 && deleted >= 0 && deleted < byType
 }
 
+// statusOptionIDs are the IDs of project 2's Status options, by name.
+func statusOptionIDs(t *testing.T, api *githubapi.Server) map[string]string {
+	t.Helper()
+	field, ok := api.ProjectFieldNamed("tunnel49", 2, "Status")
+	if !ok || len(field.Options) == 0 {
+		t.Fatal("project 2 has no Status options")
+	}
+	ids := map[string]string{}
+	for _, o := range field.Options {
+		ids[o.Name] = o.ID
+	}
+	return ids
+}
+
 // Scenario: The Weave project is imported with one Status option more
 // Scenario: The By type view is imported and replaced
 // Scenario: The field is made before the views grouped by it
@@ -454,10 +468,18 @@ func TestTheWeaveProjectIsImported(t *testing.T) {
 		t.Errorf("the plan differs from the sealed one: %+v (%v)", differ, err)
 	}
 
+	before := statusOptionIDs(t, api)
 	// The saved plan holds every input but the ephemeral tokens.
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
 	if got := projectWrites(api.Requests()); !onlyTheseWrites(got) {
 		t.Errorf("the writes %v, want only the Status options set, PR kind made, Board changed, By type deleted and made, Starred made, and Pull requests and Needs approval made after PR kind", got)
+	}
+	// An option sent without its ID is a new one, and the items that had it lose their Status.
+	after := statusOptionIDs(t, api)
+	for name, id := range before {
+		if after[name] != id {
+			t.Errorf("the Status option %s has the ID %q after the apply, want %q", name, after[name], id)
+		}
 	}
 	if got := viewNames(api, 2); !slices.Equal(got, []string{"Board", "By type", "Needs approval", "Pull requests", "Starred"}) {
 		t.Errorf("project 2 has the views %v, want Board, By type, Needs approval, Pull requests and Starred once each", got)
