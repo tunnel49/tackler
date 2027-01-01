@@ -26,26 +26,3 @@ dashboards:
     url: https://github.com/tunnel49/weave
     branch: main
     path: grafana/
-
-# Where an alert goes: a call to Claude, which starts a thread that looks into it (tunnel49/weave#126). The key to that
-# address is made by hand (config/keys/claude-thread-key.md). A new date in key_since makes the next Apply hand a new key on.
-receiver:
-  name: claude-thread
-  url: https://api.anthropic.com/v1/claude_code/routines/trig_01AreVxpxDPvY7PBNUt6jHDF/fire
-  headers: { anthropic-version: "2023-06-01" }
-  key_since: "2026-12-31"
-
-# What to be told of. An alert holds while its query on Grafana's logs answers more than 0, and calls once, five minutes
-# after it began. interval, how often it is asked, stays under five minutes. An alert taken out here stays at Grafana until a
-# person deletes it.
-alerts:
-  # A workflow that sends its log ends it with a line "run ended", whichever workflow it is.
-  run-failed:
-    title: A run ended badly
-    query: sum(count_over_time({service_name=~".+"} | event="run ended" | result!="success" [10m]))
-    interval: 1m
-  # It runs every Monday. A run that only shows what it would do doesn't count.
-  renovate-missing:
-    title: Renovate didn't run for eight days
-    query: absent_over_time({service_name="renovate"} | event="run ended" | dry_run="false" [8d])
-    interval: 4m
