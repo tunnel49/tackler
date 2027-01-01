@@ -496,8 +496,8 @@ never works. Notifications are grouped by `alertname` and wait `groupWait` 5 min
 Stage `3-weave` runs the program (`modules/grafana-alerts`) with `receiver` and `alerts` in `config/weave/grafana.yaml`, when anything there
 changes. The receiver is Claude's address for the scheduled task "Look into a Grafana alert", which starts a thread. Its key is made by hand
 (`config/keys/claude-thread-key.md`) and reaches the stage as `token_claude`, as `token_grafana` does. OpenTofu can't see that a key has
-changed, so `key_since` holds the day it was made: a new day runs the program again. The call holds the alert's text, but Claude's address
-ignores it, so the thread finds out for itself what is wrong.
+changed, so `key_since` holds the day it was made: a new day runs the program again. Claude's address reads only the field `text`, so the
+receiver's `payload` puts Grafana's own message there: the alert's name and labels, and the error when its query failed.
 
 ## Keys made by hand (spec: `hand-made-keys`)
 

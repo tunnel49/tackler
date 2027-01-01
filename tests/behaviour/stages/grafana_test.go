@@ -123,6 +123,8 @@ func TestThePlanShowsTheReceiverAndTheAlerts(t *testing.T) {
 				`"https://api.anthropic.com/v1/claude_code/routines/`,
 				`"1978734"`,
 				`key_since`,
+				// The call names the alert in the one field Claude reads.
+				`{{ coll.Dict \"text\" (tmpl.Exec \"default.message\" .) | data.ToJSON }}`,
 				`run-failed`,
 				`"A run ended badly"`,
 				`renovate-missing`,
