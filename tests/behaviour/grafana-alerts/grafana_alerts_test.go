@@ -23,12 +23,13 @@ type result struct {
 }
 
 type input struct {
-	receiver, url, headers, alerts, key, tackler, payload string
+	receiver, url, headers, alerts, key, tackler string
 }
 
 func first() input {
-	return input{receiver: "example-receiver", url: "https://example.test/hook", headers: `{"X-Example":"one"}`, alerts: `[{"name":"a-one","title":"One","query":"count_over_time({a=\"b\"}[10m])","interval":"1m"},
-		  {"name":"a-two","title":"Two","query":"sum(rate({c=\"d\"}[10m]))","interval":"2m"}]`, key: key, tackler: grafanacloud.Token}
+	return input{"example-receiver", "https://example.test/hook", `{"X-Example":"one"}`,
+		`[{"name":"a-one","title":"One","query":"count_over_time({a=\"b\"}[10m])","interval":"1m"},
+		  {"name":"a-two","title":"Two","query":"sum(rate({c=\"d\"}[10m]))","interval":"2m"}]`, key, grafanacloud.Token}
 }
 
 func run(t *testing.T, cloud *grafanacloud.Server, g *grafanainstance.Alerts, in input) result {
@@ -36,9 +37,6 @@ func run(t *testing.T, cloud *grafanacloud.Server, g *grafanainstance.Alerts, in
 	args := []string{"-stack", "tunnel49", "-stack-id", "1978734", "-receiver", in.receiver, "-url", in.url, "-alerts", in.alerts}
 	if in.headers != "" {
 		args = append(args, "-headers", in.headers)
-	}
-	if in.payload != "" {
-		args = append(args, "-payload", in.payload)
 	}
 	var out bytes.Buffer
 	code := grafanaalerts.Main(args, []string{"RECEIVER_KEY=" + in.key, "TF_VAR_token_grafana=" + in.tackler,
@@ -164,52 +162,6 @@ func TestWithoutExtraHeaders(t *testing.T) {
 	ok(t, run(t, cloud, g, in))
 	if _, s := settings(g); !reflect.DeepEqual(s["headers"], map[string]any{}) {
 		t.Errorf("headers = %v, want an empty map", s["headers"])
-	}
-}
-
-const template = `{{ coll.Dict "text" (tmpl.Exec "default.message" .) | data.ToJSON }} "q" {'}`
-
-// Scenario: The receiver is given a template for its body
-func TestTheReceiverIsGivenATemplateForItsBody(t *testing.T) {
-	cloud, g := fakes(t)
-	in := first()
-	in.payload = template
-	ok(t, run(t, cloud, g, in))
-	_, s := settings(g)
-	want := map[string]any{"url": "https://example.test/hook", "httpMethod": "POST", "authorization_scheme": "Bearer",
-		"authorization_credentials": key, "headers": map[string]any{"X-Example": "one"},
-		"payload": map[string]any{"template": template}}
-	if !reflect.DeepEqual(s, want) {
-		t.Errorf("settings = %v", s)
-	}
-}
-
-// Scenario: The receiver is given no template
-func TestTheReceiverIsGivenNoTemplate(t *testing.T) {
-	cloud, g := fakes(t)
-	ok(t, run(t, cloud, g, first()))
-	if _, s := settings(g); s["payload"] != nil {
-		t.Errorf("payload = %v, want none", s["payload"])
-	} else if _, there := s["payload"]; there {
-		t.Errorf("settings has a payload key: %v", s)
-	}
-}
-
-// Scenario: A receiver that is there gets a template, and loses it again
-func TestAReceiverThatIsThereGetsATemplateAndLosesItAgain(t *testing.T) {
-	cloud, g := fakes(t)
-	ok(t, run(t, cloud, g, first()))
-	in := first()
-	in.payload = template
-	ok(t, run(t, grafanacloud.New(t), g, in))
-	if _, s := settings(g); !reflect.DeepEqual(s["payload"], map[string]any{"template": template}) {
-		t.Errorf("after the first run: %v", s)
-	}
-	ok(t, run(t, grafanacloud.New(t), g, first()))
-	if _, s := settings(g); s["payload"] != nil {
-		t.Errorf("after the second run: %v", s)
-	} else if _, there := s["payload"]; there {
-		t.Errorf("settings still has a payload key: %v", s)
 	}
 }
 
