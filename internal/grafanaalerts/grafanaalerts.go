@@ -56,6 +56,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 	receiver := flags.String("receiver", "", "the receiver's name")
 	address := flags.String("url", "", "the address the receiver calls")
 	headersJSON := flags.String("headers", "", "the extra headers, a JSON object of names and values")
+	payload := flags.String("payload", "", "a template, in Grafana's template language, for the body of the receiver's call (may be left out)")
 	alertsJSON := flags.String("alerts", "", "a JSON list of alerts with name, title, query and interval")
 	if flags.Parse(args) != nil {
 		return 1
@@ -126,6 +127,13 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 		}); err != nil {
 			return err
 		}
+		recvSettings := map[string]any{
+			"url": *address, "httpMethod": "POST", "authorization_scheme": "Bearer",
+			"authorization_credentials": key, "headers": headers,
+		}
+		if *payload != "" {
+			recvSettings["payload"] = map[string]any{"template": *payload}
+		}
 		if err := set(api("notifications.alerting.grafana.app", "receivers"), "receiver", *receiver, true, map[string]any{
 			"apiVersion": "notifications.alerting.grafana.app/v1beta1", "kind": "Receiver",
 			"metadata": map[string]any{"name": *receiver},
@@ -133,10 +141,7 @@ func Main(args, env []string, stdout, stderr io.Writer) int {
 				"title": *receiver,
 				"integrations": []any{map[string]any{
 					"type": "webhook", "version": "v1", "disableResolveMessage": true,
-					"settings": map[string]any{
-						"url": *address, "httpMethod": "POST", "authorization_scheme": "Bearer",
-						"authorization_credentials": key, "headers": headers,
-					},
+					"settings": recvSettings,
 				}},
 			},
 		}); err != nil {
