@@ -18,8 +18,8 @@ runs:
         GO_VERSION: "1.27.5"
         GO_SHA256: 4759eb3a2fe575e774414e1d470f4ba6306dabcd41721064d788ef09836a1476     # golang.org/toolchain v0.0.1-go1.27.5.linux-amd64.zip
         # renovate: datasource=github-release-attachments depName=opentofu/opentofu
-        TOFU_VERSION: "1.13.11"
-        TOFU_SHA256: a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44   # tofu_1.13.11_linux_amd64.tar.gz
+        TOFU_VERSION: "1.13.13"
+        TOFU_SHA256: a3abfbe70027d0fe860b3c47d8fb4cdc7c306a74cc7ffaf1761cd7a99234088f   # tofu_1.13.13_linux_amd64.tar.gz
       run: |
         set -euo pipefail
         [ "$(uname -sm)" = "Linux x86_64" ] || { echo "::error::install-toolchain pins linux/amd64 only"; exit 1; }
