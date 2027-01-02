@@ -11,7 +11,6 @@ mock_provider "grafana" {}
 variables {
   token_temporal = "none"
   token_grafana  = "none"
-  token_claude   = "none"
 }
 
 run "apply_with_the_namespace" {
@@ -26,9 +25,6 @@ run "apply_with_the_namespace" {
   }
   override_module {
     target = module.grafana_repository
-  }
-  override_module {
-    target = module.grafana_alerts
   }
 }
 
