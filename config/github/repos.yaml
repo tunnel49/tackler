@@ -18,7 +18,7 @@
 # narrows them for the default branch) and auto-merge. Left out, the same (tackler#301).
 # allow_auto_merge: on only where behaviour tests have to pass before a merge and no merge needs an
 # Apply after it: a pull request with auto-merge on goes in once it is approved and green
-# (tackler#399). In dialekt it is for Renovate's small updates (weave/ADR-0040).
+# (tackler#399). In dialekt and weave it is for Renovate's small updates (weave/ADR-0040).
 # topics: all of the repository's topics, in lower case; one added by hand is taken off again. The
 # topic loom marks a repository Loom's automation works on, so tackler, weave, starling,
 # dialekt and samples have none. Left out, the same (tackler#313).
@@ -77,7 +77,7 @@ weave:
   allow_squash_merge: true
   allow_merge_commit: true
   allow_rebase_merge: true
-  allow_auto_merge: false
+  allow_auto_merge: true
   topics: []
 starling:
   create: {visibility: public}

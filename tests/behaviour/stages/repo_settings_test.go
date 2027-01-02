@@ -188,11 +188,11 @@ func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	}
 }
 
-// Scenario: Every repository has no wiki and every merge method, and only loom and dialekt have auto-merge
-func TestEveryRepositoryHasNoWikiAndEveryMergeMethodAndOnlyLoomAndDialektHaveAutoMerge(t *testing.T) {
+// Scenario: Every repository has no wiki and every merge method, and only loom, dialekt and weave have auto-merge
+func TestEveryRepositoryHasNoWikiAndEveryMergeMethodAndOnlyLoomDialektAndWeaveHaveAutoMerge(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Every repository has no wiki and every merge method, and only loom and dialekt have auto-merge",
+		name:  "Every repository has no wiki and every merge method, and only loom, dialekt and weave have auto-merge",
 		stage: "2-github",
 		file:  "every-repo-on-off-settings.tftest.hcl",
 	})

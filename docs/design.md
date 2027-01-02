@@ -335,8 +335,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki and every merge method allowed (tackler#301; the organization's ruleset
-  decides what the default branch takes), auto-merge on loom and dialekt only, where behaviour tests
-  have to pass before a merge (tackler#399), and issues from
+  decides what the default branch takes), auto-merge on loom, dialekt and weave only, where behaviour
+  tests have to pass before a merge (tackler#399), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
 - **New repositories:** a repository listed there with `create` (visibility, optional template) is
