@@ -1,6 +1,6 @@
-// Package grafanasignin is the sign-in the programs that set something up in a stack's own Grafana have in
-// common (grafanarepository, grafanaalerts): a service account made for the run, whose token lasts ten
-// minutes, deleted before the program ends (spec grafana-cloud).
+// Package grafanasignin is the sign-in of a program that sets something up in a stack's own Grafana
+// (grafanarepository): a service account made for the run, whose token lasts ten minutes, deleted before
+// the program ends (spec grafana-cloud).
 package grafanasignin
 
 import (
@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/tunnel49/tackler/internal/keymaker"
@@ -62,47 +61,4 @@ func Run(env []string, what, prefix, stack string, now func() time.Time, stderr 
 		return stop(what + ": " + err.Error())
 	}
 	return 0
-}
-
-// Redactor is a writer that replaces secrets, also as JSON writes them, by [hidden] before it passes
-// text on.
-type Redactor struct {
-	W io.Writer
-
-	mu      sync.Mutex
-	secrets []string
-}
-
-// Add makes the writer hide s from now on.
-func (r *Redactor) Add(s string) {
-	if s == "" {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	forms := []string{s}
-	if b, err := json.Marshal(s); err == nil {
-		forms = append(forms, string(b[1:len(b)-1]))
-	}
-	var plain strings.Builder
-	enc := json.NewEncoder(&plain)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(s) == nil {
-		p := strings.TrimSpace(plain.String())
-		forms = append(forms, p[1:len(p)-1])
-	}
-	r.secrets = append(r.secrets, forms...)
-}
-
-func (r *Redactor) Write(p []byte) (int, error) {
-	r.mu.Lock()
-	text := string(p)
-	for _, s := range r.secrets {
-		text = strings.ReplaceAll(text, s, "[hidden]")
-	}
-	r.mu.Unlock()
-	if _, err := r.W.Write([]byte(text)); err != nil {
-		return 0, err
-	}
-	return len(p), nil
 }
