@@ -1,4 +1,4 @@
-# Scenario: Every repository has no wiki and every merge method, and only loom has auto-merge
+# Scenario: Every repository has no wiki and every merge method, and only loom and dialekt have auto-merge
 # (openspec/specs/github-repo-settings/spec.md.)
 # Runs with the repository's config/github/repos.yaml.
 
@@ -31,7 +31,7 @@ variables {
 # Google, stood in for.
 mock_provider "google" {}
 
-run "every_repository_has_no_wiki_and_every_merge_method_and_only_loom_has_auto_merge" {
+run "every_repository_has_no_wiki_and_every_merge_method_and_only_loom_and_dialekt_have_auto_merge" {
   command = plan
 
   assert {
@@ -43,8 +43,8 @@ run "every_repository_has_no_wiki_and_every_merge_method_and_only_loom_has_auto_
     error_message = "a listed repository is not planned with its wiki off"
   }
   assert {
-    condition     = alltrue([for name, s in module.repos.settings : s.allow_auto_merge == (name == "loom")])
-    error_message = "auto-merge is not planned on for loom and off for every other listed repository"
+    condition     = alltrue([for name, s in module.repos.settings : s.allow_auto_merge == contains(["loom", "dialekt"], name)])
+    error_message = "auto-merge is not planned on for loom and dialekt and off for every other listed repository"
   }
   assert {
     condition     = alltrue([for s in module.repos.settings : s.allow_squash_merge && s.allow_merge_commit && s.allow_rebase_merge])
