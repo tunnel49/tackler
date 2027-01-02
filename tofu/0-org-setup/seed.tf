@@ -49,6 +49,8 @@ resource "google_project_service" "seed" {
     "essentialcontacts.googleapis.com",
     "artifactregistry.googleapis.com",
     "run.googleapis.com",
+    "billingbudgets.googleapis.com",
+    "monitoring.googleapis.com",
   ])
   project                    = var.seed_project
   service                    = each.key

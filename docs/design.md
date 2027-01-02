@@ -126,7 +126,7 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   project has `depends_on` on them, so a run on a new seed project turns them on first
   (checked by `tofu/0-org-setup/tests/apis.tftest.hcl`). The baseline adds main's `orgpolicy`,
   `logging` and `essentialcontacts` to the same set, so the first run turns them on too
-  (turning an API on creates nothing).
+  (turning an API on creates nothing). `billingbudgets` and `monitoring` are for the budget.
 - **Folder `units`** (`organization.tf`): made directly under `organizations/<org_id>`;
   the roles configured on it are granted on it by reference. Folders take no labels.
 - **Unit folders** (`organization.tf`, spec `unit-folders`; from stage 1, change
@@ -169,6 +169,10 @@ each unit inside it, and the object it hands on in `iac-outputs`; and the organi
   it isn't its owner: it holds stage 0's custom role
   `tacklerProjectUpdater` (only `resourcemanager.projects.update`) on it, and the project's
   update waits for that grant (tackler#211, after Apply 50311511887 got 403).
+- **Budget:** `google_billing_budget.all` covers the whole billing account, $10 a month. It warns by mail and stops
+  nothing. The mail goes to the billing account's administrators and users, and through a mail channel in the seed
+  project (`google_monitoring_notification_channel.alerts`) to the alert address, since Cloud Identity Free has no
+  mailboxes.
 - **Request logs:** the seed project stores no log line for a call to a Cloud Run service
   (`google_logging_project_exclusion.requests`), so that calls can't run up a bill. What a service writes itself is kept.
 - **The logs project's random ID:** a project ID can't change and stays taken after deletion,
