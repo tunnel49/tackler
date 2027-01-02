@@ -56,7 +56,7 @@ run "the_repositories_rulesets_are_configured" {
       "loom/loom-main"     = tomap({ "ci" = 15368, "pr-title" = 15368 })
       "temple/loom-main"   = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
       "dialekt/loom-main"  = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
-      "weave/main"         = tomap({ "pr-title / pr-title" = 15368 })
+      "weave/main"         = tomap({ "ci" = 15368, "pr-title / pr-title" = 15368 })
     }
     error_message = "a default branch's ruleset does not require exactly its checks, each from its App"
   }
