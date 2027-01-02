@@ -1,0 +1,15 @@
+{
+  "to": "module.repos.github_repository_environment.this[\"loom/act\"]",
+  "id": "loom/act",
+  "provider": "provider[\"tunnel49.local/tackler/github\"].repos",
+  "schema_version": 0,
+  "attributes": {
+    "id": "loom/act",
+    "repository": "loom",
+    "name": "act",
+    "reviewers": [],
+    "prevent_self_review": false,
+    "admins_can_bypass": true,
+    "branches": null
+  }
+}

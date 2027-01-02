@@ -8,7 +8,7 @@ import (
 
 // The scenarios of openspec/specs/grafana-cloud on stage 3-weave.
 
-// Requirement: Loom's builds may only write traces to our stack
+// Requirement: Loom's builds may only write traces, metrics and rules to our stack
 
 // Scenario: The access policy of Loom's builds
 func TestTheAccessPolicyOfLoomsBuilds(t *testing.T) {
@@ -17,6 +17,18 @@ func TestTheAccessPolicyOfLoomsBuilds(t *testing.T) {
 		name:  "The access policy of Loom's builds",
 		stage: "3-weave",
 		file:  "grafana-policy.tftest.hcl",
+	})
+}
+
+// Requirement: Renovate's log job may only write logs to our stack
+
+// Scenario: The access policy of Renovate's log job
+func TestTheAccessPolicyOfRenovatesLogJob(t *testing.T) {
+	t.Parallel()
+	runScenario(t, scenario{
+		name:  "The access policy of Renovate's log job",
+		stage: "3-weave",
+		file:  "renovate-log-policy.tftest.hcl",
 	})
 }
 
@@ -49,6 +61,8 @@ func TestThePlanShowsTheGrafanaKey(t *testing.T) {
 			for _, want := range []string{
 				`module.grafana_key["loom-builds"].terraform_data.this will be created`,
 				`secret = "projects/t49-ja2hvq/secrets/grafana-write-key"`,
+				`module.grafana_key["renovate-log"].terraform_data.this will be created`,
+				`secret = "projects/t49-ja2hvq/secrets/renovate-grafana-key"`,
 				`year   = "` + year + `"`,
 			} {
 				if !strings.Contains(plan, want) {

@@ -158,7 +158,7 @@ func TestWhoReachesTheSecretsOfTacklersOwnKeys(t *testing.T) {
 				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.approved/example/tackler:apply",
 				"roles/secretmanager.viewer principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repo_env/example/tackler:plan",
 			}
-			for _, secret := range []string{"temporal-admin-key", "grafana-admin-key"} {
+			for _, secret := range []string{"temporal-admin-key", "grafana-admin-key", "claude-thread-key"} {
 				var got []string
 				for _, g := range plannedGrants(plan) {
 					if strings.HasSuffix(g.attrs["secret_id"], secret) {

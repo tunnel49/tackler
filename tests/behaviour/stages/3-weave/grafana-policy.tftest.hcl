@@ -28,7 +28,7 @@ run "the_access_policy_of_looms_builds" {
   assert {
     condition = [for p in values(grafana_cloud_access_policy.this) : {
       name = p.name, region = p.region, scopes = tolist(p.scopes), realms = [for r in p.realm : { type = r.type, identifier = r.identifier, labels = length(r.label_policy) }]
-    }] == [{ name = "loom-builds", region = "prod-eu-west-2", scopes = tolist(["metrics:write", "traces:write"]), realms = [{ type = "stack", identifier = "1978734", labels = 0 }] }]
-    error_message = "the stage doesn't make exactly the access policy loom-builds, for the stack 1978734 alone, with the scopes traces:write and metrics:write alone"
+    } if p.name == "loom-builds"] == [{ name = "loom-builds", region = "prod-eu-west-2", scopes = tolist(["metrics:write", "rules:write", "traces:write"]), realms = [{ type = "stack", identifier = "1978734", labels = 0 }] }]
+    error_message = "the stage doesn't make the access policy loom-builds, for the stack 1978734 alone, with the scopes metrics:write, rules:write and traces:write alone"
   }
 }

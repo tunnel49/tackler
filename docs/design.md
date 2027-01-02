@@ -51,7 +51,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   `tacklerKeyLister`, Plan lists the keys with main's `roles/cloudkms.viewer` on the ring;
   that role may still be granted (tackler#94).
 - **Plan and approved Apply runs** hold `roles/secretmanager.viewer` on
-  `temporal-admin-key` and `grafana-admin-key`: they see which versions each has, never a value (see "Keys made by hand").
+  `temporal-admin-key`, `grafana-admin-key` and `claude-thread-key`: they see which versions each has, never a value (see "Keys made by hand").
 - **Approved runs** (`…/attribute.approved/<repo>:<environment>`): the identity provider marks a
   run approved only when it is the approver's own (`approver_github_id` in
   `config/gcp/org-setup/cicd.yaml`) first attempt of a manual run, on `refs/heads/main`, of the workflow
@@ -60,7 +60,7 @@ Additive grants (`*_iam_member`) only: what exists outside stage 0's state is le
   the `plan` environment on any branch (tackler#307; never a tag or a pull request's merge ref).
   So whoever can push a branch can run code that reads every stage's state, before any review.
   Approved `apply` runs may act as the read-write identities (FAST's `iac-*-rw`), list the key ring, sign with
-  the four App keys and read `gandi-read`, `gandi-write`, `temporal-admin-key` and `grafana-admin-key`. Approved `app-import` runs may list
+  the four App keys and read `gandi-read`, `gandi-write`, `temporal-admin-key`, `grafana-admin-key` and `claude-thread-key`. Approved `app-import` runs may list
   the ring, use import jobs on it (custom role `tacklerImportJobs`), add versions to the four
   App keys (`tacklerKeyImporter`) and add versions to the secret `github-app-signin`
   (`roles/secretmanager.secretVersionAdder`, which reads none); never a state key, another
@@ -105,7 +105,7 @@ identity pool `github` and its provider `tackler`, the key ring with the five st
 the four App keys (import-only RSA 2048 signing keys), the state bucket, the secrets
 `gandi-read` and `gandi-write`, the secret `github-app-signin` (the sign-in App's client ID
 and secret; never a version in stage code, so no value is in a plan or state), the secrets
-`temporal-admin-key` and `grafana-admin-key` (Tackler's own keys for Temporal Cloud and Grafana Cloud, likewise), the two custom roles app-import uses, the custom role
+`temporal-admin-key`, `grafana-admin-key` and `claude-thread-key` (Tackler's own keys for Temporal Cloud and Grafana Cloud, and Grafana's for Claude, likewise), the two custom roles app-import uses, the custom role
 `tacklerKeyLister` the `plan` environment lists the keys with, every grant above, the seed
 project's APIs those objects use, the folder `units` under the organization with a folder for
 each unit inside it, and the object it hands on in `iac-outputs`; and the organization baseline (spec
@@ -279,12 +279,14 @@ identities hold none of this any more, nor the read of `outputs/` (change
   `tackler-role=<name>`, `prevent_destroy`, and one `google_secret_manager_secret_iam_member` per
   role and member, members as for a key. No version is declared or read, so no value is in code,
   plan or state. Loom's are `temporal-api-key` (its environment `build`; stage `3-weave` adds the value),
-  `claude-token` (`act`) and `grafana-write-key` (`build`), both added by hand in Google Cloud's console.
+  `claude-token` (`act`; added by hand in Google Cloud's console) and `grafana-write-key` (`build`; stage `3-weave` again). Loom's project
+  also holds weave's one secret, `renovate-grafana-key` (weave's environment `renovate-log`; stage `3-weave`).
 - **GitHub identities:** a project file may list FAST's `workload_identity_pools.<pool>.providers.<provider>`
   with `identity_provider.oidc.template: github`: the pool and an OIDC provider for
   `https://token.actions.githubusercontent.com` with the provider's `attribute_condition` as
   written and FAST's GitHub mapping merged with its `attribute_mapping` (Loom's maps
-  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). Loom's condition also
+  `attribute.repo_env` to `<owner>/<repo>:<environment>` as stage 0's own provider does). Loom's project has two: `weave`
+  admits only weave's environment `renovate-log` on `main`, and `loom` loom's `main`. The condition of `loom` also
   keeps every step of its factory in a Temporal flow: the sandbox's environments (`prepare`, `act`,
   `finalize`) get in only from the first attempt of a run that a workflow started with its own token, as
   `build.yaml` does, or from a push to `main`, which runs only the step `trial`. A step that a person or a
@@ -333,8 +335,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   all `collaborators_only`, so only collaborators open pull requests (tackler#282), and all with
   squash and merge commits that take the pull request's title and description (tackler#289), no
   wiki and every merge method allowed (tackler#301; the organization's ruleset
-  decides what the default branch takes), auto-merge on loom only, whose `main` has a merge queue
-  (tackler#399), and issues from
+  decides what the default branch takes), auto-merge on loom and dialekt only, where behaviour tests
+  have to pass before a merge (tackler#399), and issues from
   collaborators only (tackler#304). A
   repository taken out is only forgotten: its settings stay on GitHub.
 - **New repositories:** a repository listed there with `create` (visibility, optional template) is
@@ -358,7 +360,8 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
 - **Environments** (spec `github-environments`): for each environment `config/github/environments.yaml` lists, by
   repository and name, one `github_repository_environment` (`modules/repos`, keyed `<repository>/<name>`) with its
   reviewers, its two switches and its branches, all four written out. Today: `plan`, `apply` and `app-import` of
-  tackler, all imported (`maintenance.tf`, `imports/`; tackler#476). One taken out is only forgotten.
+  tackler, and `repo-setup`, `planning`, `readonly`, `github-pages`, `prepare`, `act`, `finalize` and `build` of loom, all
+  imported (`maintenance.tf`, `imports/`). Only `main` may use them, but for tackler's `plan`. One taken out is only forgotten.
 - **GitHub Projects:** for each project `config/github/projects.yaml` lists (by Tackler's own name
   for it, today `weave`, number 2), one `github_project` with its title and short description
   (`modules/planning`). The project must exist; one taken out is only forgotten. Where it lists
@@ -370,7 +373,7 @@ hand, so DNS comes back in Cloud DNS under workload identity when it is needed (
   replacement, since GitHub doesn't show its grouping by the issue type. The views `Pull requests`
   and `Needs approval` are made by stage 2, after the field `PR kind` that both are grouped by. loom's
   intake is to set it on each pull request (loom#623). A board hides the columns its filter leaves out, and GitHub's
-  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
+  API has no other setting for them. Each view of the Weave project lists the fields it shows (`visible_fields`), the labels early. The view `Starred` shows what carries the label `⭐focus`, which Claude sessions set. The Status `Draft` is GitHub's issue status of that name, for an issue that is still being written or checked: `Board` and `Starred` leave it out, `By type` shows it. `Needs approval` also shows the issues with the label `needs-approval`, whose design waits. Its linked repositories are still
   loom's `planning` flow's (tackler#168).
 - **Issue types and issue fields** (spec `github-issues`): for each type and field that
   `config/github/issues.yaml` lists, one `github_issue_type` or `github_issue_field`
@@ -462,33 +465,6 @@ before it ends, also after a failure; if that fails, the message holds the accou
 `POST` makes it and, on a 409, `PATCH` with `application/merge-patch+json` changes it, never a `PUT`. The program then asks `GET <name>` until
 `status.observedGeneration` equals `metadata.generation`, for two minutes at most. An unhealthy repository, or a sync that ends as `warning` or
 `error`, fails the program with Grafana's own messages.
-
-## Alerts at our Grafana (spec: `grafana-cloud`)
-
-Grafana reads dashboards from weave's repository by itself but can't read alerts that way, and its OpenTofu provider needs a lasting token
-that Tackler doesn't keep. `cmd/grafana-alerts` (`internal/grafanaalerts`) sets up one receiver and alerts in a stack's Grafana instead.
-Its flags are `-stack`, `-stack-id`, `-receiver`, `-url`, `-headers` (a JSON object, may be left out) and `-alerts` (a JSON list of objects
-with `name`, `title`, `query` and `interval`); the receiver's key is `RECEIVER_KEY` and Tackler's `TF_VAR_token_grafana`. Everything is checked
-before anything is called. The sign-in is the one of `grafana-repository` (`internal/grafanasignin`), with accounts named `tackler-alerts-<time>`.
-
-At `https://<stack>.grafana.net/apis/<apiVersion>/namespaces/stacks-<stack ID>/` it sets up, in this order, the folder `tackler-alerts`
-(`folder.grafana.app/v1beta1/.../folders`), the receiver (`notifications.alerting.grafana.app/v1beta1/.../receivers`, a webhook that `POST`s
-with the key as bearer token) and the alerts (`rules.alerting.grafana.app/v1beta1/.../alertrules`). Each is asked for with `GET <name>`;
-on a 404 `POST` makes it, otherwise `PATCH` with `application/merge-patch+json` changes it (the folder is left as it is). A 409 isn't relied
-on, and there is never a `PUT`. A merge patch replaces a list as a whole, so the receiver's patch holds its integration and key each time.
-The receiver's key and both tokens are taken out of everything the program writes, also as JSON writes them.
-
-An alert holds when its query on `grafanacloud-logs` over the last ten minutes answers more than 0; no data counts as not holding. A failed
-query (`execErrState` `Error`) raises Grafana's own `DatasourceError`, which goes to the same receiver. `KeepLast` would hide a query that
-never works. Notifications are grouped by `alertname` and wait `groupWait` 5 minutes, repeating after 5 days.
-
-- **Each alert calls the address five minutes late**, since `groupWait` holds the first call back: a failure of Grafana's log store that is
-  over by then, and an alert that is, call nothing.
-- **An `interval` should be under five minutes**, so that one failed query is followed by a good one in time. Asked every five minutes or
-  less often, an alert can call the address after a single failure. The program doesn't refuse such an interval.
-- **A query should count over ten minutes** (`[10m]` in the query), which keeps the alert up for long enough after a single log line. The
-  program doesn't check it.
-- **An alert that is no longer given stays** at Grafana until a person deletes it; only the service account is deleted.
 
 ## Keys made by hand (spec: `hand-made-keys`)
 

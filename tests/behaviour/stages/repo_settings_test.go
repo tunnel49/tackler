@@ -134,6 +134,7 @@ func TestARepositoryTakenOutIsLeftUntouchedOnGitHub(t *testing.T) {
 	api.SetRepo("tunnel49/temple")
 	api.SetRepo("tunnel49/dialekt")
 	api.SetRepo("tunnel49/weave")
+	api.SetUsers("noclearreaction") // reviews two of loom's environments
 	s := newLiveStage(t, "2-github", api, "")
 	testInputs := append([]string{"-input=false", "-auto-approve", "-target=module.repos"}, stage2Inputs...)
 
@@ -187,11 +188,11 @@ func TestRepositorySettingsArePlannedWithNoRequestToGitHub(t *testing.T) {
 	}
 }
 
-// Scenario: Every repository has no wiki and every merge method, and only loom has auto-merge
-func TestEveryRepositoryHasNoWikiAndEveryMergeMethodAndOnlyLoomHasAutoMerge(t *testing.T) {
+// Scenario: Every repository has no wiki and every merge method, and only loom and dialekt have auto-merge
+func TestEveryRepositoryHasNoWikiAndEveryMergeMethodAndOnlyLoomAndDialektHaveAutoMerge(t *testing.T) {
 	t.Parallel()
 	runScenario(t, scenario{
-		name:  "Every repository has no wiki and every merge method, and only loom has auto-merge",
+		name:  "Every repository has no wiki and every merge method, and only loom and dialekt have auto-merge",
 		stage: "2-github",
 		file:  "every-repo-on-off-settings.tftest.hcl",
 	})

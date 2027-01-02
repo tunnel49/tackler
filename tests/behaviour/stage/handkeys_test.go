@@ -217,20 +217,23 @@ func TestADescriptionWithoutASecret(t *testing.T) {
 
 // Scenario: The repository's own descriptions
 func TestTheRepositorysOwnDescriptions(t *testing.T) {
-	for secret, service := range map[string]string{"temporal-admin-key": "Temporal Cloud", "grafana-admin-key": "Grafana Cloud"} {
+	for secret, title := range map[string]string{
+		"temporal-admin-key": "Tackler's key for Temporal Cloud", "grafana-admin-key": "Tackler's key for Grafana Cloud",
+		"claude-thread-key": "Grafana's key for Claude",
+	} {
 		t.Run(secret, func(t *testing.T) {
 			path := "config/keys/" + secret + ".md"
 			data, err := os.ReadFile("../../../" + path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			// No version of either has a value.
+			// No version of it has a value.
 			none := []fakecli.Rule{fakecli.Prefix(fakecli.Answer{Stdout: "[]\n"},
 				"gcloud", "secrets", "versions", "list", secret, "--project="+seed)}
 			res := startRun(t, planRun{files: map[string]string{path: string(data)}, answers: none, changes: "3-weave"})
 			succeeded(t, res)
-			textInOrder(t, res.Summary, keysSection, "### Tackler's key for "+service, strings.Replace(keyPage, "temporal-admin-key", secret, 1),
-				"**Before you start Apply, make Tackler's key for "+service+"**")
+			textInOrder(t, res.Summary, keysSection, "### "+title, strings.Replace(keyPage, "temporal-admin-key", secret, 1),
+				"**Before you start Apply, make "+title+"**")
 			if strings.ContainsAny(res.Summary, "{}") {
 				t.Errorf("a placeholder is left on the run page:\n%s", res.Summary)
 			}

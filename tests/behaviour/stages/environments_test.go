@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestAnEnvironmentWithASettingLeftOutIsRefused(t *testing.T) {
 	}
 }
 
-// Requirement: Live environments are imported and left as they are
+// Requirement: Live environments are imported
 
 // liveEnvironments gives api every environment stage 2 describes, as its description has it, and
 // returns the descriptions by their address.
@@ -85,17 +86,18 @@ func liveEnvironments(t *testing.T, api *githubapi.Server) map[string]importdesc
 }
 
 // Scenario: The live environments are imported unchanged
+// Scenario: Loom's open environments are limited to main
 // (As "The live rulesets are imported and left with their configuration", for the environments alone.)
 func TestTheLiveEnvironmentsAreImportedUnchanged(t *testing.T) {
 	t.Parallel()
 	const target = "-target=module.repos.github_repository_environment.this"
 	api := githubapi.New(t)
-	for _, name := range []string{"tackler", "weave", "starling", "dialekt", "samples"} {
+	for _, name := range []string{"tackler", "loom"} { // the ones the stage creates are created on the way
 		api.SetRepository("tunnel49/"+name, githubapi.Repository{Visibility: "public", Readme: true})
 	}
 	described := liveEnvironments(t, api)
-	if len(described) != 3 {
-		t.Fatalf("stage 2 describes %d environments, want tackler's 3", len(described))
+	if len(described) != 11 {
+		t.Fatalf("stage 2 describes %d environments, want tackler's 3 and loom's 8", len(described))
 	}
 	ids := map[string]string{}
 	for to, d := range described {
@@ -114,9 +116,19 @@ func TestTheLiveEnvironmentsAreImportedUnchanged(t *testing.T) {
 	s.must(append([]string{"plan", "-input=false", target, "-out=plan"}, stage2Inputs...)...)
 	fresh := []byte(s.must("show", "-json", "plan"))
 	changes := moduleChanges(s, "module.repos", "plan")
-	for to := range described {
-		if c := changes[to].Change; len(c.Importing) == 0 || !slices.Equal(c.Actions, []string{"no-op"}) {
-			t.Errorf("the plan proposes %v for %s, importing %s, want an import that changes nothing", c.Actions, to, c.Importing)
+	limited := map[string]bool{"loom/prepare": true, "loom/act": true, "loom/finalize": true, "loom/build": true}
+	for to, d := range described {
+		c, actions := changes[to].Change, []string{"no-op"}
+		if limited[d.ID] {
+			actions = []string{"update"}
+		}
+		if len(c.Importing) == 0 || !slices.Equal(c.Actions, actions) {
+			t.Errorf("the plan proposes %v for %s, importing %s, want an import with %v", c.Actions, to, c.Importing, actions)
+		}
+		for name, after := range c.After {
+			if name != "branches" && !reflect.DeepEqual(c.Before[name], after) {
+				t.Errorf("the plan changes %s of %s from %v to %v, want at most its branches changed", name, to, c.Before[name], after)
+			}
 		}
 	}
 	if differ, err := stage.LiveDifferences(fresh, slices.Collect(maps.Values(described))); err != nil || len(differ) != 0 {
@@ -128,8 +140,17 @@ func TestTheLiveEnvironmentsAreImportedUnchanged(t *testing.T) {
 
 	s.must("apply", "-input=false", "-var=token_labels=none", "-var=token_repos=none", "-var=token_planning=none", "plan")
 	for _, r := range api.Requests() {
-		if r.Method != http.MethodGet && strings.Contains(r.Path, "/environments/") {
-			t.Errorf("the apply sent %s %s, want no write to an environment", r.Method, r.Path)
+		_, environment, found := strings.Cut(r.Path, "/environments/")
+		environment, _, _ = strings.Cut(environment, "/")
+		if found && r.Method != http.MethodGet && !(strings.Contains(r.Path, "/loom/") && limited["loom/"+environment]) {
+			t.Errorf("the apply sent %s %s, want no write to this environment", r.Method, r.Path)
+		}
+	}
+	for id := range limited {
+		_, name, _ := strings.Cut(id, "/")
+		want := githubapi.Environment{Name: name, AdminsCanBypass: true, Custom: true, Branches: []string{"main"}}
+		if got, ok := api.Environment("tunnel49/loom", name); !ok || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s is %+v, want %+v", id, got, want)
 		}
 	}
 }

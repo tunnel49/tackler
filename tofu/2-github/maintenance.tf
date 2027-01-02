@@ -179,3 +179,59 @@ import {
   to = module.repos.github_repository_environment.this["tackler/app-import"]
   id = "tackler/app-import"
 }
+
+# 2026-12-30: loom's live environment repo-setup, set by hand, is taken into stage 2 (tackler#324),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["loom/repo-setup"]
+  id = "loom/repo-setup"
+}
+
+# 2026-12-30: loom's live environment planning, set by hand, is taken into stage 2 (tackler#324),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["loom/planning"]
+  id = "loom/planning"
+}
+
+# 2026-12-30: loom's live environment readonly, set by hand, is taken into stage 2 (tackler#324),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["loom/readonly"]
+  id = "loom/readonly"
+}
+
+# 2026-12-30: loom's live environment github-pages, set by hand, is taken into stage 2 (tackler#324),
+# unchanged
+import {
+  to = module.repos.github_repository_environment.this["loom/github-pages"]
+  id = "loom/github-pages"
+}
+
+# 2026-12-30: loom's live environment prepare, set by hand, is taken into stage 2 (tackler#324),
+# and limited to main
+import {
+  to = module.repos.github_repository_environment.this["loom/prepare"]
+  id = "loom/prepare"
+}
+
+# 2026-12-30: loom's live environment act, set by hand, is taken into stage 2 (tackler#324),
+# and limited to main
+import {
+  to = module.repos.github_repository_environment.this["loom/act"]
+  id = "loom/act"
+}
+
+# 2026-12-30: loom's live environment finalize, set by hand, is taken into stage 2 (tackler#324),
+# and limited to main
+import {
+  to = module.repos.github_repository_environment.this["loom/finalize"]
+  id = "loom/finalize"
+}
+
+# 2026-12-30: loom's live environment build, set by hand, is taken into stage 2 (tackler#324),
+# and limited to main
+import {
+  to = module.repos.github_repository_environment.this["loom/build"]
+  id = "loom/build"
+}

@@ -124,4 +124,12 @@ run "the_temporal_keys_secret_is_planned_without_a_value" {
     condition     = [for r in google_secret_manager_secret.grafana.replication[0].user_managed[0].replicas : r.location] == [var.location]
     error_message = "the secret grafana-admin-key is not replicated only in the location the inputs name"
   }
+  assert {
+    condition     = google_secret_manager_secret.claude.secret_id == "claude-thread-key" && google_secret_manager_secret.claude.project == "t49-seedaa"
+    error_message = "no secret claude-thread-key is planned in the seed project t49-seedaa"
+  }
+  assert {
+    condition     = [for r in google_secret_manager_secret.claude.replication[0].user_managed[0].replicas : r.location] == [var.location]
+    error_message = "the secret claude-thread-key is not replicated only in the location the inputs name"
+  }
 }
