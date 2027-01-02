@@ -46,6 +46,7 @@ weave:
   main:
     include: ["~DEFAULT_BRANCH"]
     required_checks:
+      ci: 15368
       pr-title / pr-title: 15368
 temple:
   loom-main:
